@@ -298,19 +298,25 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
   // anyone talks, so voices stay clear and less video leaks into microphones.
   const call = useCall()
   const inCall = call.status === 'joined' && call.autoDuck
-  const baseVolumeRef = useRef<number | null>(null)
+  // Both players are ducked (each from its own volume): which one is active
+  // can change between YouTube and an uploaded file during the call.
+  const baseVolumeRef = useRef(new Map<YTPlayer, number>())
   useEffect(() => {
-    const p = playerRef.current
-    if (!p || !ready) return
     const factor = !inCall ? 1 : call.ducking ? 0.2 : 0.65
-    if (factor === 1) {
-      if (baseVolumeRef.current != null) p.setVolume(baseVolumeRef.current)
-      baseVolumeRef.current = null
-      return
+    const players = [ytReady ? ytRef.current : null, fileReady ? fileRef.current : null]
+    for (const p of players) {
+      if (!p) continue
+      const base = baseVolumeRef.current.get(p)
+      if (factor === 1) {
+        if (base != null) p.setVolume(base)
+        baseVolumeRef.current.delete(p)
+        continue
+      }
+      const volume = base ?? p.getVolume()
+      baseVolumeRef.current.set(p, volume)
+      p.setVolume(Math.round(volume * factor))
     }
-    baseVolumeRef.current ??= p.getVolume()
-    p.setVolume(Math.round(baseVolumeRef.current * factor))
-  }, [ready, isFile, inCall, call.ducking])
+  }, [ytReady, fileReady, inCall, call.ducking])
 
   // Follow every authoritative change.
   useEffect(() => {
