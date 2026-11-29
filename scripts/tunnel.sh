@@ -85,6 +85,7 @@ echo "› Starting Partello"
   PUBLIC_BASE_URL="$URL" \
   TRUST_PROXY=true \
   CLIENT_IP_HEADER=CF-Connecting-IP \
+  UPLOAD_DIR="${UPLOAD_DIR:-$LOG_DIR/uploads}" \
   RUST_LOG="partello=info,tower_http=warn" \
   exec ./target/release/partello-server
 ) > "$LOG_DIR/server.log" 2>&1 &
@@ -109,6 +110,8 @@ cat <<EOF
     $URL
 
   Create a room there (not on localhost) so invite links use this address.
+  Uploading a video? Open the same room at http://localhost:$PORT on this
+  computer: the file then skips the round trip through the internet.
   Logs: $LOG_DIR/  ·  Press Ctrl+C to stop.
 
 EOF
