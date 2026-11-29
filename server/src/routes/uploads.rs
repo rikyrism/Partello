@@ -3,11 +3,12 @@
 use axum::{
     Json,
     body::Bytes,
-    extract::{Path, Request, State},
+    extract::{ConnectInfo, Path, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
+use std::net::SocketAddr;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 use uuid::Uuid;
@@ -18,7 +19,7 @@ use crate::{
     uploads::{CHUNK_BYTES, ChunkProgress, Kind, MergeRequest, MergeStatus, parse_media_name},
 };
 
-use super::rooms::bearer;
+use super::rooms::{bearer, ip};
 
 #[derive(Deserialize)]
 pub struct CreateUpload {
@@ -46,6 +47,7 @@ pub struct ChunkQuery {
 pub async fn create(
     State(app): State<AppState>,
     Path(slug): Path<String>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     ApiJson(req): ApiJson<CreateUpload>,
 ) -> AppResult<(StatusCode, Json<CreatedUpload>)> {
@@ -55,7 +57,7 @@ pub async fn create(
         return Err(AppError::Unavailable("Uploading videos is turned off on this server".into()));
     }
     app.hub.check_can_add(&slug, session.participant_id).await?;
-    if !app.limiters.uploads.check(&session.participant_id) {
+    if !app.limiters.uploads.check(&session.participant_id) || !app.limiters.upload_ips.check(&ip(&app, &headers, peer)) {
         return Err(AppError::RateLimited);
     }
     let id = app
@@ -94,12 +96,16 @@ pub struct MergeStarted {
 pub async fn merge(
     State(app): State<AppState>,
     Path(slug): Path<String>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     ApiJson(req): ApiJson<MergeRequest>,
 ) -> AppResult<(StatusCode, Json<MergeStarted>)> {
     let token = bearer(&headers).ok_or(AppError::Unauthorized)?;
     let session = app.hub.authenticate(&slug, token)?;
     app.hub.check_can_add(&slug, session.participant_id).await?;
+    if !app.limiters.uploads.check(&session.participant_id) || !app.limiters.upload_ips.check(&ip(&app, &headers, peer)) {
+        return Err(AppError::RateLimited);
+    }
     let id = app.hub.uploads.start_merge(&slug, session.participant_id, req).await?;
     Ok((StatusCode::ACCEPTED, Json(MergeStarted { id })))
 }

@@ -34,6 +34,8 @@ pub struct Limiters {
     pub search: KeyedLimiter<Uuid>,
     /// Per participant: new uploads (not their chunks).
     pub uploads: KeyedLimiter<Uuid>,
+    /// Per IP as well: every join is a new participant.
+    pub upload_ips: KeyedLimiter<IpAddr>,
 }
 
 impl Default for Limiters {
@@ -45,6 +47,7 @@ impl Default for Limiters {
             api_calls: KeyedLimiter::new(60, Duration::from_secs(60)),
             search: KeyedLimiter::new(15, Duration::from_secs(60)),
             uploads: KeyedLimiter::new(10, Duration::from_secs(3600)),
+            upload_ips: KeyedLimiter::new(20, Duration::from_secs(3600)),
         }
     }
 }
@@ -103,7 +106,7 @@ pub fn spawn_maintenance(app: &AppState) {
                 if let Err(err) = hub.purge_inactive_rooms().await {
                     tracing::warn!(error = %err, "room purge failed");
                 }
-                hub.uploads.sweep().await;
+                hub.sweep_uploads().await;
             }
             n += 1;
         }

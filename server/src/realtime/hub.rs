@@ -1030,6 +1030,23 @@ impl Hub {
 
     // ------------------------------------------------------------ housekeeping
 
+    /// Deletes expired uploads, keeping the ones a loaded room still uses.
+    pub async fn sweep_uploads(&self) {
+        let rooms: Vec<Arc<LiveRoom>> = self.rooms.lock().unwrap().values().cloned().collect();
+        let mut in_use = std::collections::HashSet::new();
+        for room in rooms {
+            let inner = room.inner.lock().unwrap();
+            let state = &inner.state;
+            let items = state.queue.items().into_iter().chain(state.playback.item.clone());
+            for item in items.filter(|i| i.media_url.is_some()) {
+                if let Ok(id) = Uuid::parse_str(&item.video_id) {
+                    in_use.insert(id);
+                }
+            }
+        }
+        self.uploads.sweep(&in_use).await;
+    }
+
     /// Periodic maintenance: sweep presence, unload idle rooms, expire sessions,
     /// mark active rooms in the database.
     pub async fn maintenance(self: &Arc<Self>) {

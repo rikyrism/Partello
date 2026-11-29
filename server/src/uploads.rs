@@ -17,7 +17,7 @@
 //! a link works like an unlisted video: whoever has it can watch.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     process::Stdio,
     sync::{Arc, Mutex},
@@ -32,8 +32,11 @@ use crate::error::AppError;
 
 /// Largest chunk a client may send in one request.
 pub const CHUNK_BYTES: usize = 16 * 1024 * 1024;
-/// Unfinished uploads and unused ingredients are dropped after this long.
+/// Unfinished uploads (counted from their start, so trickling bytes does not
+/// keep one alive) and unused ingredients are dropped after this long.
 const STALE_PART: Duration = Duration::from_secs(6 * 3600);
+/// ffmpeg merges running at once on the server.
+const MERGES_AT_ONCE: usize = 2;
 /// Unfinished uploads at once, per person and per server.
 const PENDING_PER_PERSON: usize = 2;
 const PENDING_TOTAL: usize = 16;
@@ -128,18 +131,27 @@ pub struct MergeRequest {
     pub subtitle_offset: f64,
 }
 
+/// An upload in progress. Who owns it and how big it is never change, so they
+/// sit outside the lock that is held while a chunk is written.
+struct Slot {
+    owner: Uuid,
+    size: u64,
+    created: SystemTime,
+    state: tokio::sync::Mutex<Pending>,
+}
+
 struct Pending {
     meta: UploadMeta,
-    owner: Uuid,
     received: u64,
-    touched: SystemTime,
 }
 
 pub struct Uploads {
     config: Option<UploadConfig>,
     merge_enabled: bool,
-    pending: Mutex<HashMap<Uuid, Arc<tokio::sync::Mutex<Pending>>>>,
+    pending: Mutex<HashMap<Uuid, Arc<Slot>>>,
     merges: Mutex<HashMap<Uuid, MergeStatus>>,
+    /// Files a running merge reads or writes: not swept, not merged twice.
+    merging: Mutex<HashSet<Uuid>>,
 }
 
 /// A file format we accept: stored extension, ffmpeg demuxer, and whether
@@ -235,6 +247,7 @@ impl Uploads {
             merge_enabled,
             pending: Mutex::new(HashMap::new()),
             merges: Mutex::new(HashMap::new()),
+            merging: Mutex::new(HashSet::new()),
         }
     }
 
@@ -302,29 +315,8 @@ impl Uploads {
                 max / (1024 * 1024)
             )));
         }
-        let reserved: u64 = {
-            let pending = self.pending.lock().unwrap();
-            if pending.len() >= PENDING_TOTAL {
-                return Err(AppError::Conflict(
-                    "The server is busy with other uploads; try again in a few minutes".into(),
-                ));
-            }
-            let mine = pending
-                .values()
-                .filter(|p| p.try_lock().map(|p| p.owner == owner).unwrap_or(true))
-                .count();
-            if mine >= PENDING_PER_PERSON {
-                return Err(AppError::Conflict("Finish your other uploads first".into()));
-            }
-            pending.values().filter_map(|p| p.try_lock().ok().map(|p| p.meta.size)).sum()
-        };
         let used = stored_bytes(&config.dir).await;
-        if used + reserved + size > config.max_total_bytes {
-            return Err(AppError::Conflict("The server is out of space for videos right now".into()));
-        }
-
         let id = Uuid::new_v4();
-        tokio::fs::File::create(self.path(id, "part")?).await.map_err(internal)?;
         let pending = Pending {
             meta: UploadMeta {
                 slug: slug.to_string(),
@@ -336,26 +328,62 @@ impl Uploads {
                 subtitles: false,
                 owner: Some(owner),
             },
-            owner,
             received: 0,
-            touched: SystemTime::now(),
         };
-        self.pending.lock().unwrap().insert(id, Arc::new(tokio::sync::Mutex::new(pending)));
+        {
+            // Checked and reserved under one lock, so parallel requests cannot all pass.
+            let mut slots = self.pending.lock().unwrap();
+            if slots.len() >= PENDING_TOTAL {
+                return Err(AppError::Conflict(
+                    "The server is busy with other uploads; try again in a few minutes".into(),
+                ));
+            }
+            if slots.values().filter(|s| s.owner == owner).count() >= PENDING_PER_PERSON {
+                return Err(AppError::Conflict("Finish your other uploads first".into()));
+            }
+            let reserved: u64 = slots.values().map(|s| s.size).sum();
+            if used + reserved + size > config.max_total_bytes {
+                return Err(AppError::Conflict("The server is out of space for videos right now".into()));
+            }
+            slots.insert(
+                id,
+                Arc::new(Slot {
+                    owner,
+                    size,
+                    created: SystemTime::now(),
+                    state: tokio::sync::Mutex::new(pending),
+                }),
+            );
+        }
+        if let Err(err) = tokio::fs::File::create(self.path(id, "part")?).await {
+            self.pending.lock().unwrap().remove(&id);
+            return Err(internal(err));
+        }
         Ok(id)
     }
 
     /// Appends one chunk at `offset`. A chunk for the wrong offset is refused
     /// with the expected one, so a client that lost a reply can resume.
     pub async fn append(&self, slug: &str, owner: Uuid, id: Uuid, offset: u64, chunk: &[u8]) -> Result<ChunkProgress, AppError> {
-        let entry = self
-            .pending
-            .lock()
-            .unwrap()
-            .get(&id)
-            .cloned()
-            .ok_or_else(|| AppError::Conflict("That upload expired; start it again".into()))?;
-        let mut p = entry.lock().await;
-        if p.owner != owner || p.meta.slug != slug {
+        let entry = self.pending.lock().unwrap().get(&id).cloned();
+        let Some(entry) = entry else {
+            // The reply to the last chunk got lost: the file is complete already.
+            if let Some(meta) = self.meta(id).await {
+                if meta.slug == slug && meta.owner.is_none_or(|o| o == owner) && offset <= meta.size {
+                    return Ok(ChunkProgress {
+                        received: meta.size,
+                        size: meta.size,
+                        done: true,
+                    });
+                }
+            }
+            return Err(AppError::Conflict("That upload expired; start it again".into()));
+        };
+        if entry.owner != owner {
+            return Err(AppError::forbidden("That upload belongs to someone else"));
+        }
+        let mut p = entry.state.lock().await;
+        if p.meta.slug != slug {
             return Err(AppError::forbidden("That upload belongs to someone else"));
         }
         if offset != p.received {
@@ -372,7 +400,6 @@ impl Uploads {
         file.write_all(chunk).await.map_err(internal)?;
         file.flush().await.map_err(internal)?;
         p.received += chunk.len() as u64;
-        p.touched = SystemTime::now();
 
         let done = p.received == p.meta.size;
         if done {
@@ -449,8 +476,31 @@ impl Uploads {
             Some(id) => Some(self.input(slug, owner, id, Kind::Subtitle).await?),
             None => None,
         };
+        // The result is about as big as the video and the sound together.
+        let config = self.config()?;
+        let needed = video.0.size + audio.as_ref().map_or(0, |a| a.0.size);
+        let inputs: Vec<Uuid> = [Some(req.video), req.audio, req.subtitle].into_iter().flatten().collect();
+        let used = stored_bytes(&config.dir).await;
         let id = Uuid::new_v4();
-        self.merges.lock().unwrap().insert(id, MergeStatus::Working);
+        {
+            let mut merges = self.merges.lock().unwrap();
+            let mut merging = self.merging.lock().unwrap();
+            if inputs.iter().any(|i| merging.contains(i)) {
+                return Err(AppError::Conflict("Those files are being combined already".into()));
+            }
+            if merges.values().filter(|s| **s == MergeStatus::Working).count() >= MERGES_AT_ONCE {
+                return Err(AppError::Conflict(
+                    "The server is combining other files; try again in a few minutes".into(),
+                ));
+            }
+            let reserved: u64 = self.pending.lock().unwrap().values().map(|s| s.size).sum();
+            if used + reserved + needed > config.max_total_bytes {
+                return Err(AppError::Conflict("The server is out of space for videos right now".into()));
+            }
+            merges.insert(id, MergeStatus::Working);
+            merging.extend(inputs.iter().copied());
+            merging.insert(id);
+        }
         let this = self.clone();
         let slug = slug.to_string();
         tokio::spawn(async move {
@@ -463,10 +513,13 @@ impl Uploads {
             };
             let status = match tokio::time::timeout(MERGE_TIMEOUT, this.merge(id, &slug, owner, &job)).await {
                 Ok(Ok(())) => {
-                    // The ingredients are part of the result now.
-                    let inputs = [Some(req.video), req.audio, req.subtitle];
-                    for input in inputs.into_iter().flatten() {
-                        this.delete(input).await;
+                    // The ingredients are part of the result now. A video that
+                    // played as it was stays: it may be in a queue already.
+                    let ingredients = [Some(&job.video), job.audio.as_ref(), job.subtitle.as_ref()];
+                    for (input, ingredient) in inputs.iter().zip(ingredients.into_iter().flatten()) {
+                        if !ingredient.0.ready {
+                            this.delete(*input).await;
+                        }
                     }
                     MergeStatus::Done
                 }
@@ -484,6 +537,11 @@ impl Uploads {
                 }
             }
             this.merges.lock().unwrap().insert(id, status);
+            let mut merging = this.merging.lock().unwrap();
+            for input in &inputs {
+                merging.remove(input);
+            }
+            merging.remove(&id);
         });
         Ok(id)
     }
@@ -586,17 +644,19 @@ impl Uploads {
         }
     }
 
-    /// Deletes expired files and abandoned uploads.
-    pub async fn sweep(&self) {
+    /// Deletes expired files and abandoned uploads. `in_use` are uploads that
+    /// a loaded room has queued or playing: they are kept, and their clock
+    /// restarts, so a film never disappears halfway through.
+    pub async fn sweep(&self, in_use: &HashSet<Uuid>) {
         let Some(config) = &self.config else { return };
         let now = SystemTime::now();
-        self.pending.lock().unwrap().retain(|_, p| {
-            p.try_lock()
-                .map(|p| now.duration_since(p.touched).unwrap_or_default() < STALE_PART)
-                .unwrap_or(true)
-        });
+        self.pending
+            .lock()
+            .unwrap()
+            .retain(|_, s| now.duration_since(s.created).unwrap_or_default() < STALE_PART);
         self.merges.lock().unwrap().retain(|_, s| *s == MergeStatus::Working);
-        let live: Vec<Uuid> = self.pending.lock().unwrap().keys().copied().collect();
+        let live: HashSet<Uuid> = self.pending.lock().unwrap().keys().copied().collect();
+        let busy = self.merging.lock().unwrap().clone();
         let Ok(mut dir) = tokio::fs::read_dir(&config.dir).await else {
             return;
         };
@@ -606,6 +666,13 @@ impl Uploads {
                 continue;
             };
             let Ok(id) = Uuid::parse_str(stem) else { continue };
+            if busy.contains(&id) {
+                continue;
+            }
+            if in_use.contains(&id) {
+                touch(&path);
+                continue;
+            }
             let age = entry
                 .metadata()
                 .await
@@ -694,14 +761,27 @@ async fn read_head(path: &Path) -> Vec<u8> {
     head
 }
 
+/// Bytes stored, without uploads in progress (`<id>.part`): those are
+/// reserved at their full size instead.
 async fn stored_bytes(dir: &Path) -> u64 {
     let mut total = 0;
     if let Ok(mut entries) = tokio::fs::read_dir(dir).await {
         while let Ok(Some(entry)) = entries.next_entry().await {
-            total += entry.metadata().await.map(|m| m.len()).unwrap_or(0);
+            let name = entry.file_name();
+            let in_progress = name.to_str().and_then(|n| n.split_once('.')).is_some_and(|(_, ext)| ext == "part");
+            if !in_progress {
+                total += entry.metadata().await.map(|m| m.len()).unwrap_or(0);
+            }
         }
     }
     total
+}
+
+/// Restarts a file's expiry clock.
+fn touch(path: &Path) {
+    if let Ok(file) = std::fs::File::options().append(true).open(path) {
+        let _ = file.set_modified(SystemTime::now());
+    }
 }
 
 #[cfg(test)]
@@ -789,6 +869,50 @@ mod tests {
         assert_eq!(meta.subtitle_url(id), None);
         assert!(up.file_path(id, "mp4").is_some());
         assert!(up.finished("other-room", id).await.is_err());
+        // The reply to the last chunk got lost and it is sent again: done, not an error.
+        let again = up.append("room", me, id, 10, &MP4[10..]).await.unwrap();
+        assert!(again.done);
+        assert!(up.append("room", Uuid::new_v4(), id, 10, &MP4[10..]).await.is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn limits_pending_uploads_and_space() {
+        let dir = temp_dir();
+        let up = uploads(&dir, 40 * 1024 * 1024);
+        let me = Uuid::new_v4();
+        up.create("room", me, "a.mp4", 10, Kind::Video).await.unwrap();
+        up.create("room", me, "b.mp4", 10, Kind::Video).await.unwrap();
+        assert!(matches!(
+            up.create("room", me, "c.mp4", 10, Kind::Video).await,
+            Err(AppError::Conflict(_))
+        ));
+        // Space promised to pending uploads counts: 2 × 40 MB do not fit in 64 MB.
+        let other = Uuid::new_v4();
+        up.create("room", other, "d.mp4", 40 * 1024 * 1024, Kind::Video).await.unwrap();
+        assert!(matches!(
+            up.create("room", Uuid::new_v4(), "e.mp4", 40 * 1024 * 1024, Kind::Video).await,
+            Err(AppError::Conflict(_))
+        ));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn sweep_keeps_videos_in_use() {
+        let dir = temp_dir();
+        let up = Arc::new(Uploads::new(Some(UploadConfig {
+            dir: dir.clone(),
+            max_file_bytes: 64,
+            max_total_bytes: 1024,
+            ttl: Duration::ZERO,
+            ffmpeg: "ffmpeg".into(),
+        })));
+        let me = Uuid::new_v4();
+        let queued = put_file(&up, me, "queued.mp4", Kind::Video, MP4).await;
+        let old = put_file(&up, me, "old.mp4", Kind::Video, MP4).await;
+        up.sweep(&HashSet::from([queued])).await;
+        assert!(up.finished("room", queued).await.is_ok());
+        assert!(up.finished("room", old).await.is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -893,6 +1017,10 @@ mod tests {
             "only the uploader merges"
         );
         let id = up.start_merge("room", me, req()).await.unwrap();
+        assert!(
+            matches!(up.start_merge("room", me, req()).await, Err(AppError::Conflict(_))),
+            "the same files are combined once at a time"
+        );
         let mut status = MergeStatus::Working;
         for _ in 0..100 {
             status = up.merge_status("room", id).await.unwrap();
@@ -917,8 +1045,9 @@ mod tests {
             .unwrap();
         let streams = String::from_utf8_lossy(&probe.stdout);
         assert!(streams.contains("video") && streams.contains("audio"), "{streams}");
-        // The parts were used up.
+        // The parts were used up; the playable video stays (it may be queued).
         assert!(up.file_path(a, "src").is_none());
+        assert!(up.finished("room", v).await.is_ok());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
