@@ -344,3 +344,10 @@
 .faq-panel {
   transition: grid-template-rows 0.35s var(--ease-out-soft);
 }
+
+/* Subtitles of uploaded videos: large enough for a room, readable on any frame. */
+video::cue {
+  font-size: clamp(1rem, 2.4vw, 1.75rem);
+  line-height: 1.35;
+  background: rgb(0 0 0 / 0.6);
+}

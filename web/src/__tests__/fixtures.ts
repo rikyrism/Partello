@@ -37,7 +37,7 @@ export function sync(selfId = host.id, over: Partial<Extract<ServerEvent, { type
     queue: [],
     chat: [],
     ice_servers: [],
-    limits: { chat_max_chars: 500, max_voice_participants: 8, max_queue_len: 100, search_enabled: true, playlist_import: true, call_mode: 'mesh' },
+    limits: { chat_max_chars: 500, max_voice_participants: 8, max_queue_len: 100, search_enabled: true, playlist_import: true, call_mode: 'mesh', uploads: false, merge: false },
     skip_votes: [],
     server_time: 1_000_000,
     ...over,

@@ -1,12 +1,14 @@
-// The room's YouTube player. The server's playback state is the truth; this
-// component makes the local IFrame player follow it, and turns the user's own
-// clicks on the YouTube controls into room commands when they are allowed to.
+// The room's player: the YouTube IFrame player, or a plain <video> for
+// uploaded files (see filePlayer.ts). The server's playback state is the
+// truth; this component makes the local player follow it, and turns the
+// user's own clicks on the player's controls into room commands when they
+// are allowed to.
 //
 // Loop prevention:
 //  * programmatic changes open a short "suppress" window during which player
 //    events are not treated as user intent;
-//  * player events count as user intent only while the YouTube iframe has
-//    focus (the user clicked into it);
+//  * player events count as user intent only while the player has focus
+//    (the user clicked into it);
 //  * the server's echo of our own command is applied idempotently (no seek
 //    when already within tolerance).
 
@@ -21,6 +23,7 @@ import { Button, IconButton } from '../../components/Button'
 import { cx, formatTime } from '../../lib/format'
 import { DRIFT_TOLERANCE, decideCorrection, detectJump, expectedPosition, playerErrorMessage } from './syncMath'
 import { YTState, loadYouTubeApi, type YTPlayer } from './youtubeApi'
+import { FilePlayer } from './filePlayer'
 import { ReactionOverlay } from '../reactions/Reactions'
 import { SkipVoteButton } from './SkipVote'
 import { CountdownOverlay } from './Countdown'
@@ -46,8 +49,15 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
   const canControl = useCanControl()
 
   const hostRef = useRef<HTMLDivElement>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const ytRef = useRef<YTPlayer | null>(null)
+  const fileRef = useRef<FilePlayer | null>(null)
+  /** Whichever of the two players shows the current item. */
   const playerRef = useRef<YTPlayer | null>(null)
-  const [ready, setReady] = useState(false)
+  const [ytReady, setYtReady] = useState(false)
+  const [fileReady, setFileReady] = useState(false)
+  const isFile = !!playback?.item?.media_url
+  const ready = isFile ? fileReady : ytReady
   const [loadError, setLoadError] = useState<string | null>(null)
   const [videoError, setVideoError] = useState<string | null>(null)
   const [blocked, setBlocked] = useState<Blocked>('none')
@@ -81,7 +91,8 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
 
   const iframeFocused = () => {
     const p = playerRef.current
-    return !!p && document.activeElement === p.getIframe()
+    if (!p) return false
+    return p instanceof FilePlayer ? p.hasUserFocus() : document.activeElement === p.getIframe()
   }
 
   const reportDuration = useCallback(() => {
@@ -122,9 +133,16 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
 
   /** Make the local player match the room. */
   const apply = useCallback(() => {
-    const p = playerRef.current
     const pb = playbackRef.current
-    if (!p || !pb) return
+    if (!pb) return
+    const wanted = pb.item?.media_url ? fileRef.current : pb.item ? ytRef.current : playerRef.current
+    if (wanted !== playerRef.current) {
+      playerRef.current?.pauseVideo()
+      playerRef.current = wanted
+      loadedItemRef.current = null
+    }
+    const p = playerRef.current
+    if (!p) return
     if (!pb.item || pb.status === 'idle') {
       if (loadedItemRef.current) {
         p.pauseVideo()
@@ -140,10 +158,10 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
       setLocalDuration(null)
       suppress(2000)
       if (pb.status === 'playing') {
-        p.loadVideoById({ videoId: pb.item.video_id, startSeconds: target })
+        p.loadVideoById({ videoId: source(pb.item), startSeconds: target })
         checkAutoplay()
       } else {
-        p.cueVideoById({ videoId: pb.item.video_id, startSeconds: target })
+        p.cueVideoById({ videoId: source(pb.item), startSeconds: target })
       }
       return
     }
@@ -162,7 +180,7 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
       if (Math.abs(current - target) > 0.5) {
         // seekTo on a cued video would start it, so re-cue at the new spot instead.
         if (state === YTState.CUED || state === YTState.UNSTARTED) {
-          p.cueVideoById({ videoId: pb.item.video_id, startSeconds: target })
+          p.cueVideoById({ videoId: source(pb.item), startSeconds: target })
         } else {
           p.seekTo(target, true)
         }
@@ -182,7 +200,7 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
     loadYouTubeApi()
       .then((YT) => {
         if (cancelled) return
-        playerRef.current = new YT.Player(mount, {
+        ytRef.current = new YT.Player(mount, {
           width: '100%',
           height: '100%',
           playerVars: {
@@ -198,30 +216,44 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
           },
           events: {
             onReady: () => {
-              if (!cancelled) setReady(true)
+              if (!cancelled) setYtReady(true)
             },
             onAutoplayBlocked: () => {
-              const p = playerRef.current
-              if (p && !p.isMuted()) {
+              const p = ytRef.current
+              if (p && p === playerRef.current && !p.isMuted()) {
                 p.mute()
                 p.playVideo()
                 setBlocked('muted')
               }
             },
-            onError: (e) => setVideoError(translate(playerErrorMessage(e.data))),
-            // Speed is not shared across the room, so a faster local player would
-            // drift away from everyone else. Keep it at 1x and say why.
-            onPlaybackRateChange: (e) => {
-              if (e.data !== 1) {
-                e.target.setPlaybackRate(1)
-                toast(translate('Playback speed stays at 1× so everyone keeps watching together'))
-              }
-            },
-            onStateChange: (e) => onStateChange(e.data),
+            onError: (e) => e.target === playerRef.current && setVideoError(translate(playerErrorMessage(e.data))),
+            onPlaybackRateChange: (e) => keepNormalSpeed(e.target, e.data),
+            onStateChange: (e) => e.target === playerRef.current && onStateChange(e.data),
           },
         })
       })
       .catch((err: Error) => setLoadError(err.message))
+
+    // Speed is not shared across the room, so a faster local player would
+    // drift away from everyone else. Keep it at 1x and say why.
+    function keepNormalSpeed(p: YTPlayer, rate: number) {
+      if (rate !== 1) {
+        p.setPlaybackRate(1)
+        toast(translate('Playback speed stays at 1× so everyone keeps watching together'))
+      }
+    }
+
+    // The <video> for uploads exists from the start, so it is ready at once.
+    const video = videoRef.current
+    if (video) {
+      const file: FilePlayer = new FilePlayer(video, {
+        onStateChange: (state) => file === playerRef.current && onStateChange(state),
+        onError: (message) => file === playerRef.current && setVideoError(translate(message)),
+        onPlaybackRateChange: (rate) => keepNormalSpeed(file, rate),
+      })
+      fileRef.current = file
+      setFileReady(true)
+    }
 
     function onStateChange(state: number) {
       const p = playerRef.current
@@ -251,7 +283,10 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
     return () => {
       cancelled = true
       clearTimeout(autoplayTimerRef.current)
-      playerRef.current?.destroy()
+      ytRef.current?.destroy()
+      ytRef.current = null
+      fileRef.current?.destroy()
+      fileRef.current = null
       playerRef.current = null
       loadedItemRef.current = null
       host.replaceChildren()
@@ -275,7 +310,7 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
     }
     baseVolumeRef.current ??= p.getVolume()
     p.setVolume(Math.round(baseVolumeRef.current * factor))
-  }, [ready, inCall, call.ducking])
+  }, [ready, isFile, inCall, call.ducking])
 
   // Follow every authoritative change.
   useEffect(() => {
@@ -338,12 +373,25 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
   return (
     <section aria-label={t('Video player')} className={cx('flex flex-col', fill && 'min-h-0 flex-1')}>
       <div className={cx('relative w-full overflow-hidden bg-black', fill ? 'min-h-0 flex-1' : 'aspect-video')}>
-        <div ref={hostRef} className={cx('absolute inset-0 [&>iframe]:size-full', idle && 'invisible')} />
+        <div ref={hostRef} className={cx('absolute inset-0 [&>iframe]:size-full', (idle || isFile) && 'invisible')} />
+        <video
+          ref={videoRef}
+          controls
+          playsInline
+          preload="auto"
+          aria-label={playback?.item?.title}
+          className={cx('absolute inset-0 size-full bg-black', (idle || !isFile) && 'invisible')}
+        >
+          {/* Each viewer turns these on or off with the player's CC button. */}
+          {isFile && playback?.item?.subtitle_url && (
+            <track key={playback.item.subtitle_url} kind="subtitles" src={playback.item.subtitle_url} srcLang="id" label={t('Subtitles')} default />
+          )}
+        </video>
         {idle && <EmptyStage canAdd />}
         <ReactionOverlay />
         <CountdownOverlay />
         {overlay}
-        {loadError && (
+        {loadError && !isFile && (
           <div className="absolute inset-0 grid place-items-center bg-night-2 p-6 text-center text-fog">
             <p className="max-w-sm">{loadError}</p>
           </div>
@@ -385,17 +433,80 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
         onResync={apply}
         theater={theater}
         onToggleTheater={onToggleTheater}
+        booster={isFile && !idle ? <BoostButton player={fileRef} /> : null}
       />
     </section>
   )
 }
 
+/** Item source for the player: YouTube id, or the uploaded file's address. */
+const source = (item: { video_id: string; media_url?: string }) => item.media_url ?? item.video_id
+
+const BOOST_STEPS = [1, 1.5, 2, 3]
+const BOOST_KEY = 'partello.boost'
+
+function savedBoost(): number {
+  try {
+    const n = Number(localStorage.getItem(BOOST_KEY))
+    return BOOST_STEPS.includes(n) ? n : 1
+  } catch {
+    return 1
+  }
+}
+
+/**
+ * Makes quiet uploads louder than the browser's 100% (YouTube's iframe keeps
+ * its sound to itself, so this is for uploaded files only). Each press steps
+ * through 100–300%; the choice is remembered on this device.
+ */
+function BoostButton({ player }: { player: { current: FilePlayer | null } }) {
+  const t = useT()
+  const [boost, setBoost] = useState(() => player.current?.boost ?? 1)
+
+  const step = () => {
+    // The first press goes straight to the level chosen last time.
+    const saved = boost === 1 ? savedBoost() : 1
+    const next = saved > 1 ? saved : (BOOST_STEPS[(BOOST_STEPS.indexOf(boost) + 1) % BOOST_STEPS.length] ?? 1)
+    player.current?.setBoost(next)
+    setBoost(next)
+    try {
+      localStorage.setItem(BOOST_KEY, String(next))
+    } catch {
+      // Not remembered; the boost still works for this visit.
+    }
+  }
+
+  const label = boost > 1 ? t('Volume boost {pct}%: press to change', { pct: boost * 100 }) : t('Boost the volume past 100%')
+  return (
+    <button
+      type="button"
+      onClick={step}
+      aria-label={label}
+      title={label}
+      className={cx(
+        'tabular inline-flex h-11 shrink-0 items-center gap-1 px-2.5 text-small transition-colors',
+        boost > 1 ? 'bg-biro text-white hover:bg-biro-bright' : 'bg-night-3 text-fog hover:bg-night-4',
+      )}
+    >
+      <Volume2 className="size-[18px]" aria-hidden="true" />
+      {boost > 1 ? `${boost * 100}%` : '+'}
+    </button>
+  )
+}
+
 function EmptyStage({ canAdd }: { canAdd: boolean }) {
   const t = useT()
+  const uploads = useRoom((s) => !!s.limits?.uploads)
   return (
     <div className="absolute inset-0 flex flex-col items-start justify-end gap-2 bg-night-2 p-6 text-fog sm:p-10">
       <p className="display text-[clamp(1.75rem,4vw,3rem)]">{t('Nothing on screen yet')}</p>
-      {canAdd && <p className="max-w-md text-haze">{t('Paste a YouTube link in the queue and it starts playing for everyone.')}</p>}
+      {canAdd && (
+        <p className="max-w-md text-haze">
+          {uploads
+            ? t('Paste a YouTube link in the queue, or upload your own video, and it starts playing for everyone.')
+            : t('Paste a YouTube link in the queue and it starts playing for everyone.')}
+        </p>
+      )}
     </div>
   )
 }
@@ -407,12 +518,14 @@ function PlaybackBar({
   onResync,
   theater,
   onToggleTheater,
+  booster,
 }: {
   playback: Playback | null
   duration: number | null
   onResync: () => void
   theater: boolean
   onToggleTheater?: () => void
+  booster?: ReactNode
 }) {
   const t = useT()
   const ctrl = useController()
@@ -477,6 +590,7 @@ function PlaybackBar({
           <Timer className="size-[18px]" />
         </IconButton>
       )}
+      {booster}
       <IconButton label={t('Re-sync with the room')} onClick={onResync} disabled={!hasItem}>
         <RefreshCw className="size-[18px]" />
       </IconButton>

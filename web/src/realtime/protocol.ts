@@ -43,6 +43,10 @@ export interface QueueItem {
   start: number | null
   added_by: string
   added_by_name: string
+  /** Address of an uploaded file; absent for YouTube videos (`video_id`). */
+  media_url?: string
+  /** WebVTT subtitles of an uploaded file. */
+  subtitle_url?: string
 }
 
 export type PlayStatus = 'idle' | 'playing' | 'paused' | 'ended'
@@ -97,6 +101,10 @@ export interface Limits {
   playlist_import: boolean
   /** `sfu`: calls go through LiveKit (credentials arrive as `call_token`). */
   call_mode: CallMode
+  /** People can upload their own video files. */
+  uploads: boolean
+  /** Uploads may bring sound and subtitles as separate files (combined on the server). */
+  merge: boolean
 }
 
 export type SignalData =
@@ -143,6 +151,7 @@ export type ClientEvent =
   | { type: 'playback_ended'; item_id: string }
   | { type: 'queue_add'; url: string; nonce?: string }
   | { type: 'queue_add_playlist'; url: string; nonce?: string }
+  | { type: 'queue_add_upload'; upload_id: string; nonce?: string }
   | { type: 'queue_remove'; item_id: string }
   | { type: 'queue_play'; item_id: string }
   | { type: 'queue_move'; item_id: string; to_index: number }

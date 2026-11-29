@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { ArrowUp, Check, ListPlus, Play, Plus, Search, X } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { ArrowUp, Check, Film, ListPlus, Play, Plus, Search, Upload, X } from 'lucide-react'
 import { Button, IconButton } from '../../components/Button'
 import { useToast } from '../../components/Toast'
 import { useCanControl, useController, useRoom, useSelf } from '../../room/context'
@@ -7,6 +7,15 @@ import type { QueueItem } from '../../realtime/protocol'
 import { parseYouTubeId, playlistIdOf } from '../../lib/youtube'
 import { cx, formatTime } from '../../lib/format'
 import { api, ApiError, type SearchResult } from '../../lib/api'
+import {
+  MERGE_AUDIO_ACCEPT,
+  MERGE_SUBTITLE_ACCEPT,
+  MERGE_VIDEO_ACCEPT,
+  UPLOAD_ACCEPT,
+  mergeUploads,
+  playsAsIs,
+  uploadVideo,
+} from '../../lib/upload'
 import { translate, useT } from '../../i18n'
 
 export function QueuePanel() {
@@ -182,6 +191,7 @@ function AddVideoForm() {
         <Button type="submit" tone="dark" loading={busy && !showList} disabled={!connected || !value.trim()} icon={<Plus className="size-4" />}>
           {t('Add')}
         </Button>
+        <UploadButton />
       </form>
       {playlistId && playlistImport && parseYouTubeId(value) && (
         <div className="flex flex-wrap items-center gap-2 px-1 pt-2 text-small text-haze">
@@ -238,6 +248,247 @@ function AddVideoForm() {
         </div>
       )}
     </div>
+  )
+}
+
+type Stage = { kind: 'upload'; label: string; sent: number; total: number } | { kind: 'merge' }
+
+/**
+ * Sends a video file to the server, then queues it for everyone. When the
+ * server can merge (ffmpeg), the sound and subtitles may come as separate
+ * files: they are combined first.
+ */
+function UploadButton() {
+  const t = useT()
+  const ctrl = useController()
+  const toast = useToast()
+  const enabled = useRoom((s) => !!s.limits?.uploads)
+  const canMerge = useRoom((s) => !!s.limits?.merge)
+  const connected = useRoom((s) => s.status === 'open')
+  const quickInput = useRef<HTMLInputElement>(null)
+  const abort = useRef<AbortController | null>(null)
+  const [open, setOpen] = useState(false)
+  const [video, setVideo] = useState<File | null>(null)
+  const [audio, setAudio] = useState<File | null>(null)
+  const [subtitle, setSubtitle] = useState<File | null>(null)
+  const [audioOffset, setAudioOffset] = useState('0')
+  const [subtitleOffset, setSubtitleOffset] = useState('0')
+  const [stage, setStage] = useState<Stage | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => () => abort.current?.abort(), [])
+
+  if (!enabled) return null
+
+  const reset = () => {
+    setVideo(null)
+    setAudio(null)
+    setSubtitle(null)
+    setAudioOffset('0')
+    setSubtitleOffset('0')
+  }
+
+  const run = async (files: { video: File; audio?: File | null; subtitle?: File | null }) => {
+    const controller = new AbortController()
+    abort.current = controller
+    setError(null)
+    const parts = [
+      { file: files.video, kind: 'video' as const, label: t('Video') },
+      ...(files.audio ? [{ file: files.audio, kind: 'audio' as const, label: t('Sound') }] : []),
+      ...(files.subtitle ? [{ file: files.subtitle, kind: 'subtitle' as const, label: t('Subtitles') }] : []),
+    ]
+    const total = parts.reduce((n, p) => n + p.file.size, 0)
+    try {
+      const ids: string[] = []
+      let done = 0
+      for (const part of parts) {
+        setStage({ kind: 'upload', label: part.label, sent: done, total })
+        const id = await uploadVideo(
+          ctrl.slug,
+          ctrl.token,
+          part.file,
+          (p) => setStage({ kind: 'upload', label: part.label, sent: done + p.sent, total }),
+          controller.signal,
+          part.kind,
+        )
+        done += part.file.size
+        ids.push(id)
+      }
+      let id = ids[0]!
+      if (parts.length > 1 || !playsAsIs(files.video)) {
+        setStage({ kind: 'merge' })
+        id = await mergeUploads(
+          ctrl.slug,
+          ctrl.token,
+          {
+            video: id,
+            audio: files.audio ? ids[1] : undefined,
+            subtitle: files.subtitle ? ids[ids.length - 1] : undefined,
+            audio_offset: Number(audioOffset) || 0,
+            subtitle_offset: Number(subtitleOffset) || 0,
+          },
+          controller.signal,
+        )
+      }
+      await ctrl.queueAddUpload(id)
+      toast(t('"{name}" is in the queue', { name: files.video.name }))
+      reset()
+      setOpen(false)
+    } catch (err) {
+      if (!controller.signal.aborted) setError((err as Error).message || t('Upload failed'))
+    } finally {
+      setStage(null)
+      abort.current = null
+    }
+  }
+
+  const cancel = () => {
+    abort.current?.abort()
+    setStage(null)
+    setError(null)
+  }
+
+  const pct = stage?.kind === 'upload' && stage.total > 0 ? Math.floor((stage.sent / stage.total) * 100) : 0
+  const mb = (n: number) => (n / (1024 * 1024)).toFixed(0)
+  const busy = !!stage
+
+  return (
+    <>
+      <input
+        ref={quickInput}
+        type="file"
+        accept={UPLOAD_ACCEPT}
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) {
+            setOpen(true)
+            void run({ video: f })
+          }
+        }}
+      />
+      <IconButton
+        type="button"
+        label={t('Upload a video file (MP4 or WebM)')}
+        active={open}
+        disabled={!connected || busy}
+        onClick={() => (canMerge ? setOpen((o) => !o) : quickInput.current?.click())}
+      >
+        <Upload className="size-4" />
+      </IconButton>
+      {open && (
+        <div className="pop-in absolute inset-x-2 top-full z-30 flex flex-col gap-3 bg-night-3 p-3 shadow-[0_18px_40px_rgba(0,0,0,0.55)]">
+          <div className="flex items-center gap-2">
+            <p className="flex-1 text-[0.9375rem] font-medium text-fog">{t('Play your own video')}</p>
+            <IconButton size="sm" type="button" label={busy ? t('Cancel upload') : t('Close')} onClick={() => (busy ? cancel() : setOpen(false))}>
+              <X className="size-4" />
+            </IconButton>
+          </div>
+          {canMerge && !busy && (
+            <>
+              <FilePick label={t('Video')} hint={t('MP4, WebM, MKV…')} accept={MERGE_VIDEO_ACCEPT} file={video} onPick={setVideo} />
+              <FilePick label={t('Separate sound (optional)')} hint={t('For a silent video: MP3, M4A or sound-only MP4')} accept={MERGE_AUDIO_ACCEPT} file={audio} onPick={setAudio} />
+              <FilePick label={t('Subtitles (optional)')} hint={t('SRT, VTT or ASS; viewers turn them on with CC')} accept={MERGE_SUBTITLE_ACCEPT} file={subtitle} onPick={setSubtitle} />
+              {(audio || subtitle) && (
+                <details className="text-small text-haze">
+                  <summary className="cursor-pointer select-none">{t('Out of sync? Shift the timing')}</summary>
+                  <div className="flex flex-wrap gap-3 pt-2">
+                    {audio && <OffsetField label={t('Sound (seconds)')} value={audioOffset} onChange={setAudioOffset} />}
+                    {subtitle && <OffsetField label={t('Subtitles (seconds)')} value={subtitleOffset} onChange={setSubtitleOffset} />}
+                  </div>
+                  <p className="pt-1.5 text-xs">{t('Positive numbers make it come later, negative earlier.')}</p>
+                </details>
+              )}
+              <Button tone="dark" disabled={!video || !connected} icon={<Upload className="size-4" />} onClick={() => video && void run({ video, audio, subtitle })}>
+                {audio || subtitle ? t('Combine and play') : t('Upload and play')}
+              </Button>
+            </>
+          )}
+          {stage && (
+            <div role="status">
+              {stage.kind === 'upload' ? (
+                <>
+                  <div className="h-1.5 bg-night-4" aria-hidden="true">
+                    <div className="h-full bg-biro-bright transition-[width]" style={{ width: `${pct}%` }} />
+                  </div>
+                  <p className="tabular pt-1.5 text-xs text-haze">
+                    {stage.label} · {t('Uploading {pct}% · {sent} of {total} MB', { pct, sent: mb(stage.sent), total: mb(stage.total) })}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="h-1.5 animate-pulse bg-biro-bright" aria-hidden="true" />
+                  <p className="pt-1.5 text-xs text-haze">{t('Combining video, sound and subtitles…')}</p>
+                </>
+              )}
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="text-small text-alarm">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+function FilePick({ label, hint, accept, file, onPick }: { label: string; hint: string; accept: string; file: File | null; onPick: (f: File | null) => void }) {
+  const t = useT()
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        ref={input}
+        type="file"
+        accept={accept}
+        aria-label={label}
+        className="hidden"
+        onChange={(e) => {
+          onPick(e.target.files?.[0] ?? null)
+          e.target.value = ''
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        className="flex min-w-0 flex-1 items-center gap-3 bg-night-2 p-2.5 text-left hover:bg-night-4"
+      >
+        <Film className={cx('size-5 shrink-0', file ? 'text-biro-bright' : 'text-haze')} aria-hidden="true" />
+        <span className="flex min-w-0 flex-col">
+          <span className="text-small font-medium text-fog">{label}</span>
+          <span className="truncate text-xs text-haze" title={file?.name}>
+            {file ? `${file.name} · ${fileSize(file.size)}` : hint}
+          </span>
+        </span>
+      </button>
+      {file && (
+        <IconButton size="sm" type="button" label={t('Clear {name}', { name: label })} onClick={() => onPick(null)}>
+          <X className="size-4" />
+        </IconButton>
+      )}
+    </div>
+  )
+}
+
+const fileSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`)
+
+function OffsetField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="flex items-center gap-2">
+      <span>{label}</span>
+      <input
+        type="number"
+        step="0.1"
+        min={-600}
+        max={600}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="tabular h-9 w-20 bg-night-2 px-2 text-fog focus:outline-none focus-visible:outline-2 focus-visible:outline-biro-bright"
+      />
+    </label>
   )
 }
 
@@ -300,7 +551,13 @@ function VideoRow({ item, index, current = false }: { item: QueueItem; index?: n
 
   return (
     <div className={cx('group flex gap-3 p-2', current ? 'bg-night-3' : 'bg-night-2 hover:bg-night-3')}>
-      <img src={item.thumbnail_url} alt="" loading="lazy" className="aspect-video w-28 shrink-0 bg-night-4 object-cover" />
+      {item.thumbnail_url ? (
+        <img src={item.thumbnail_url} alt="" loading="lazy" className="aspect-video w-28 shrink-0 bg-night-4 object-cover" />
+      ) : (
+        <span className="grid aspect-video w-28 shrink-0 place-items-center bg-night-4 text-haze" aria-hidden="true">
+          <Film className="size-6" />
+        </span>
+      )}
       <div className="flex min-w-0 flex-1 flex-col justify-center">
         <p className="line-clamp-2 text-[0.9375rem] font-medium leading-snug text-fog" title={item.title}>
           {item.title}

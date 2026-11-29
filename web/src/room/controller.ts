@@ -16,6 +16,7 @@ type SignalListener = (from: string, data: SignalData) => void
 type ErrorListener = (code: string, message: string) => void
 type ReactionListener = (participantId: string, emoji: string) => void
 type CallTokenListener = (url: string, token: string) => void
+type AddEvent = Extract<ClientEvent, { type: 'queue_add' | 'queue_add_playlist' | 'queue_add_upload' }>
 type MessageListener = (message: ChatMessage) => void
 
 let nonceSeq = 0
@@ -29,7 +30,7 @@ export class RoomController {
   private reactionListeners = new Set<ReactionListener>()
   private callTokenListeners = new Set<CallTokenListener>()
   private messageListeners = new Set<MessageListener>()
-  private pendingAdds = new Map<string, { url: string; playlist: boolean; resolve: () => void; reject: (e: Error) => void }>()
+  private pendingAdds = new Map<string, { event: AddEvent; resolve: () => void; reject: (e: Error) => void }>()
 
   private handlers: ControllerHandlers = { onFatal: () => {}, onError: () => {} }
 
@@ -142,9 +143,7 @@ export class RoomController {
   }
 
   private resendPendingAdds(): void {
-    this.pendingAdds.forEach((p, nonce) =>
-      this.send({ type: p.playlist ? 'queue_add_playlist' : 'queue_add', url: p.url, nonce }),
-    )
+    this.pendingAdds.forEach((p, nonce) => this.send({ ...p.event, nonce }))
   }
 
   private failPendingAdds(message: string): void {
@@ -201,13 +200,22 @@ export class RoomController {
   // ------------------------------------------------------------- queue
 
   queueAdd(url: string, playlist = false): Promise<void> {
+    return this.add(playlist ? { type: 'queue_add_playlist', url } : { type: 'queue_add', url })
+  }
+
+  /** Queues a finished upload of this room. */
+  queueAddUpload(uploadId: string): Promise<void> {
+    return this.add({ type: 'queue_add_upload', upload_id: uploadId })
+  }
+
+  private add(event: AddEvent): Promise<void> {
     const nonce = newNonce()
     return new Promise((resolve, reject) => {
-      if (!this.send({ type: playlist ? 'queue_add_playlist' : 'queue_add', url, nonce })) {
+      if (!this.send({ ...event, nonce })) {
         reject(new Error(translate('Not connected. Try again in a moment.')))
         return
       }
-      this.pendingAdds.set(nonce, { url, playlist, resolve, reject })
+      this.pendingAdds.set(nonce, { event, resolve, reject })
       this.socket.probe()
       setTimeout(() => {
         if (this.pendingAdds.has(nonce)) {
