@@ -33,6 +33,8 @@ fn room(max: u32) -> RoomState {
         chat_max_chars: 500,
         search_enabled: false,
         call_mode: crate::realtime::protocol::CallMode::Mesh,
+        uploads: false,
+        merge: false,
     };
     RoomState::new(&record, limits, vec![], 0)
 }
@@ -54,6 +56,8 @@ fn item(n: u8, by: Uuid) -> QueueItem {
         start: None,
         added_by: by,
         added_by_name: "x".into(),
+        media_url: None,
+        subtitle_url: None,
     }
 }
 

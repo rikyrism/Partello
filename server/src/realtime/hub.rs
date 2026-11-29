@@ -36,6 +36,7 @@ use crate::{
     },
     security,
     sfu::Sfu,
+    uploads::Uploads,
     validation,
     youtube::{self, YoutubeClient},
     youtube_search::SearchClient,
@@ -151,6 +152,14 @@ pub struct Hub {
     argon: Arc<tokio::sync::Semaphore>,
     /// PIN guesses per room and address (only rooms that really have a PIN).
     pin_limiter: KeyedLimiter<(Uuid, IpAddr)>,
+    pub uploads: Arc<Uploads>,
+}
+
+/// What a `queue_add*` event asks for.
+enum AddRequest<'a> {
+    Video(&'a str),
+    Playlist(&'a str),
+    Upload(Uuid),
 }
 
 fn encode(event: &ServerEvent) -> Message {
@@ -224,13 +233,14 @@ impl Hub {
             sfu: config.livekit.clone().map(|lk| Arc::new(Sfu::new(lk))),
             push: std::sync::OnceLock::new(),
             started_at: now_ms(),
-            config,
             rooms: Mutex::new(HashMap::new()),
             sessions: Mutex::new(HashMap::new()),
             load_lock: tokio::sync::Mutex::new(()),
             next_conn_id: AtomicU64::new(1),
             argon: Arc::new(tokio::sync::Semaphore::new(4)),
             pin_limiter: KeyedLimiter::new(10, Duration::from_secs(300)),
+            uploads: Arc::new(Uploads::new(config.uploads.clone())),
+            config,
         }
     }
 
@@ -243,6 +253,8 @@ impl Hub {
             chat_max_chars: l.chat_max_chars,
             search_enabled: self.config.youtube_api_key.is_some(),
             call_mode: if self.sfu.is_some() { CallMode::Sfu } else { CallMode::Mesh },
+            uploads: self.uploads.enabled(),
+            merge: self.uploads.merge_enabled(),
         }
     }
 
@@ -443,6 +455,13 @@ impl Hub {
         Ok(session.clone())
     }
 
+    /// Whether this participant may add videos to the room right now.
+    pub async fn check_can_add(&self, slug: &str, pid: Uuid) -> Result<(), AppError> {
+        let room = self.load(slug).await?;
+        let inner = room.inner.lock().unwrap();
+        inner.state.can_add_to_queue(pid)
+    }
+
     fn revoke(&self, participant_id: Uuid) {
         self.sessions.lock().unwrap().retain(|_, s| s.participant_id != participant_id);
     }
@@ -595,10 +614,13 @@ impl Hub {
             return self.start_countdown(room, pid);
         }
         if let ClientEvent::QueueAdd { url, nonce } = &event {
-            return self.queue_add(room, pid, url, nonce.clone(), false).await;
+            return self.queue_add(room, pid, AddRequest::Video(url), nonce.clone()).await;
         }
         if let ClientEvent::QueueAddPlaylist { url, nonce } = &event {
-            return self.queue_add(room, pid, url, nonce.clone(), true).await;
+            return self.queue_add(room, pid, AddRequest::Playlist(url), nonce.clone()).await;
+        }
+        if let ClientEvent::QueueAddUpload { upload_id, nonce } = &event {
+            return self.queue_add(room, pid, AddRequest::Upload(*upload_id), nonce.clone()).await;
         }
         if let ClientEvent::Kick { participant_id } = event {
             return self.kick(room, pid, participant_id);
@@ -650,6 +672,7 @@ impl Hub {
                 | ClientEvent::Leave
                 | ClientEvent::QueueAdd { .. }
                 | ClientEvent::QueueAddPlaylist { .. }
+                | ClientEvent::QueueAddUpload { .. }
                 | ClientEvent::StartCountdown
                 | ClientEvent::Kick { .. } => Vec::new(),
             };
@@ -694,6 +717,25 @@ impl Hub {
             start: parsed.start,
             added_by,
             added_by_name,
+            media_url: None,
+            subtitle_url: None,
+        })
+    }
+
+    /// A finished upload of this room, as a queue item.
+    async fn resolve_upload(&self, slug: &str, id: Uuid, added_by: Uuid, added_by_name: String) -> Result<QueueItem, AppError> {
+        let meta = self.uploads.finished(slug, id).await?;
+        Ok(QueueItem {
+            id: Uuid::new_v4(),
+            video_id: id.to_string(),
+            media_url: Some(meta.media_url(id)),
+            subtitle_url: meta.subtitle_url(id),
+            title: meta.name,
+            author: None,
+            thumbnail_url: String::new(),
+            start: None,
+            added_by,
+            added_by_name,
         })
     }
 
@@ -717,11 +759,13 @@ impl Hub {
                 start: None,
                 added_by,
                 added_by_name: added_by_name.clone(),
+                media_url: None,
+                subtitle_url: None,
             })
             .collect())
     }
 
-    async fn queue_add(&self, room: &LiveRoom, pid: Uuid, url: &str, nonce: Option<String>, playlist: bool) -> Result<(), AppError> {
+    async fn queue_add(&self, room: &LiveRoom, pid: Uuid, request: AddRequest<'_>, nonce: Option<String>) -> Result<(), AppError> {
         let nonce = nonce.filter(|n| n.len() <= super::protocol::NONCE_MAX);
         let key = nonce.clone().map(|n| (pid, n));
         // Check permission before the network round trip, and again after it.
@@ -770,10 +814,10 @@ impl Hub {
                 }
             }
         };
-        let items = if playlist {
-            self.resolve_playlist(url, pid, name, room_left).await
-        } else {
-            self.resolve_video(url, pid, name).await.map(|item| vec![item])
+        let items = match request {
+            AddRequest::Playlist(url) => self.resolve_playlist(url, pid, name, room_left).await,
+            AddRequest::Video(url) => self.resolve_video(url, pid, name).await.map(|item| vec![item]),
+            AddRequest::Upload(id) => self.resolve_upload(&room.slug, id, pid, name).await.map(|item| vec![item]),
         };
         let items = match items {
             Ok(items) => items,

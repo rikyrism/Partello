@@ -63,6 +63,11 @@ pub enum ClientEvent {
         url: String,
         nonce: Option<String>,
     },
+    /// A finished upload of this room (see `POST /api/rooms/{slug}/uploads`).
+    QueueAddUpload {
+        upload_id: Uuid,
+        nonce: Option<String>,
+    },
     QueueRemove {
         item_id: Uuid,
     },
@@ -118,6 +123,7 @@ impl ClientEvent {
             ClientEvent::PlaybackEnded { .. } => "playback_ended",
             ClientEvent::QueueAdd { .. } => "queue_add",
             ClientEvent::QueueAddPlaylist { .. } => "queue_add_playlist",
+            ClientEvent::QueueAddUpload { .. } => "queue_add_upload",
             ClientEvent::QueueRemove { .. } => "queue_remove",
             ClientEvent::QueuePlay { .. } => "queue_play",
             ClientEvent::QueueMove { .. } => "queue_move",
@@ -156,6 +162,10 @@ pub struct LimitsView {
     pub playlist_import: bool,
     /// `mesh` (peer-to-peer) or `sfu` (LiveKit; media goes through a server).
     pub call_mode: CallMode,
+    /// Whether people can upload their own video files.
+    pub uploads: bool,
+    /// Whether uploads can combine separate audio/subtitles (ffmpeg on the server).
+    pub merge: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

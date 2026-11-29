@@ -40,6 +40,8 @@ pub struct RoomLimits {
     pub chat_max_chars: usize,
     pub search_enabled: bool,
     pub call_mode: CallMode,
+    pub uploads: bool,
+    pub merge: bool,
 }
 
 /// A host who has been disconnected this long hands host controls to someone
@@ -212,6 +214,8 @@ impl RoomState {
                 search_enabled: self.limits.search_enabled,
                 playlist_import: self.limits.search_enabled,
                 call_mode: self.limits.call_mode,
+                uploads: self.limits.uploads,
+                merge: self.limits.merge,
             },
             skip_votes: self.current_skip_votes(),
             server_time: now,

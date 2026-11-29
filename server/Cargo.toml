@@ -21,7 +21,7 @@ path = "src/main.rs"
 axum = { version = "0.8", features = ["ws", "macros"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["cors", "trace", "limit", "fs", "set-header", "request-id", "util"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal", "fs", "io-util", "process"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
 # Data

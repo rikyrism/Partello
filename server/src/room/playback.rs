@@ -150,6 +150,8 @@ mod tests {
             start: None,
             added_by: Uuid::nil(),
             added_by_name: "a".into(),
+            media_url: None,
+            subtitle_url: None,
         }
     }
 

@@ -14,6 +14,7 @@ pub mod routes;
 pub mod security;
 pub mod sfu;
 pub mod trending;
+pub mod uploads;
 pub mod validation;
 pub mod youtube;
 pub mod youtube_search;
@@ -31,6 +32,8 @@ pub struct Limiters {
     pub api_calls: KeyedLimiter<Uuid>,
     /// Per participant: searches cost YouTube quota.
     pub search: KeyedLimiter<Uuid>,
+    /// Per participant: new uploads (not their chunks).
+    pub uploads: KeyedLimiter<Uuid>,
 }
 
 impl Default for Limiters {
@@ -41,6 +44,7 @@ impl Default for Limiters {
             create_key: KeyedLimiter::new(5, Duration::from_secs(3600)),
             api_calls: KeyedLimiter::new(60, Duration::from_secs(60)),
             search: KeyedLimiter::new(15, Duration::from_secs(60)),
+            uploads: KeyedLimiter::new(10, Duration::from_secs(3600)),
         }
     }
 }
@@ -71,7 +75,7 @@ pub fn build_state(config: Config, store: Store) -> AppState {
 }
 
 /// Background housekeeping: room state saved every 5s, presence sweeps every
-/// 15s, retention purge hourly, the trending list daily.
+/// 15s, retention purge and expired uploads hourly, the trending list daily.
 pub fn spawn_maintenance(app: &AppState) {
     trending::spawn(
         app.hub.store.clone(),
@@ -99,6 +103,7 @@ pub fn spawn_maintenance(app: &AppState) {
                 if let Err(err) = hub.purge_inactive_rooms().await {
                     tracing::warn!(error = %err, "room purge failed");
                 }
+                hub.uploads.sweep().await;
             }
             n += 1;
         }

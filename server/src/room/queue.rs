@@ -15,6 +15,12 @@ pub struct QueueItem {
     pub start: Option<u32>,
     pub added_by: Uuid,
     pub added_by_name: String,
+    /// Address of an uploaded file; `None` for YouTube videos (`video_id`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_url: Option<String>,
+    /// WebVTT subtitles of an uploaded file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_url: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -86,6 +92,8 @@ mod tests {
             start: None,
             added_by: Uuid::nil(),
             added_by_name: "a".into(),
+            media_url: None,
+            subtitle_url: None,
         }
     }
 

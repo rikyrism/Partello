@@ -3,6 +3,7 @@
 pub mod developer;
 pub mod health;
 pub mod rooms;
+pub mod uploads;
 
 use axum::{
     Router,
@@ -91,6 +92,15 @@ pub fn router(app: AppState) -> Router {
         .route("/rooms/{slug}/push", post(rooms::subscribe_push).delete(rooms::unsubscribe_push))
         .route("/push/key", get(rooms::push_key))
         .route("/trending", get(rooms::trending))
+        .route("/rooms/{slug}/uploads", post(uploads::create))
+        .route("/rooms/{slug}/uploads/merge", post(uploads::merge))
+        .route(
+            "/rooms/{slug}/uploads/{id}",
+            get(uploads::status)
+                .put(uploads::chunk)
+                .layer(DefaultBodyLimit::max(crate::uploads::CHUNK_BYTES + 1024)),
+        )
+        .route("/media/{file}", get(uploads::media))
         .route("/rooms/{slug}/ws", get(ws_handler))
         .layer(cors(&app));
 

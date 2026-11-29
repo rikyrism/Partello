@@ -1042,3 +1042,75 @@ async fn trending_is_empty_without_a_youtube_key() {
     let body: Value = r.json().await.unwrap();
     assert_eq!(body["genres"], json!([]), "the web app falls back to its built-in picks");
 }
+
+#[tokio::test]
+async fn uploaded_videos_play_and_seek() {
+    let dir = std::env::temp_dir().join(format!("partello-e2e-{}", uuid::Uuid::new_v4()));
+    let mut config = Config::for_tests();
+    config.uploads = Some(partello::uploads::UploadConfig {
+        dir: dir.clone(),
+        max_file_bytes: 1024 * 1024,
+        max_total_bytes: 8 * 1024 * 1024,
+        ttl: Duration::from_secs(3600),
+        ffmpeg: "ffmpeg".into(),
+    });
+    let s = spawn_with(config).await;
+    let (slug, host_key) = s.create_room("Host").await;
+    let (token, _) = s.join(&slug, "Host", Some(&host_key)).await;
+    let (mut ws, sync) = s.socket(&slug, &token).await;
+    assert_eq!(sync["limits"]["uploads"], true);
+
+    let mut video = b"\0\0\0\x18ftypisom\0\0\0\0".to_vec();
+    video.extend((0..3000u32).map(|i| (i % 251) as u8));
+    let auth = format!("Bearer {token}");
+
+    // Without a session nothing starts.
+    let r = s
+        .http
+        .post(s.url(&format!("/api/rooms/{slug}/uploads")))
+        .json(&json!({ "name": "Our trip.mp4", "size": video.len() }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+
+    let r = s
+        .http
+        .post(s.url(&format!("/api/rooms/{slug}/uploads")))
+        .header("authorization", &auth)
+        .json(&json!({ "name": "Our trip.mp4", "size": video.len() }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 201);
+    let id = r.json::<Value>().await.unwrap()["id"].as_str().unwrap().to_string();
+
+    for (offset, part) in [(0, &video[..1000]), (1000, &video[1000..])] {
+        let r = s
+            .http
+            .put(s.url(&format!("/api/rooms/{slug}/uploads/{id}?offset={offset}")))
+            .header("authorization", &auth)
+            .body(part.to_vec())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200);
+    }
+
+    send(&mut ws, json!({ "type": "queue_add_upload", "upload_id": id })).await;
+    let changed = next_of(&mut ws, "playback_changed").await;
+    let item = &changed["playback"]["item"];
+    assert_eq!(item["title"], "Our trip");
+    let url = item["media_url"].as_str().unwrap().to_string();
+    assert_eq!(url, format!("/api/media/{id}.mp4"));
+
+    // Players seek with range requests.
+    let r = s.http.get(s.url(&url)).header("range", "bytes=10-19").send().await.unwrap();
+    assert_eq!(r.status(), 206);
+    assert_eq!(r.headers()["content-type"], "video/mp4");
+    assert_eq!(r.bytes().await.unwrap().as_ref(), &video[10..20]);
+    let r = s.http.get(s.url(&format!("/api/media/{id}.json"))).send().await.unwrap();
+    assert_eq!(r.status(), 404, "only the video itself is served");
+
+    std::fs::remove_dir_all(dir).unwrap();
+}

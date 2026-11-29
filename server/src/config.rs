@@ -41,6 +41,8 @@ pub struct Config {
     pub trending_region: String,
     /// Daily refresh time of the trending list.
     pub trending_schedule: crate::trending::Schedule,
+    /// Where uploaded videos are kept; uploading is off when unset.
+    pub uploads: Option<crate::uploads::UploadConfig>,
 }
 
 #[derive(Clone, Debug)]
@@ -196,6 +198,16 @@ impl Config {
             vapid_subject: non_empty("VAPID_SUBJECT").unwrap_or_else(|| default_vapid_subject(&public_base_url)),
             trending_region: trending_region(non_empty("TRENDING_REGION"))?,
             trending_schedule: trending_schedule(parse_or("TRENDING_REFRESH_HOUR", 15)?, parse_or("TRENDING_UTC_OFFSET", 7)?)?,
+            uploads: match non_empty("UPLOAD_DIR") {
+                Some(dir) => Some(crate::uploads::UploadConfig {
+                    dir: PathBuf::from(dir),
+                    max_file_bytes: parse_or::<u64>("UPLOAD_MAX_MB", 4096)? * 1024 * 1024,
+                    max_total_bytes: parse_or::<u64>("UPLOAD_TOTAL_MAX_GB", 20)? * 1024 * 1024 * 1024,
+                    ttl: Duration::from_secs(parse_or::<u64>("UPLOAD_TTL_HOURS", 48)? * 3600),
+                    ffmpeg: non_empty("FFMPEG_PATH").unwrap_or_else(|| "ffmpeg".into()),
+                }),
+                None => None,
+            },
         })
     }
 
@@ -234,13 +246,14 @@ impl Config {
                 hour: 15,
                 utc_offset_hours: 7,
             },
+            uploads: None,
         }
     }
 
     /// One-line description for startup logs. Never includes secrets.
     pub fn redacted_summary(&self) -> String {
         format!(
-            "bind={} store={} origins={:?} static_dir={:?} turn={} oembed={} youtube_search={} calls={}",
+            "bind={} store={} origins={:?} static_dir={:?} turn={} oembed={} youtube_search={} calls={} uploads={}",
             self.bind_addr,
             if self.database_url.is_some() { "postgres" } else { "memory" },
             self.allowed_origins,
@@ -249,6 +262,7 @@ impl Config {
             self.youtube_oembed,
             if self.youtube_api_key.is_some() { "enabled" } else { "disabled" },
             if self.livekit.is_some() { "sfu" } else { "mesh" },
+            if self.uploads.is_some() { "enabled" } else { "disabled" },
         )
     }
 }
