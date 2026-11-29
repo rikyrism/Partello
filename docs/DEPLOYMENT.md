@@ -28,6 +28,9 @@ The final image is based on `debian:bookworm-slim`, runs as a non-root user, and
 | `TURN_USERNAME` / `TURN_CREDENTIAL` | see below | Fixed TURN credentials (e.g. Metered.ca), used with `TURN_URLS` |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` / `LIVEKIT_API_URL` | see below | Optional, SFU calls |
 | `YOUTUBE_API_KEY` | – | Optional, for YouTube search and playlist import. Store it as a secret |
+| `UPLOAD_DIR` | `/data/uploads` | Optional. Where uploaded videos are kept; uploads are off when empty. Use a volume |
+| `UPLOAD_MAX_MB` / `UPLOAD_TOTAL_MAX_GB` / `UPLOAD_TTL_HOURS` | `4096` / `20` / `48` | Size per file, total on disk, and how long a finished file is kept |
+| `FFMPEG_PATH` | `ffmpeg` | Optional. Used to combine a video with separate sound and subtitles; merging is off when it cannot run |
 | `ROOM_RETENTION_DAYS` | `30` | Rooms untouched this long are deleted, except permanent rooms |
 | `VAPID_PRIVATE_KEY` | – | Optional. Pins the push notification key (base64url P-256 private key). Empty: generated on first start and kept in the database. Store it as a secret |
 | `VAPID_SUBJECT` | `mailto:ops@partello.app` | Optional contact for browser push services. Empty: `PUBLIC_BASE_URL` when it is `https://`, otherwise `mailto:push@example.org` |
@@ -37,6 +40,8 @@ All secrets are injected as environment variables or through a secret manager, *
 **YouTube key.** Search and playlist import share the same `YOUTUBE_API_KEY` and its daily quota. A search costs 100 quota units (capped per day by `YOUTUBE_SEARCH_DAILY_BUDGET`, cached), a playlist import costs 2. Without a key, search is hidden and playlist links are refused with a message asking to add the videos one by one.
 
 **Trending on the landing page.** With a key, the server fetches YouTube's most-popular chart for `TRENDING_REGION` (default `US`) once a day at `TRENDING_REFRESH_HOUR` o'clock, UTC+`TRENDING_UTC_OFFSET` (default 15:00 WIB, just after the daily quota resets at midnight Pacific time), one call per genre (about 8 quota units). The list is stored in the database and served from there, so a restart or a deploy does not fetch it again; only a list that missed its hour (the server was down at that hour) is refreshed at startup. A failed fetch keeps the old list and retries an hour later. Only embeddable, public, non-live, non-age-restricted videos of at least a minute are kept. Without a key, the landing page shows its built-in trailers.
+
+**Uploaded videos.** With `UPLOAD_DIR` set, people can play their own video files (see [API.md](API.md#uploaded-videos-web-app)). Files live on local disk, so a single instance and a persistent volume are assumed; they are deleted after `UPLOAD_TTL_HOURS`, and the startup log shows `uploads=enabled`. The server serves them itself with range requests, so the proxy must allow request bodies of at least 16 MiB on `PUT /api/rooms/*/uploads/*` (Caddy has no limit by default; nginx needs `client_max_body_size 17m`). Merging separate sound and subtitles needs ffmpeg, which the default image does not contain: add `ffmpeg` to the `apt-get install` line of the final stage in the `Dockerfile` if you want it. Uploads use your bandwidth and disk; only enable them where you trust who creates rooms, and respect copyright.
 
 **Permanent rooms.** The host can tick "Keep this room forever" in the room settings. Such a room is never deleted by `ROOM_RETENTION_DAYS`, so its link keeps working. Other rooms (and their chat) are deleted after that many days without activity.
 
@@ -166,6 +171,8 @@ Optional settings go in `.env.tunnel` (copy it from [`.env.tunnel.example`](../.
 - `CLOUDFLARE_TURN_KEY_ID` / `CLOUDFLARE_TURN_API_TOKEN` or `TURN_URLS` / `TURN_USERNAME` / `TURN_CREDENTIAL`: a free TURN relay so calls work on mobile data.
 - `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`: LiveKit Cloud for bigger calls.
 - `YOUTUBE_API_KEY`: YouTube search and playlist import.
+
+The script turns on uploaded videos with `UPLOAD_DIR=.tunnel/uploads` (and merging, if `ffmpeg` is installed). Everything a viewer uploads travels to Cloudflare and back to your computer, so it is limited by your upload speed. To upload a big file faster, open the same room at `http://localhost:8080` on the computer running the tunnel; the upload then never leaves it.
 
 The tunnel is HTTPS, so installing the app and push notifications work through it. Because the address changes on every run, an installed app or a notification subscription from an earlier run points at an address that no longer exists; install and subscribe again on the new address.
 

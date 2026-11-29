@@ -40,6 +40,7 @@ Setiap frame adalah objek JSON dengan field `type`. Tipe Rust ada di `server/src
 | `playback_ended` | `item_id` | Dari pengontrol, atau dari siapa pun bila server setuju video hampir habis |
 | `queue_add` | `url`, `nonce?` | URL YouTube yang bisa di-embed; sesuai `queue_mode`; maks. 100 item |
 | `queue_add_playlist` | `url`, `nonce?` | Link YouTube dengan `list=`; butuh `YOUTUBE_API_KEY` (`limits.playlist_import`). Menambah hingga 50 video yang bisa diputar, sebanyak yang muat di antrean; video pertama langsung diputar jika belum ada yang diputar. Mix YouTube (`list=RD…`) ditolak. Sesuai `queue_mode`. Error (`invalid_video`, `unavailable`, …) menyertakan `nonce` |
+| `queue_add_upload` | `upload_id`, `nonce?` | Upload room ini yang sudah selesai (lihat [API.md](API.md#video-upload-aplikasi-web)); butuh `limits.uploads`. Sesuai `queue_mode`. Error menyertakan `nonce` |
 | `queue_remove` | `item_id` | Host, atau penambah item jika `queue_mode = everyone` |
 | `queue_play` | `item_id` | Pengontrol playback |
 | `queue_move` | `item_id`, `to_index` | Pengontrol playback |
@@ -55,7 +56,7 @@ Setiap frame adalah objek JSON dengan field `type`. Tipe Rust ada di `server/src
 | `kick` | `participant_id` | Hanya host; peserta dikeluarkan, sesinya dicabut, tab-nya ditutup dengan `4003` |
 | `leave` | – | Keluar segera; sesi dicabut |
 
-Rate limit per koneksi (token bucket): umum 30/detik, playback 4/detik (`playback_control`, `queue_play`, `queue_skip`, `skip_vote`, `start_countdown`), antrean 0,5/detik dengan burst 5 (`queue_add`, `queue_add_playlist`, `queue_remove`, `queue_move`), reaksi 3/detik dengan burst 10, signaling 60/detik (burst 300, terpisah dari anggaran umum). Satu sesi maksimal 3 koneksi. Pelanggaran dibalas `error` dengan `code: "rate_limited"`.
+Rate limit per koneksi (token bucket): umum 30/detik, playback 4/detik (`playback_control`, `queue_play`, `queue_skip`, `skip_vote`, `start_countdown`), antrean 0,5/detik dengan burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`, `queue_remove`, `queue_move`), reaksi 3/detik dengan burst 10, signaling 60/detik (burst 300, terpisah dari anggaran umum). Satu sesi maksimal 3 koneksi. Pelanggaran dibalas `error` dengan `code: "rate_limited"`.
 
 Timestamp di chat dan tombol 📌 tidak butuh apa pun dari protokol: "📌 12:45" adalah `chat_send` biasa, dan mengklik waktu di chat mengirim seek `playback_control` biasa (ditolak seperti biasa untuk orang yang tidak boleh mengontrol playback).
 
@@ -69,7 +70,7 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
 | `participant_joined` | `participant` | Peserta pertama kali tersambung |
 | `participant_left` | `participant_id`, `display_name`, `reason`: `left`/`disconnected`/`kicked` | Keluar, grace window habis, atau dikeluarkan host |
 | `participant_updated` | `participant` | Host berubah (termasuk pengalihan host), status koneksi, status call/mute/kamera |
-| `playback_changed` | `playback`, `actor_id`, `server_time`, `nonce?` | Setiap perubahan playback; `nonce` = nonce `queue_add`/`queue_add_playlist` yang dituntaskannya. `actor_id` bernilai `null` untuk perubahan yang tidak dilakukan langsung oleh seseorang (mis. vote skip yang lolos) |
+| `playback_changed` | `playback`, `actor_id`, `server_time`, `nonce?` | Setiap perubahan playback; `nonce` = nonce `queue_add`/`queue_add_playlist`/`queue_add_upload` yang dituntaskannya. `actor_id` bernilai `null` untuk perubahan yang tidak dilakukan langsung oleh seseorang (mis. vote skip yang lolos) |
 | `queue_updated` | `queue`, `actor_id`, `nonce?` | Setiap perubahan antrean; `nonce` dan `actor_id` seperti di atas |
 | `chat_message_created` | `message` (`nonce` milik pengirim disertakan) | Pesan baru |
 | `reaction` | `participant_id`, `emoji` | Seseorang mengirim reaksi (ke semua orang, termasuk pengirimnya) |
@@ -97,6 +98,10 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
   "thumbnail_url": "https://i.ytimg.com/vi/…/hqdefault.jpg", "start": null,
   "added_by": "uuid", "added_by_name": "Ana" }
 
+// file upload: bentuk sama, ditambah
+{ "video_id": "<id upload>", "thumbnail_url": "", "author": null,
+  "media_url": "/api/media/<id>.mp4", "subtitle_url": "/api/media/<id>.vtt" /* hanya jika ada subtitle */ }
+
 // pesan chat (reply_to hanya pada balasan, nonce hanya untuk pengirim)
 { "id": "uuid", "participant_id": "uuid", "display_name": "Budi", "body": "setuju",
   "created_at": 1793113547445,
@@ -111,12 +116,13 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
 
 // limits
 { "chat_max_chars": 500, "max_voice_participants": 8, "max_queue_len": 100,
-  "search_enabled": true, "playlist_import": true, "call_mode": "mesh" | "sfu" }
+  "search_enabled": true, "playlist_import": true, "call_mode": "mesh" | "sfu",
+  "uploads": true, "merge": true }
 ```
 
 Posisi saat ini dihitung klien: `position + (status == "playing" ? (server_now - updated_at)/1000 : 0)`, dengan `server_now = Date.now() + offset` dari ping/pong.
 
-`limits.call_mode` memberi tahu klien cara menjalankan call: `mesh` (peer-to-peer, signaling lewat `voice_signal`) atau `sfu` (LiveKit, kredensial lewat `call_token`). `limits.playlist_import` dan `limits.search_enabled` bernilai true jika server punya `YOUTUBE_API_KEY`.
+`limits.call_mode` memberi tahu klien cara menjalankan call: `mesh` (peer-to-peer, signaling lewat `voice_signal`) atau `sfu` (LiveKit, kredensial lewat `call_token`). `limits.playlist_import` dan `limits.search_enabled` bernilai true jika server punya `YOUTUBE_API_KEY`. `limits.uploads` bernilai true jika server menerima video upload, `limits.merge` jika server juga bisa menggabungkan suara dan subtitle terpisah (ffmpeg).
 
 ## Contoh sesi
 

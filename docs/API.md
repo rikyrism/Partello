@@ -48,6 +48,24 @@ The app's "notify me" bell uses three endpoints outside `/api/v1`. They take no 
 - At most one notification per room every 10 minutes, written in `lang` (anything other than `id` means English). A room keeps at most 200 subscriptions; past that the oldest are dropped.
 - `POST` counts against the same per-IP limit as joining a room. When push is not set up on the server, `GET /api/push/key` and `POST` answer `unavailable` (503).
 
+## Uploaded videos (web app)
+
+Rooms can play video files people upload, next to YouTube. This is off unless the server has `UPLOAD_DIR` (see [DEPLOYMENT.md](DEPLOYMENT.md#2-production-configuration)); `limits.uploads` and `limits.merge` in `room_state_sync` say what is available. The endpoints take the participant's session token (`Authorization: Bearer pts_…`), and creating an upload or a merge needs that participant to be connected over the WebSocket and allowed to add videos (`queue_mode`).
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/rooms/{slug}/uploads` | Body `{"name","size","kind"}` (`kind`: `video` (default), `audio`, `subtitle`). Answers 201 `{"id","chunk_size"}` |
+| `PUT` | `/api/rooms/{slug}/uploads/{id}?offset=N` | Raw bytes (`application/octet-stream`) starting at byte `N`, at most `chunk_size` (16 MiB). Answers `{"received","size","done"}` |
+| `POST` | `/api/rooms/{slug}/uploads/merge` | Body `{"video","audio?","subtitle?","audio_offset?","subtitle_offset?"}` (upload ids; offsets in seconds, ±600, positive = later). Answers 202 `{"id"}` and combines the parts in the background |
+| `GET` | `/api/rooms/{slug}/uploads/{id}` | Merge status: `{"state":"working"}`, `{"state":"done"}` or `{"state":"failed","message"}` |
+| `GET` | `/api/media/{id}.{mp4,webm,vtt}` | A finished file, with range requests. No token: the random id is the capability |
+
+- **Chunks.** Pieces keep every request under proxy body limits (Cloudflare refuses over 100 MB). A chunk at the wrong offset answers 409 with the message `expected offset N`; continue from `N`. Resending the last chunk of a finished upload (its reply got lost) answers `done: true` again. The Partello client sends 8 MiB pieces and retries a piece that makes no progress for 45 seconds.
+- **Formats.** Videos that play as they are: `.mp4`, `.m4v`, `.webm`. With ffmpeg on the server (`limits.merge`), also `.mkv`, `.mov`, `.m4s`, `.flv`, `.ts` (they must be merged into MP4 first), separate audio (`.mp3`, `.m4a`, `.aac`, `.ogg`, `.opus`, audio-only `.mp4`/`.m4s`) and subtitles (`.srt`, `.vtt`, `.ass`, `.ssa`, at most 20 MB). A merge copies the streams into MP4 (re-encoding the sound to AAC only when it has to) and turns subtitles into WebVTT; with no subtitle file it uses a subtitle track inside the video, if any.
+- **Playing.** When the video is ready, send `queue_add_upload` over the WebSocket ([WEBSOCKET.md](WEBSOCKET.md)). Queue items of uploads have `media_url` (and `subtitle_url` when there are subtitles); `video_id` is the upload id.
+- **Limits.** 10 new uploads or merges per participant per hour, and 20 per IP; 2 unfinished uploads per participant, 16 on the server; 2 merges running at once, and the same files are merged once at a time; `UPLOAD_MAX_MB` per file and `UPLOAD_TOTAL_MAX_GB` on disk (space promised to unfinished uploads and to a merge's result counts). Unfinished uploads are deleted 6 hours after they started, finished files `UPLOAD_TTL_HOURS` after they were last in a loaded room's queue. After a merge the separate parts are deleted; a video that already played as it was is kept.
+- **Errors.** `unavailable` (503) when uploads or ffmpeg are off; `validation_failed` (422) for a wrong format, size or offset; `conflict` (409) when the server is busy or out of space; `forbidden` (403) for someone else's upload; `invalid_video` (422) for an id that is unknown, unfinished, expired or from another room.
+
 ## Example
 
 ```bash
@@ -81,6 +99,7 @@ curl -s $BASE/api/v1/rooms/k7Qm2xPa9Rt4 -H "Authorization: Bearer $KEY"
 | --- | --- |
 | 400 / 415 | `validation_failed` (malformed JSON / wrong content type) |
 | 401 | `unauthorized` |
+| 403 | `forbidden` |
 | 404 | `room_not_found` |
 | 409 | `room_full`, `conflict` |
 | 422 | `validation_failed`, `invalid_video` |

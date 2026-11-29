@@ -22,6 +22,7 @@ tags:
   - name: Health
   - name: Rooms
   - name: Developer API
+  - name: Uploads
 
 components:
   securitySchemes:
@@ -80,6 +81,8 @@ components:
         start: { type: [integer, 'null'], description: Start offset in seconds from the link's t= parameter. }
         added_by: { type: string, format: uuid }
         added_by_name: { type: string }
+        media_url: { type: string, description: 'Uploaded files only: where the video is served (`video_id` is then the upload id).' }
+        subtitle_url: { type: string, description: Uploaded files with subtitles only (WebVTT). }
     RoomStatus:
       type: object
       properties:
@@ -295,6 +298,132 @@ paths:
                               channel: { type: string }
                               thumb: { type: string, format: uri }
                               duration: { type: integer, nullable: true, description: Seconds. }
+
+  /api/rooms/{slug}/uploads:
+    parameters: [{ $ref: '#/components/parameters/slug' }]
+    post:
+      tags: [Uploads]
+      summary: Start uploading a file for the room's queue
+      description: >
+        Off unless the server has `UPLOAD_DIR`. The participant must be connected over the
+        WebSocket and allowed to add videos. Non-MP4/WebM videos, `audio` and `subtitle` need
+        ffmpeg on the server and are combined with `/uploads/merge`.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, size]
+              properties:
+                name: { type: string, description: File name; its extension picks the format. }
+                size: { type: integer, minimum: 1, description: Bytes. }
+                kind: { type: string, enum: [video, audio, subtitle], default: video }
+      responses:
+        '201':
+          description: Created. Send the file with PUT in pieces of at most `chunk_size` bytes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  chunk_size: { type: integer, example: 16777216 }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
+  /api/rooms/{slug}/uploads/merge:
+    parameters: [{ $ref: '#/components/parameters/slug' }]
+    post:
+      tags: [Uploads]
+      summary: Combine a video with separate sound and/or subtitles into one MP4
+      description: Runs in the background; poll `GET /api/rooms/{slug}/uploads/{id}` with the returned id.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [video]
+              properties:
+                video: { type: string, format: uuid }
+                audio: { type: string, format: uuid }
+                subtitle: { type: string, format: uuid }
+                audio_offset: { type: number, minimum: -600, maximum: 600, default: 0, description: Seconds to delay the sound by (negative = earlier). }
+                subtitle_offset: { type: number, minimum: -600, maximum: 600, default: 0, description: Seconds to delay the subtitles by. }
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema: { type: object, properties: { id: { type: string, format: uuid } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
+  /api/rooms/{slug}/uploads/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/slug' }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [Uploads]
+      summary: Send one piece of the file
+      security: [{ session: [] }]
+      parameters:
+        - { name: offset, in: query, required: true, schema: { type: integer, minimum: 0 }, description: Byte position of this piece; must equal what the server has received. }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary, maxLength: 16777216 }
+      responses:
+        '200':
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received: { type: integer }
+                  size: { type: integer }
+                  done: { type: boolean }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { description: 'Wrong offset (message `expected offset N`: continue from N) or the upload expired.', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [Uploads]
+      summary: Status of a merge (or of a finished upload)
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state]
+                properties:
+                  state: { type: string, enum: [working, done, failed] }
+                  message: { type: string, description: Only when failed. }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /api/media/{file}:
+    get:
+      tags: [Uploads]
+      summary: A finished uploaded file (video or WebVTT subtitles)
+      description: No authentication; the random id is the capability. Supports range requests.
+      parameters:
+        - { name: file, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f-]{36}\\.(mp4|webm|vtt)$' } }
+      responses:
+        '200': { description: The file. }
+        '206': { description: Part of the file. }
+        '404': { description: Unknown or expired. }
 
   /api/push/key:
     get:

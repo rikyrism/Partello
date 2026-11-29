@@ -40,6 +40,7 @@ Every frame is a JSON object with a `type` field. The Rust types live in `server
 | `playback_ended` | `item_id` | From a controller, or from anyone if the server agrees the video is nearly over |
 | `queue_add` | `url`, `nonce?` | An embeddable YouTube URL; subject to `queue_mode`; max. 100 items |
 | `queue_add_playlist` | `url`, `nonce?` | A YouTube link with `list=`; needs `YOUTUBE_API_KEY` (`limits.playlist_import`). Adds up to 50 playable videos, as many as fit in the queue; the first one starts if nothing is playing. YouTube mixes (`list=RD…`) are rejected. Subject to `queue_mode`. Errors (`invalid_video`, `unavailable`, …) echo the `nonce` |
+| `queue_add_upload` | `upload_id`, `nonce?` | A finished upload of this room (see [API.md](API.md#uploaded-videos-web-app)); needs `limits.uploads`. Subject to `queue_mode`. Errors echo the `nonce` |
 | `queue_remove` | `item_id` | Host, or whoever added the item if `queue_mode = everyone` |
 | `queue_play` | `item_id` | Playback controller |
 | `queue_move` | `item_id`, `to_index` | Playback controller |
@@ -55,7 +56,7 @@ Every frame is a JSON object with a `type` field. The Rust types live in `server
 | `kick` | `participant_id` | Host only; the participant is removed, their session revoked, their tabs closed with `4003` |
 | `leave` | – | Leave immediately; the session is revoked |
 
-Per-connection rate limits (token bucket): general 30/second, playback 4/second (`playback_control`, `queue_play`, `queue_skip`, `skip_vote`, `start_countdown`), queue 0.5/second with burst 5 (`queue_add`, `queue_add_playlist`, `queue_remove`, `queue_move`), reactions 3/second with burst 10, signaling 60/second (burst 300, separate from the general budget). One session has at most 3 connections. Violations are answered with `error` with `code: "rate_limited"`.
+Per-connection rate limits (token bucket): general 30/second, playback 4/second (`playback_control`, `queue_play`, `queue_skip`, `skip_vote`, `start_countdown`), queue 0.5/second with burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`, `queue_remove`, `queue_move`), reactions 3/second with burst 10, signaling 60/second (burst 300, separate from the general budget). One session has at most 3 connections. Violations are answered with `error` with `code: "rate_limited"`.
 
 Chat timestamps and the 📌 button need nothing extra from the protocol: "📌 12:45" is an ordinary `chat_send`, and clicking a time in the chat sends an ordinary `playback_control` seek (refused as usual for people who cannot control playback).
 
@@ -69,7 +70,7 @@ A participant who loses all their connections is automatically taken out of the 
 | `participant_joined` | `participant` | A participant connects for the first time |
 | `participant_left` | `participant_id`, `display_name`, `reason`: `left`/`disconnected`/`kicked` | Left, grace window expired, or removed by the host |
 | `participant_updated` | `participant` | Host changed (incl. hand-off), connection status, call/mute/camera status |
-| `playback_changed` | `playback`, `actor_id`, `server_time`, `nonce?` | Every playback change; `nonce` = the `queue_add`/`queue_add_playlist` nonce it completes. `actor_id` is `null` for changes nobody made directly (e.g. a passed skip vote) |
+| `playback_changed` | `playback`, `actor_id`, `server_time`, `nonce?` | Every playback change; `nonce` = the `queue_add`/`queue_add_playlist`/`queue_add_upload` nonce it completes. `actor_id` is `null` for changes nobody made directly (e.g. a passed skip vote) |
 | `queue_updated` | `queue`, `actor_id`, `nonce?` | Every queue change; `nonce` and `actor_id` as above |
 | `chat_message_created` | `message` (the sender's `nonce` is included) | New message |
 | `reaction` | `participant_id`, `emoji` | Someone sent a reaction (to everyone, including the sender) |
@@ -97,6 +98,10 @@ A participant who loses all their connections is automatically taken out of the 
   "thumbnail_url": "https://i.ytimg.com/vi/…/hqdefault.jpg", "start": null,
   "added_by": "uuid", "added_by_name": "Ana" }
 
+// uploaded file: same shape, plus
+{ "video_id": "<upload id>", "thumbnail_url": "", "author": null,
+  "media_url": "/api/media/<id>.mp4", "subtitle_url": "/api/media/<id>.vtt" /* only with subtitles */ }
+
 // chat message (reply_to only on replies, nonce only for the sender)
 { "id": "uuid", "participant_id": "uuid", "display_name": "Budi", "body": "same",
   "created_at": 1793113547445,
@@ -111,12 +116,13 @@ A participant who loses all their connections is automatically taken out of the 
 
 // limits
 { "chat_max_chars": 500, "max_voice_participants": 8, "max_queue_len": 100,
-  "search_enabled": true, "playlist_import": true, "call_mode": "mesh" | "sfu" }
+  "search_enabled": true, "playlist_import": true, "call_mode": "mesh" | "sfu",
+  "uploads": true, "merge": true }
 ```
 
 The client computes the current position: `position + (status == "playing" ? (server_now - updated_at)/1000 : 0)`, with `server_now = Date.now() + offset` from ping/pong.
 
-`limits.call_mode` tells the client how to run the call: `mesh` (peer-to-peer, signaling through `voice_signal`) or `sfu` (LiveKit, credentials through `call_token`). `limits.playlist_import` and `limits.search_enabled` are true when the server has `YOUTUBE_API_KEY`.
+`limits.call_mode` tells the client how to run the call: `mesh` (peer-to-peer, signaling through `voice_signal`) or `sfu` (LiveKit, credentials through `call_token`). `limits.playlist_import` and `limits.search_enabled` are true when the server has `YOUTUBE_API_KEY`. `limits.uploads` is true when the server accepts uploaded videos, `limits.merge` when it can also combine separate sound and subtitles (ffmpeg).
 
 ## Example session
 

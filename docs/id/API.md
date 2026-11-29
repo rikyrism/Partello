@@ -48,6 +48,24 @@ Tombol lonceng "beri tahu saya" di aplikasi memakai tiga endpoint di luar `/api/
 - Paling banyak satu notifikasi per room setiap 10 menit, ditulis dalam `lang` (selain `id` berarti bahasa Inggris). Satu room menyimpan maksimal 200 subscription; lebih dari itu, yang paling lama dibuang.
 - `POST` dihitung dalam batas per IP yang sama dengan bergabung ke room. Jika push tidak aktif di server, `GET /api/push/key` dan `POST` menjawab `unavailable` (503).
 
+## Video upload (aplikasi web)
+
+Room bisa memutar file video yang di-upload orang, selain YouTube. Fitur ini mati kecuali server punya `UPLOAD_DIR` (lihat [DEPLOYMENT.md](DEPLOYMENT.md#2-konfigurasi-produksi)); `limits.uploads` dan `limits.merge` di `room_state_sync` memberi tahu apa yang tersedia. Endpoint ini memakai session token peserta (`Authorization: Bearer pts_…`), dan membuat upload atau merge butuh peserta itu terhubung lewat WebSocket dan boleh menambah video (`queue_mode`).
+
+| Method | Path | Kegunaan |
+| --- | --- | --- |
+| `POST` | `/api/rooms/{slug}/uploads` | Body `{"name","size","kind"}` (`kind`: `video` (default), `audio`, `subtitle`). Dijawab 201 `{"id","chunk_size"}` |
+| `PUT` | `/api/rooms/{slug}/uploads/{id}?offset=N` | Byte mentah (`application/octet-stream`) mulai byte `N`, maksimal `chunk_size` (16 MiB). Dijawab `{"received","size","done"}` |
+| `POST` | `/api/rooms/{slug}/uploads/merge` | Body `{"video","audio?","subtitle?","audio_offset?","subtitle_offset?"}` (id upload; offset dalam detik, ±600, positif = lebih lambat). Dijawab 202 `{"id"}` dan menggabungkan bagian-bagiannya di background |
+| `GET` | `/api/rooms/{slug}/uploads/{id}` | Status merge: `{"state":"working"}`, `{"state":"done"}` atau `{"state":"failed","message"}` |
+| `GET` | `/api/media/{id}.{mp4,webm,vtt}` | File yang sudah jadi, dengan range request. Tanpa token: id acak itulah kuncinya |
+
+- **Potongan.** Potongan menjaga setiap request di bawah batas body proxy (Cloudflare menolak di atas 100 MB). Potongan di offset yang salah dijawab 409 dengan pesan `expected offset N`; lanjutkan dari `N`. Mengirim ulang potongan terakhir dari upload yang sudah selesai (balasannya hilang) dijawab `done: true` lagi. Klien Partello mengirim potongan 8 MiB dan mengulang potongan yang tidak bergerak selama 45 detik.
+- **Format.** Video yang langsung bisa diputar: `.mp4`, `.m4v`, `.webm`. Dengan ffmpeg di server (`limits.merge`), juga `.mkv`, `.mov`, `.m4s`, `.flv`, `.ts` (harus di-merge ke MP4 dulu), audio terpisah (`.mp3`, `.m4a`, `.aac`, `.ogg`, `.opus`, `.mp4`/`.m4s` khusus audio) dan subtitle (`.srt`, `.vtt`, `.ass`, `.ssa`, maksimal 20 MB). Merge menyalin stream ke MP4 (suara di-encode ulang ke AAC hanya jika perlu) dan mengubah subtitle ke WebVTT; tanpa file subtitle, track subtitle di dalam video dipakai jika ada.
+- **Memutar.** Setelah video siap, kirim `queue_add_upload` lewat WebSocket ([WEBSOCKET.md](WEBSOCKET.md)). Item antrean dari upload punya `media_url` (dan `subtitle_url` jika ada subtitle); `video_id` berisi id upload.
+- **Batas.** 10 upload baru atau merge per peserta per jam, dan 20 per IP; 2 upload belum selesai per peserta, 16 di server; 2 merge berjalan bersamaan, dan file yang sama hanya di-merge sekali dalam satu waktu; `UPLOAD_MAX_MB` per file dan `UPLOAD_TOTAL_MAX_GB` di disk (ruang yang dijanjikan untuk upload yang belum selesai dan hasil merge ikut dihitung). Upload yang belum selesai dihapus 6 jam setelah dimulai, file yang sudah jadi `UPLOAD_TTL_HOURS` setelah terakhir ada di antrean room yang sedang dimuat. Setelah merge, bagian-bagian terpisahnya dihapus; video yang sudah bisa diputar apa adanya tetap disimpan.
+- **Error.** `unavailable` (503) jika upload atau ffmpeg mati; `validation_failed` (422) untuk format, ukuran atau offset yang salah; `conflict` (409) jika server sibuk atau kehabisan ruang; `forbidden` (403) untuk upload milik orang lain; `invalid_video` (422) untuk id yang tidak dikenal, belum selesai, kedaluwarsa atau dari room lain.
+
 ## Contoh
 
 ```bash
@@ -81,6 +99,7 @@ curl -s $BASE/api/v1/rooms/k7Qm2xPa9Rt4 -H "Authorization: Bearer $KEY"
 | --- | --- |
 | 400 / 415 | `validation_failed` (JSON rusak / content-type salah) |
 | 401 | `unauthorized` |
+| 403 | `forbidden` |
 | 404 | `room_not_found` |
 | 409 | `room_full`, `conflict` |
 | 422 | `validation_failed`, `invalid_video` |

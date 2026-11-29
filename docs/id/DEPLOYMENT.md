@@ -28,6 +28,9 @@ Image akhir berbasis `debian:bookworm-slim`, berjalan sebagai user non-root, dan
 | `TURN_USERNAME` / `TURN_CREDENTIAL` | lihat bawah | Kredensial TURN tetap (mis. Metered.ca), dipakai bersama `TURN_URLS` |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` / `LIVEKIT_API_URL` | lihat bawah | Opsional, call lewat SFU |
 | `YOUTUBE_API_KEY` | – | Opsional, untuk pencarian YouTube dan impor playlist. Simpan sebagai secret |
+| `UPLOAD_DIR` | `/data/uploads` | Opsional. Tempat video upload disimpan; upload mati jika kosong. Pakai volume |
+| `UPLOAD_MAX_MB` / `UPLOAD_TOTAL_MAX_GB` / `UPLOAD_TTL_HOURS` | `4096` / `20` / `48` | Ukuran per file, total di disk, dan berapa lama file yang sudah jadi disimpan |
+| `FFMPEG_PATH` | `ffmpeg` | Opsional. Dipakai untuk menggabungkan video dengan suara dan subtitle terpisah; merge mati jika tidak bisa dijalankan |
 | `ROOM_RETENTION_DAYS` | `30` | Room yang tidak disentuh selama ini dihapus, kecuali room permanen |
 | `VAPID_PRIVATE_KEY` | – | Opsional. Mematok key notifikasi push (private key P-256, base64url). Kosong: dibuat saat pertama kali menyala dan disimpan di database. Simpan sebagai secret |
 | `VAPID_SUBJECT` | `mailto:ops@partello.app` | Kontak opsional untuk layanan push browser. Kosong: `PUBLIC_BASE_URL` jika diawali `https://`, selain itu `mailto:push@example.org` |
@@ -37,6 +40,8 @@ Semua secret disuntikkan sebagai environment variable atau secret manager, **buk
 **Key YouTube.** Pencarian dan impor playlist memakai `YOUTUBE_API_KEY` dan kuota harian yang sama. Satu pencarian memakan 100 unit kuota (dibatasi per hari oleh `YOUTUBE_SEARCH_DAILY_BUDGET`, dan di-cache), satu impor playlist memakan 2 unit. Tanpa key, pencarian disembunyikan dan link playlist ditolak dengan pesan agar video ditambahkan satu per satu.
 
 **Trending di landing page.** Dengan key, server mengambil chart video terpopuler YouTube untuk `TRENDING_REGION` (default `US`) sekali sehari pada jam `TRENDING_REFRESH_HOUR`, zona UTC+`TRENDING_UTC_OFFSET` (default 15:00 WIB, tepat setelah kuota harian reset pada tengah malam waktu Pasifik), satu panggilan per genre (sekitar 8 unit kuota). Daftarnya disimpan di database dan disajikan dari sana, jadi restart atau deploy tidak mengambil ulang; hanya daftar yang terlewat jadwalnya (server mati pada jam itu) yang diambil ulang saat server menyala. Pengambilan yang gagal mempertahankan daftar lama dan dicoba lagi sejam kemudian. Hanya video yang bisa di-embed, publik, bukan live, tidak dibatasi usia, dan minimal semenit yang disimpan. Tanpa key, landing page menampilkan trailer bawaan.
+
+**Video upload.** Jika `UPLOAD_DIR` diisi, orang bisa memutar file video sendiri (lihat [API.md](API.md#video-upload-aplikasi-web)). File disimpan di disk lokal, jadi diasumsikan satu instance dan volume persisten; file dihapus setelah `UPLOAD_TTL_HOURS`, dan log startup menampilkan `uploads=enabled`. Server menyajikannya sendiri dengan range request, jadi proxy harus mengizinkan body request minimal 16 MiB di `PUT /api/rooms/*/uploads/*` (Caddy tidak punya batas secara default; nginx butuh `client_max_body_size 17m`). Menggabungkan suara dan subtitle terpisah butuh ffmpeg, yang tidak ada di image default: tambahkan `ffmpeg` ke baris `apt-get install` di stage terakhir `Dockerfile` jika ingin memakainya. Upload memakai bandwidth dan disk Anda; aktifkan hanya jika Anda percaya pada siapa yang membuat room, dan hormati hak cipta.
 
 **Room permanen.** Host bisa mencentang "Simpan room ini selamanya" di pengaturan room. Room seperti ini tidak pernah dihapus oleh `ROOM_RETENTION_DAYS`, jadi link-nya tetap berlaku. Room lain (beserta chat-nya) dihapus setelah tidak aktif selama jumlah hari tersebut.
 
@@ -166,6 +171,8 @@ Pengaturan opsional ditaruh di `.env.tunnel` (salin dari [`.env.tunnel.example`]
 - `CLOUDFLARE_TURN_KEY_ID` / `CLOUDFLARE_TURN_API_TOKEN` atau `TURN_URLS` / `TURN_USERNAME` / `TURN_CREDENTIAL`: relay TURN gratis supaya call jalan di data seluler.
 - `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`: LiveKit Cloud untuk call yang lebih besar.
 - `YOUTUBE_API_KEY`: pencarian YouTube dan impor playlist.
+
+Script ini menyalakan video upload dengan `UPLOAD_DIR=.tunnel/uploads` (dan merge, jika `ffmpeg` terpasang). Semua yang di-upload penonton berjalan ke Cloudflare lalu kembali ke komputer Anda, jadi dibatasi kecepatan upload internet Anda. Untuk meng-upload file besar lebih cepat, buka room yang sama di `http://localhost:8080` pada komputer yang menjalankan tunnel; upload-nya tidak pernah keluar dari komputer itu.
 
 Tunnel memakai HTTPS, jadi memasang aplikasi dan notifikasi push bisa dipakai lewat tunnel. Karena alamatnya berganti setiap kali dijalankan, aplikasi yang terpasang atau subscription notifikasi dari sesi sebelumnya menunjuk ke alamat yang sudah tidak ada; pasang dan subscribe lagi di alamat yang baru.
 
