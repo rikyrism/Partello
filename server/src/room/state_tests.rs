@@ -58,6 +58,7 @@ fn item(n: u8, by: Uuid) -> QueueItem {
         added_by_name: "x".into(),
         media_url: None,
         subtitle_url: None,
+        subtitle_tracks: Vec::new(),
     }
 }
 

@@ -719,6 +719,7 @@ impl Hub {
             added_by_name,
             media_url: None,
             subtitle_url: None,
+            subtitle_tracks: Vec::new(),
         })
     }
 
@@ -730,6 +731,7 @@ impl Hub {
             video_id: id.to_string(),
             media_url: Some(meta.media_url(id)),
             subtitle_url: meta.subtitle_url(id),
+            subtitle_tracks: meta.subtitle_tracks(id),
             title: meta.name,
             author: None,
             thumbnail_url: String::new(),
@@ -761,6 +763,7 @@ impl Hub {
                 added_by_name: added_by_name.clone(),
                 media_url: None,
                 subtitle_url: None,
+                subtitle_tracks: Vec::new(),
             })
             .collect())
     }
@@ -874,7 +877,10 @@ impl Hub {
         }
         sub.validate()?;
         let room = self.load(slug).await?;
-        let lang = if lang == "id" { "id" } else { "en" };
+        let lang = match lang {
+            "id" | "zh" => lang,
+            _ => "en",
+        };
         self.store.add_push(room.id, &sub, lang).await?;
         Ok(())
     }
@@ -1151,6 +1157,8 @@ fn started_notice(slug: &str, room_name: &str, who: &str, playing: Option<&str>,
     let body = match (lang, title) {
         ("id", Some(t)) => format!("{who} sedang nonton {t}. Ketuk untuk gabung."),
         ("id", None) => format!("{who} mulai nonton bareng. Ketuk untuk gabung."),
+        ("zh", Some(t)) => format!("{who} 正在看《{t}》。点按加入。"),
+        ("zh", None) => format!("{who} 开了一场一起看。点按加入。"),
         (_, Some(t)) => format!("{who} is watching {t}. Tap to join."),
         (_, None) => format!("{who} started a watch party. Tap to join."),
     };
@@ -1180,5 +1188,7 @@ mod notice_tests {
         assert_eq!(n.url, "/r/k7Qm2xPa9Rt4");
         let n = started_notice("k7Qm2xPa9Rt4", "Friday night", "Riky", None, "en");
         assert_eq!(n.body, "Riky started a watch party. Tap to join.");
+        let n = started_notice("k7Qm2xPa9Rt4", "Friday night", "Riky", Some("Wildwood | Trailer"), "zh");
+        assert_eq!(n.body, "Riky 正在看《Wildwood》。点按加入。");
     }
 }

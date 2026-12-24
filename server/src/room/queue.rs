@@ -21,6 +21,9 @@ pub struct QueueItem {
     /// WebVTT subtitles of an uploaded file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle_url: Option<String>,
+    /// Every subtitle file of an uploaded file (one per language).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subtitle_tracks: Vec<crate::uploads::SubtitleTrack>,
 }
 
 #[derive(Debug, Default)]
@@ -94,6 +97,7 @@ mod tests {
             added_by_name: "a".into(),
             media_url: None,
             subtitle_url: None,
+            subtitle_tracks: Vec::new(),
         }
     }
 

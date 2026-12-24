@@ -20,7 +20,10 @@ use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     process::Stdio,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, SystemTime},
 };
 
@@ -37,6 +40,10 @@ pub const CHUNK_BYTES: usize = 16 * 1024 * 1024;
 const STALE_PART: Duration = Duration::from_secs(6 * 3600);
 /// ffmpeg merges running at once on the server.
 const MERGES_AT_ONCE: usize = 2;
+/// Re-encoding a film keeps the CPU busy for a long time: one at a time.
+const CONVERTS_AT_ONCE: usize = 1;
+/// Subtitle files one video may carry (each viewer picks one).
+pub const SUBTITLE_TRACKS_MAX: usize = 6;
 /// Unfinished uploads at once, per person and per server.
 const PENDING_PER_PERSON: usize = 2;
 const PENDING_TOTAL: usize = 16;
@@ -44,6 +51,12 @@ const NAME_MAX_CHARS: usize = 120;
 const SUBTITLE_MAX_BYTES: u64 = 20 * 1024 * 1024;
 /// A merge that runs longer than this is stopped.
 const MERGE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// Re-encoding a long film on a small server can take hours.
+const CONVERT_TIMEOUT: Duration = Duration::from_secs(4 * 3600);
+/// Sound codecs every browser plays inside MP4.
+const BROWSER_AUDIO: [&str; 3] = ["aac", "mp3", "opus"];
+/// Picture codecs every browser plays (8-bit only; 10-bit fails in most).
+const BROWSER_VIDEO: [&str; 4] = ["h264", "vp8", "vp9", "av1"];
 /// Subtitles shift by at most this many seconds either way.
 const OFFSET_MAX: f64 = 600.0;
 
@@ -84,8 +97,47 @@ pub struct UploadMeta {
     /// `<id>.vtt` holds its subtitles.
     #[serde(default)]
     pub subtitles: bool,
+    /// Every subtitle file: the first is `<id>.vtt`, the rest `<id>.<n>.vtt`.
+    #[serde(default)]
+    pub tracks: Vec<TrackMeta>,
     #[serde(default)]
     pub owner: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TrackMeta {
+    /// Language guessed from the file name or text encoding (`id`, `en`, `zh`, …).
+    #[serde(default)]
+    pub lang: Option<String>,
+}
+
+/// One subtitle file of an upload, for players.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubtitleTrack {
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+}
+
+/// What ffprobe found in an uploaded video, so the uploader can be told
+/// whether everyone's browser will play it.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct MediaInfo {
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+    /// The picture decodes in every major browser.
+    pub video_ok: bool,
+    /// The sound plays in every major browser (or there is none).
+    pub audio_ok: bool,
+    /// Average bitrate: roughly what each viewer downloads per second.
+    pub kbps: Option<u64>,
+    pub height: Option<u32>,
+    pub duration: Option<f64>,
+}
+
+/// File name part of subtitle track `n` (`vtt`, `1.vtt`, …).
+fn track_ext(n: usize) -> &'static str {
+    ["vtt", "1.vtt", "2.vtt", "3.vtt", "4.vtt", "5.vtt"][n.min(SUBTITLE_TRACKS_MAX - 1)]
 }
 
 fn yes() -> bool {
@@ -100,6 +152,27 @@ impl UploadMeta {
     pub fn subtitle_url(&self, id: Uuid) -> Option<String> {
         self.subtitles.then(|| format!("/api/media/{id}.vtt"))
     }
+
+    /// Every subtitle file, for the player's CC menu.
+    pub fn subtitle_tracks(&self, id: Uuid) -> Vec<SubtitleTrack> {
+        if !self.subtitles {
+            return Vec::new();
+        }
+        if self.tracks.is_empty() {
+            return vec![SubtitleTrack {
+                url: format!("/api/media/{id}.vtt"),
+                lang: None,
+            }];
+        }
+        self.tracks
+            .iter()
+            .enumerate()
+            .map(|(n, t)| SubtitleTrack {
+                url: format!("/api/media/{id}.{}", track_ext(n)),
+                lang: t.lang.clone(),
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -107,15 +180,24 @@ pub struct ChunkProgress {
     pub received: u64,
     pub size: u64,
     pub done: bool,
+    /// For a finished video, when the server can inspect it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub info: Option<MediaInfo>,
 }
 
 /// Where a merge stands, for `GET …/uploads/{id}`.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum MergeStatus {
-    Working,
+    Working {
+        /// 0–1 while re-encoding, when the length is known.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        progress: Option<f32>,
+    },
     Done,
-    Failed { message: String },
+    Failed {
+        message: String,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -123,12 +205,27 @@ pub struct MergeRequest {
     pub video: Uuid,
     pub audio: Option<Uuid>,
     pub subtitle: Option<Uuid>,
+    /// More subtitle files (other languages); each viewer picks one.
+    #[serde(default)]
+    pub subtitles: Vec<Uuid>,
+    /// Re-encode the picture to H.264 so every browser shows it.
+    #[serde(default)]
+    pub convert: Option<Convert>,
     /// Seconds to delay the separate audio by (negative: earlier).
     #[serde(default)]
     pub audio_offset: f64,
     /// Seconds to delay the subtitles by (negative: earlier).
     #[serde(default)]
     pub subtitle_offset: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Convert {
+    /// H.264 at up to 1080p, close to the original quality.
+    Compatible,
+    /// H.264 at up to 720p: much smaller, for slow connections.
+    Light,
 }
 
 /// An upload in progress. Who owns it and how big it is never change, so they
@@ -152,6 +249,8 @@ pub struct Uploads {
     merges: Mutex<HashMap<Uuid, MergeStatus>>,
     /// Files a running merge reads or writes: not swept, not merged twice.
     merging: Mutex<HashSet<Uuid>>,
+    converting: AtomicUsize,
+    ffprobe: Option<String>,
 }
 
 /// A file format we accept: stored extension, ffmpeg demuxer, and whether
@@ -213,12 +312,11 @@ fn title(name: &str) -> String {
 
 /// `<uuid>.<mp4|webm|vtt>`, the only names `/api/media/` serves.
 pub fn parse_media_name(file: &str) -> Option<(Uuid, &'static str)> {
-    let (id, ext) = file.rsplit_once('.')?;
+    let (id, ext) = file.split_once('.')?;
     let ext = match ext {
         "mp4" => "mp4",
         "webm" => "webm",
-        "vtt" => "vtt",
-        _ => return None,
+        other => (0..SUBTITLE_TRACKS_MAX).map(track_ext).find(|t| *t == other)?,
     };
     Some((Uuid::parse_str(id).ok()?, ext))
 }
@@ -242,7 +340,17 @@ impl Uploads {
                 .status()
                 .is_ok_and(|s| s.success())
         });
+        let ffprobe = config.as_ref().map(|c| ffprobe_of(&c.ffmpeg)).filter(|p| {
+            std::process::Command::new(p)
+                .arg("-version")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+        });
         Self {
+            converting: AtomicUsize::new(0),
+            ffprobe,
             config,
             merge_enabled,
             pending: Mutex::new(HashMap::new()),
@@ -286,6 +394,26 @@ impl Uploads {
         tokio::fs::write(self.path(id, "json")?, json).await.map_err(internal)
     }
 
+    /// Codecs, size and bitrate of a video, or `None` without ffprobe.
+    async fn probe(&self, demuxer: &str, path: &Path) -> Option<MediaInfo> {
+        let ffprobe = self.ffprobe.as_ref()?;
+        let out = tokio::process::Command::new(ffprobe)
+            .args(["-v", "error", "-protocol_whitelist", "file", "-f", demuxer])
+            .args([
+                "-show_entries",
+                "stream=codec_type,codec_name,pix_fmt,height:format=bit_rate,duration",
+            ])
+            .args(["-of", "json"])
+            .arg(path)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .output()
+            .await
+            .ok()?;
+        out.status.success().then(|| media_info(&out.stdout))?
+    }
+
     /// Starts an upload for `slug`. The caller has checked the person may add videos.
     pub async fn create(&self, slug: &str, owner: Uuid, name: &str, size: u64, kind: Kind) -> Result<Uuid, AppError> {
         let config = self.config()?;
@@ -326,6 +454,7 @@ impl Uploads {
                 kind,
                 ready: kind == Kind::Video && format.playable,
                 subtitles: false,
+                tracks: Vec::new(),
                 owner: Some(owner),
             },
             received: 0,
@@ -370,10 +499,16 @@ impl Uploads {
             // The reply to the last chunk got lost: the file is complete already.
             if let Some(meta) = self.meta(id).await {
                 if meta.slug == slug && meta.owner.is_none_or(|o| o == owner) && offset <= meta.size {
+                    let stored = if meta.ready { meta.ext.as_str() } else { "src" };
+                    let info = match (meta.kind, self.file_path(id, stored)) {
+                        (Kind::Video, Some(path)) => self.probe(demuxer_of(Kind::Video, &meta.ext), &path).await,
+                        _ => None,
+                    };
                     return Ok(ChunkProgress {
                         received: meta.size,
                         size: meta.size,
                         done: true,
+                        info,
                     });
                 }
             }
@@ -402,15 +537,23 @@ impl Uploads {
         p.received += chunk.len() as u64;
 
         let done = p.received == p.meta.size;
+        let mut info = None;
         if done {
             let result = self.finish(id, &p.meta, &part).await;
             self.pending.lock().unwrap().remove(&id);
             result?;
+            if p.meta.kind == Kind::Video {
+                let stored = if p.meta.ready { p.meta.ext.as_str() } else { "src" };
+                if let Some(path) = self.file_path(id, stored) {
+                    info = self.probe(demuxer_of(Kind::Video, &p.meta.ext), &path).await;
+                }
+            }
         }
         Ok(ChunkProgress {
             received: p.received,
             size: p.meta.size,
             done,
+            info,
         })
     }
 
@@ -472,14 +615,23 @@ impl Uploads {
             Some(id) => Some(self.input(slug, owner, id, Kind::Audio).await?),
             None => None,
         };
-        let subtitle = match req.subtitle {
-            Some(id) => Some(self.input(slug, owner, id, Kind::Subtitle).await?),
-            None => None,
-        };
+        let mut subtitle_ids: Vec<Uuid> = req.subtitle.into_iter().chain(req.subtitles.iter().copied()).collect();
+        subtitle_ids.dedup();
+        if subtitle_ids.len() > SUBTITLE_TRACKS_MAX {
+            return Err(AppError::validation("Add at most 6 subtitle files"));
+        }
+        let mut subtitles = Vec::new();
+        for id in &subtitle_ids {
+            subtitles.push(self.input(slug, owner, *id, Kind::Subtitle).await?);
+        }
         // The result is about as big as the video and the sound together.
         let config = self.config()?;
         let needed = video.0.size + audio.as_ref().map_or(0, |a| a.0.size);
-        let inputs: Vec<Uuid> = [Some(req.video), req.audio, req.subtitle].into_iter().flatten().collect();
+        let inputs: Vec<Uuid> = [Some(req.video), req.audio]
+            .into_iter()
+            .flatten()
+            .chain(subtitle_ids.iter().copied())
+            .collect();
         let used = stored_bytes(&config.dir).await;
         let id = Uuid::new_v4();
         {
@@ -488,16 +640,24 @@ impl Uploads {
             if inputs.iter().any(|i| merging.contains(i)) {
                 return Err(AppError::Conflict("Those files are being combined already".into()));
             }
-            if merges.values().filter(|s| **s == MergeStatus::Working).count() >= MERGES_AT_ONCE {
+            if merges.values().filter(|s| matches!(s, MergeStatus::Working { .. })).count() >= MERGES_AT_ONCE {
                 return Err(AppError::Conflict(
                     "The server is combining other files; try again in a few minutes".into(),
+                ));
+            }
+            if req.convert.is_some() && self.converting.load(Ordering::SeqCst) >= CONVERTS_AT_ONCE {
+                return Err(AppError::Conflict(
+                    "The server is converting another video; try again when it is done".into(),
                 ));
             }
             let reserved: u64 = self.pending.lock().unwrap().values().map(|s| s.size).sum();
             if used + reserved + needed > config.max_total_bytes {
                 return Err(AppError::Conflict("The server is out of space for videos right now".into()));
             }
-            merges.insert(id, MergeStatus::Working);
+            merges.insert(id, MergeStatus::Working { progress: None });
+            if req.convert.is_some() {
+                self.converting.fetch_add(1, Ordering::SeqCst);
+            }
             merging.extend(inputs.iter().copied());
             merging.insert(id);
         }
@@ -507,16 +667,21 @@ impl Uploads {
             let job = Job {
                 video,
                 audio,
-                subtitle,
+                subtitles,
                 audio_offset: req.audio_offset,
                 subtitle_offset: req.subtitle_offset,
+                convert: req.convert,
             };
-            let status = match tokio::time::timeout(MERGE_TIMEOUT, this.merge(id, &slug, owner, &job)).await {
+            let limit = if job.convert.is_some() { CONVERT_TIMEOUT } else { MERGE_TIMEOUT };
+            let status = match tokio::time::timeout(limit, this.merge(id, &slug, owner, &job)).await {
                 Ok(Ok(())) => {
                     // The ingredients are part of the result now. A video that
                     // played as it was stays: it may be in a queue already.
-                    let ingredients = [Some(&job.video), job.audio.as_ref(), job.subtitle.as_ref()];
-                    for (input, ingredient) in inputs.iter().zip(ingredients.into_iter().flatten()) {
+                    let ingredients = [Some(&job.video), job.audio.as_ref()]
+                        .into_iter()
+                        .flatten()
+                        .chain(job.subtitles.iter());
+                    for (input, ingredient) in inputs.iter().zip(ingredients) {
                         if !ingredient.0.ready {
                             this.delete(*input).await;
                         }
@@ -530,11 +695,15 @@ impl Uploads {
             };
             if let MergeStatus::Failed { message } = &status {
                 tracing::warn!(%id, error = %message, "merge failed");
-                for ext in ["mp4.part", "vtt.part", "mp4", "vtt"] {
+                this.delete(id).await;
+                for ext in ["mp4.part", "vtt.part"] {
                     if let Ok(p) = this.path(id, ext) {
                         let _ = tokio::fs::remove_file(p).await;
                     }
                 }
+            }
+            if job.convert.is_some() {
+                this.converting.fetch_sub(1, Ordering::SeqCst);
             }
             this.merges.lock().unwrap().insert(id, status);
             let mut merging = this.merging.lock().unwrap();
@@ -550,32 +719,65 @@ impl Uploads {
         let config = self.config().map_err(|e| e.to_string())?;
         let out = self.path(id, "mp4.part").map_err(|e| e.to_string())?;
         let (vmeta, vpath) = &job.video;
+        let vdemuxer = demuxer_of(Kind::Video, &vmeta.ext);
+        let vinfo = self.probe(vdemuxer, vpath).await;
+
+        // Sound browsers cannot play (AC3, DTS, …) is turned into AAC; the
+        // rest is copied, which keeps the quality and takes seconds.
+        let audio_codec = match &job.audio {
+            Some((ameta, apath)) => self
+                .probe(demuxer_of(Kind::Audio, &ameta.ext), apath)
+                .await
+                .and_then(|i| i.audio_codec),
+            None => vinfo.as_ref().and_then(|i| i.audio_codec.clone()),
+        };
+        let copy_audio = audio_codec.as_deref().is_none_or(|c| BROWSER_AUDIO.contains(&c));
 
         let mut args = ffmpeg_base();
-        args.extend(input(demuxer_of(Kind::Video, &vmeta.ext), vpath, 0.0));
+        args.extend(input(vdemuxer, vpath, 0.0));
         if let Some((ameta, apath)) = &job.audio {
             args.extend(input(demuxer_of(Kind::Audio, &ameta.ext), apath, job.audio_offset));
         }
         args.extend(["-map".into(), "0:v:0".into()]);
         args.extend(["-map".into(), if job.audio.is_some() { "1:a:0" } else { "0:a:0?" }.into()]);
-        args.extend(["-sn".into(), "-dn".into(), "-movflags".into(), "+faststart".into()]);
-        // Copying keeps the quality and takes seconds; sound the MP4 box
-        // cannot carry (Vorbis, some Opus) is turned into AAC instead.
-        let copy = [&args[..], &strs(&["-c", "copy", "-f", "mp4"]), &[out.display().to_string()]].concat();
-        if let Err(first) = run(&config.ffmpeg, &copy).await {
-            let aac = [
-                &args[..],
-                &strs(&["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-f", "mp4"]),
-                &[out.display().to_string()],
-            ]
-            .concat();
-            run(&config.ffmpeg, &aac).await.map_err(|second| {
-                tracing::debug!(%first, %second, "ffmpeg could not combine the files");
-                "Those files could not be combined. Check that the video and audio belong together.".to_string()
-            })?;
+        args.extend(strs(&["-sn", "-dn", "-movflags", "+faststart"]));
+        let video_codec: Vec<String> = match job.convert {
+            None => strs(&["-c:v", "copy"]),
+            Some(convert) => {
+                let (height, crf) = match convert {
+                    Convert::Compatible => (1080, "21"),
+                    Convert::Light => (720, "24"),
+                };
+                let mut v = strs(&["-c:v", "libx264", "-preset", "veryfast", "-crf", crf]);
+                v.extend(strs(&["-pix_fmt", "yuv420p", "-profile:v", "high"]));
+                v.extend(["-vf".into(), format!("scale=-2:'min({height},ih)'")]);
+                v
+            }
+        };
+        let aac = strs(&["-c:a", "aac", "-b:a", "192k", "-ac", "2"]);
+        let audio_args = if copy_audio { strs(&["-c:a", "copy"]) } else { aac.clone() };
+        let progress = |p: f32| {
+            self.merges.lock().unwrap().insert(id, MergeStatus::Working { progress: Some(p) });
+        };
+        let duration = vinfo.as_ref().and_then(|i| i.duration);
+        let tail = [strs(&["-f", "mp4"]), vec![out.display().to_string()]].concat();
+        let first = [&args[..], &video_codec, &audio_args, &tail].concat();
+        if let Err(first_err) = run_progress(&config.ffmpeg, &first, duration, &progress).await {
+            // Sound the MP4 box cannot carry as it is (Vorbis, some Opus).
+            let second = [&args[..], &video_codec, &aac, &tail].concat();
+            run_progress(&config.ffmpeg, &second, duration, &progress)
+                .await
+                .map_err(|second_err| {
+                    tracing::debug!(first = %first_err, second = %second_err, "ffmpeg could not combine the files");
+                    if job.convert.is_some() {
+                        "That video could not be converted.".to_string()
+                    } else {
+                        "Those files could not be combined. Check that the video and audio belong together.".to_string()
+                    }
+                })?;
         }
 
-        let subtitles = self.convert_subtitles(id, job, &config.ffmpeg).await?;
+        let tracks = self.convert_subtitles(id, job, &config.ffmpeg).await?;
         tokio::fs::rename(&out, self.path(id, "mp4").map_err(|e| e.to_string())?)
             .await
             .map_err(|e| e.to_string())?;
@@ -590,41 +792,71 @@ impl Uploads {
             ext: "mp4".into(),
             kind: Kind::Video,
             ready: true,
-            subtitles,
+            subtitles: !tracks.is_empty(),
+            tracks,
             owner: Some(owner),
         };
         self.write_meta(id, &meta).await.map_err(|e| e.to_string())
     }
 
-    /// Writes `<id>.vtt` from the subtitle file, or else from text subtitles
-    /// inside the video (MKV downloads often carry them). False when there are none.
-    async fn convert_subtitles(&self, id: Uuid, job: &Job, ffmpeg: &str) -> Result<bool, String> {
-        let out = self.path(id, "vtt.part").map_err(|e| e.to_string())?;
-        let mut args = ffmpeg_base();
-        match &job.subtitle {
-            Some((meta, path)) => args.extend(input(demuxer_of(Kind::Subtitle, &meta.ext), path, job.subtitle_offset)),
-            None => {
-                let (meta, path) = &job.video;
-                args.extend(input(demuxer_of(Kind::Video, &meta.ext), path, job.subtitle_offset));
-            }
+    /// Writes `<id>.vtt` (and `<id>.<n>.vtt`) from the subtitle files, or
+    /// else from text subtitles inside the video (MKV downloads often carry
+    /// them). Subtitle files in other encodings (GBK Chinese, Windows-1252…)
+    /// are turned into UTF-8 first, so their letters are not garbled.
+    async fn convert_subtitles(&self, id: Uuid, job: &Job, ffmpeg: &str) -> Result<Vec<TrackMeta>, String> {
+        let err = |e: AppError| e.to_string();
+        if job.subtitles.is_empty() {
+            let out = self.path(id, "vtt.part").map_err(err)?;
+            let (meta, path) = &job.video;
+            let mut args = ffmpeg_base();
+            args.extend(input(demuxer_of(Kind::Video, &meta.ext), path, job.subtitle_offset));
+            args.extend(strs(&["-map", "0:s:0", "-f", "webvtt"]));
+            args.push(out.display().to_string());
+            return match run(ffmpeg, &args).await {
+                Ok(()) => {
+                    tokio::fs::rename(&out, self.path(id, "vtt").map_err(err)?)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    Ok(vec![TrackMeta::default()])
+                }
+                Err(_) => {
+                    let _ = tokio::fs::remove_file(&out).await;
+                    Ok(Vec::new())
+                }
+            };
         }
-        args.extend(strs(&["-map", "0:s:0", "-f", "webvtt"]));
-        args.push(out.display().to_string());
-        match run(ffmpeg, &args).await {
-            Ok(()) => {
-                let vtt = self.path(id, "vtt").map_err(|e| e.to_string())?;
-                tokio::fs::rename(&out, vtt).await.map_err(|e| e.to_string())?;
-                Ok(true)
-            }
-            Err(_) if job.subtitle.is_none() => {
+        let mut tracks = Vec::new();
+        for (n, (meta, path)) in job.subtitles.iter().enumerate() {
+            let raw = tokio::fs::read(path).await.map_err(|e| e.to_string())?;
+            let (text, encoding) = to_utf8(&raw);
+            let utf8 = self.path(id, "sub.part").map_err(err)?;
+            tokio::fs::write(&utf8, text.as_bytes()).await.map_err(|e| e.to_string())?;
+            let out = self.path(id, "vtt.part").map_err(err)?;
+            let mut args = ffmpeg_base();
+            args.extend(strs(&["-sub_charenc", "UTF-8"]));
+            args.extend(input(demuxer_of(Kind::Subtitle, &meta.ext), &utf8, job.subtitle_offset));
+            args.extend(strs(&["-map", "0:s:0", "-f", "webvtt"]));
+            args.push(out.display().to_string());
+            let result = run(ffmpeg, &args).await;
+            let _ = tokio::fs::remove_file(&utf8).await;
+            if let Err(e) = result {
                 let _ = tokio::fs::remove_file(&out).await;
-                Ok(false)
+                for k in 0..n {
+                    if let Ok(p) = self.path(id, track_ext(k)) {
+                        let _ = tokio::fs::remove_file(p).await;
+                    }
+                }
+                tracing::debug!(error = %e, "subtitle conversion failed");
+                return Err("That subtitle file could not be read".into());
             }
-            Err(err) => {
-                tracing::debug!(error = %err, "subtitle conversion failed");
-                Err("That subtitle file could not be read".into())
-            }
+            tokio::fs::rename(&out, self.path(id, track_ext(n)).map_err(err)?)
+                .await
+                .map_err(|e| e.to_string())?;
+            tracks.push(TrackMeta {
+                lang: guess_lang(&meta.name, encoding),
+            });
         }
+        Ok(tracks)
     }
 
     /// Where a merge stands. `None` when the id is unknown here.
@@ -637,7 +869,10 @@ impl Uploads {
     }
 
     async fn delete(&self, id: Uuid) {
-        for ext in ["json", "src", "mp4", "webm", "vtt"] {
+        for ext in ["json", "src", "mp4", "webm", "sub.part"]
+            .into_iter()
+            .chain((0..SUBTITLE_TRACKS_MAX).map(track_ext))
+        {
             if let Ok(p) = self.path(id, ext) {
                 let _ = tokio::fs::remove_file(p).await;
             }
@@ -654,7 +889,7 @@ impl Uploads {
             .lock()
             .unwrap()
             .retain(|_, s| now.duration_since(s.created).unwrap_or_default() < STALE_PART);
-        self.merges.lock().unwrap().retain(|_, s| *s == MergeStatus::Working);
+        self.merges.lock().unwrap().retain(|_, s| matches!(s, MergeStatus::Working { .. }));
         let live: HashSet<Uuid> = self.pending.lock().unwrap().keys().copied().collect();
         let busy = self.merging.lock().unwrap().clone();
         let Ok(mut dir) = tokio::fs::read_dir(&config.dir).await else {
@@ -681,9 +916,10 @@ impl Uploads {
                 .and_then(|m| now.duration_since(m).ok())
                 .unwrap_or_default();
             let expired = match ext {
-                "part" | "mp4.part" | "vtt.part" => !live.contains(&id) && age >= STALE_PART,
+                "part" | "mp4.part" | "vtt.part" | "sub.part" => !live.contains(&id) && age >= STALE_PART,
                 "src" => age >= STALE_PART,
-                "mp4" | "webm" | "vtt" | "json" => age >= config.ttl,
+                "mp4" | "webm" | "json" => age >= config.ttl,
+                e if (0..SUBTITLE_TRACKS_MAX).any(|n| track_ext(n) == e) => age >= config.ttl,
                 _ => false,
             };
             if expired {
@@ -700,9 +936,81 @@ impl Uploads {
 struct Job {
     video: (UploadMeta, PathBuf),
     audio: Option<(UploadMeta, PathBuf)>,
-    subtitle: Option<(UploadMeta, PathBuf)>,
+    subtitles: Vec<(UploadMeta, PathBuf)>,
     audio_offset: f64,
     subtitle_offset: f64,
+    convert: Option<Convert>,
+}
+
+/// ffprobe next to the configured ffmpeg (`/opt/bin/ffmpeg` → `/opt/bin/ffprobe`).
+fn ffprobe_of(ffmpeg: &str) -> String {
+    let path = Path::new(ffmpeg);
+    match path.file_name().and_then(|n| n.to_str()) {
+        Some(name) if name.contains("ffmpeg") => path.with_file_name(name.replace("ffmpeg", "ffprobe")).display().to_string(),
+        _ => "ffprobe".into(),
+    }
+}
+
+/// Reads ffprobe's JSON (`-show_entries stream=…:format=…`).
+fn media_info(json: &[u8]) -> Option<MediaInfo> {
+    let v: serde_json::Value = serde_json::from_slice(json).ok()?;
+    let streams = v.get("streams")?.as_array()?;
+    let of = |kind: &str| streams.iter().find(|s| s.get("codec_type").and_then(|t| t.as_str()) == Some(kind));
+    let video = of("video");
+    let audio = of("audio");
+    let video_codec = video.and_then(|s| s.get("codec_name")?.as_str()).map(str::to_string);
+    let audio_codec = audio.and_then(|s| s.get("codec_name")?.as_str()).map(str::to_string);
+    let pix_fmt = video.and_then(|s| s.get("pix_fmt")?.as_str()).unwrap_or("");
+    let deep = pix_fmt.contains("10") || pix_fmt.contains("12");
+    let format = v.get("format");
+    let number = |key: &str| format.and_then(|f| f.get(key)?.as_str()?.parse::<f64>().ok());
+    Some(MediaInfo {
+        video_ok: video_codec.as_deref().is_some_and(|c| BROWSER_VIDEO.contains(&c)) && !deep,
+        audio_ok: audio_codec.as_deref().is_none_or(|c| BROWSER_AUDIO.contains(&c)),
+        video_codec,
+        audio_codec,
+        kbps: number("bit_rate").map(|b| (b / 1000.0).round() as u64),
+        height: video.and_then(|s| s.get("height")?.as_u64()).map(|h| h as u32),
+        duration: number("duration").filter(|d| d.is_finite() && *d > 0.0),
+    })
+}
+
+/// Text of a subtitle file as UTF-8, whatever it was saved in, and the
+/// encoding it was in.
+fn to_utf8(raw: &[u8]) -> (String, &'static encoding_rs::Encoding) {
+    if let Some((encoding, bom)) = encoding_rs::Encoding::for_bom(raw) {
+        return (encoding.decode_without_bom_handling(&raw[bom..]).0.into_owned(), encoding);
+    }
+    if let Ok(text) = std::str::from_utf8(raw) {
+        return (text.to_string(), encoding_rs::UTF_8);
+    }
+    let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+    detector.feed(raw, true);
+    let encoding = detector.guess(None, chardetng::Utf8Detection::Deny);
+    (encoding.decode_without_bom_handling(raw).0.into_owned(), encoding)
+}
+
+/// The language of a subtitle file, from tags in its name (`film.id.srt`,
+/// `film [ENG].srt`, `film.chs.ass`) or else a Chinese text encoding.
+fn guess_lang(name: &str, encoding: &'static encoding_rs::Encoding) -> Option<String> {
+    // The stored name may have lost its extension already; extensions never match a tag.
+    let lower = name.to_lowercase();
+    for word in lower.split(|c: char| !c.is_alphanumeric()).rev() {
+        let lang = match word {
+            "id" | "ind" | "indo" | "indonesia" | "indonesian" | "bahasa" => "id",
+            "en" | "eng" | "english" => "en",
+            "zh" | "chi" | "zho" | "chs" | "cht" | "chinese" | "简体" | "繁体" | "中文" | "sc" | "tc" => "zh",
+            "ms" | "may" | "malay" | "melayu" => "ms",
+            "ja" | "jpn" | "japanese" => "ja",
+            "ko" | "kor" | "korean" => "ko",
+            _ => continue,
+        };
+        return Some(lang.into());
+    }
+    if [encoding_rs::GBK, encoding_rs::GB18030, encoding_rs::BIG5].contains(&encoding) {
+        return Some("zh".into());
+    }
+    None
 }
 
 fn strs(items: &[&str]) -> Vec<String> {
@@ -731,6 +1039,44 @@ fn input(demuxer: &str, path: &Path, offset: f64) -> Vec<String> {
     }
     args.extend(["-f".to_string(), demuxer.to_string(), "-i".to_string(), path.display().to_string()]);
     args
+}
+
+/// Runs ffmpeg and reports how far it got (0–1) when the length is known.
+async fn run_progress(ffmpeg: &str, args: &[String], duration: Option<f64>, on: &(dyn Fn(f32) + Sync)) -> Result<(), String> {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+    let Some(total) = duration else {
+        return run(ffmpeg, args).await;
+    };
+    let mut child = tokio::process::Command::new(ffmpeg)
+        .args(["-progress", "pipe:1", "-nostats"])
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let mut stderr = child.stderr.take().ok_or("no stderr")?;
+    let errors = tokio::spawn(async move {
+        let mut buf = Vec::new();
+        let _ = stderr.read_to_end(&mut buf).await;
+        buf
+    });
+    if let Some(stdout) = child.stdout.take() {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
+                on(((us / 1e6) / total).clamp(0.0, 1.0) as f32);
+            }
+        }
+    }
+    let status = child.wait().await.map_err(|e| e.to_string())?;
+    let stderr = errors.await.unwrap_or_default();
+    if status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&stderr).chars().take(500).collect())
+    }
 }
 
 async fn run(ffmpeg: &str, args: &[String]) -> Result<(), String> {
@@ -832,6 +1178,9 @@ mod tests {
         let id = Uuid::new_v4();
         assert_eq!(parse_media_name(&format!("{id}.mp4")), Some((id, "mp4")));
         assert_eq!(parse_media_name(&format!("{id}.vtt")), Some((id, "vtt")));
+        assert_eq!(parse_media_name(&format!("{id}.2.vtt")), Some((id, "2.vtt")));
+        assert_eq!(parse_media_name(&format!("{id}.9.vtt")), None);
+        assert_eq!(parse_media_name(&format!("{id}.sub.part")), None);
         assert_eq!(parse_media_name(&format!("{id}.json")), None);
         assert_eq!(parse_media_name(&format!("{id}.src")), None);
         assert_eq!(parse_media_name("../etc/passwd.mp4"), None);
@@ -961,6 +1310,124 @@ mod tests {
     /// A silent video, its sound in a separate audio-only MP4, and ASS
     /// subtitles (how some downloads arrive) become one playable MP4
     /// with WebVTT subtitles. Needs ffmpeg; skipped without it.
+    #[test]
+    fn subtitles_become_utf8_and_get_a_language() {
+        let (gbk, _, _) = encoding_rs::GBK.encode("1\n00:00:01,000 --> 00:00:02,000\n大家好，欢迎来看电影。我们一起看吧。\n");
+        let (text, enc) = to_utf8(&gbk);
+        assert!(text.contains("大家好"), "{text}");
+        assert_eq!(guess_lang("film.srt", enc).as_deref(), Some("zh"));
+        let (latin, _, _) = encoding_rs::WINDOWS_1252.encode("1\n00:00:01,000 --> 00:00:02,000\nCafé, déjà vu, naïve façade.\n");
+        assert!(to_utf8(&latin).0.contains("déjà"));
+        let mut bom = vec![0xEF, 0xBB, 0xBF];
+        bom.extend_from_slice("Halo".as_bytes());
+        assert_eq!(to_utf8(&bom).0, "Halo");
+        let utf8 = encoding_rs::UTF_8;
+        assert_eq!(guess_lang("Movie.2024.id.srt", utf8).as_deref(), Some("id"));
+        assert_eq!(guess_lang("Movie [ENG].srt", utf8).as_deref(), Some("en"));
+        assert_eq!(guess_lang("movie.chs.ass", utf8).as_deref(), Some("zh"));
+        assert_eq!(guess_lang("movie.srt", utf8), None);
+    }
+
+    #[test]
+    fn reads_what_ffprobe_says() {
+        let json = br#"{"streams":[{"codec_name":"hevc","codec_type":"video","pix_fmt":"yuv420p10le","height":2160},{"codec_name":"eac3","codec_type":"audio"}],"format":{"duration":"5400.5","bit_rate":"12000000"}}"#;
+        let info = media_info(json).unwrap();
+        assert!(!info.video_ok && !info.audio_ok);
+        assert_eq!(info.kbps, Some(12000));
+        assert_eq!(info.height, Some(2160));
+        let json = br#"{"streams":[{"codec_name":"h264","codec_type":"video","pix_fmt":"yuv420p"},{"codec_name":"aac","codec_type":"audio"}],"format":{}}"#;
+        let info = media_info(json).unwrap();
+        assert!(info.video_ok && info.audio_ok && info.duration.is_none());
+        assert_eq!(ffprobe_of("/opt/bin/ffmpeg"), "/opt/bin/ffprobe");
+        assert_eq!(ffprobe_of("ffmpeg"), "ffprobe");
+    }
+
+    #[tokio::test]
+    async fn fixes_sound_converts_video_and_keeps_every_subtitle() {
+        let dir = temp_dir();
+        let up = uploads(&dir, 16 * 1024 * 1024);
+        if !up.merge_enabled() || up.ffprobe.is_none() {
+            eprintln!("ffmpeg/ffprobe not found; skipping");
+            return;
+        }
+        // 10-bit H.264 with AC3 sound in MKV: browsers show neither.
+        let mkv = dir.join("film.mkv");
+        ffmpeg(&[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x180:rate=15",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440",
+            "-t",
+            "2",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p10le",
+            "-c:a",
+            "ac3",
+            mkv.to_str().unwrap(),
+        ]);
+        let me = Uuid::new_v4();
+        let bytes = std::fs::read(&mkv).unwrap();
+        let v = up.create("room", me, "Film.mkv", bytes.len() as u64, Kind::Video).await.unwrap();
+        let progress = up.append("room", me, v, 0, &bytes).await.unwrap();
+        let info = progress.info.expect("a finished video is inspected");
+        assert!(!info.video_ok && !info.audio_ok, "{info:?}");
+        assert_eq!(info.audio_codec.as_deref(), Some("ac3"));
+
+        let (gbk, _, _) = encoding_rs::GBK.encode("1\n00:00:00,500 --> 00:00:01,500\n大家好，欢迎！\n");
+        let zh = put_file(&up, me, "film.chs.srt", Kind::Subtitle, &gbk).await;
+        let id_sub = put_file(
+            &up,
+            me,
+            "film.id.srt",
+            Kind::Subtitle,
+            b"1\n00:00:00,500 --> 00:00:01,500\nHalo semua\n",
+        )
+        .await;
+        let id = up
+            .start_merge(
+                "room",
+                me,
+                MergeRequest {
+                    video: v,
+                    audio: None,
+                    subtitle: None,
+                    subtitles: vec![id_sub, zh],
+                    convert: Some(Convert::Light),
+                    audio_offset: 0.0,
+                    subtitle_offset: 0.0,
+                },
+            )
+            .await
+            .unwrap();
+        let mut status = MergeStatus::Working { progress: None };
+        for _ in 0..600 {
+            status = up.merge_status("room", id).await.unwrap();
+            if !matches!(status, MergeStatus::Working { .. }) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(status, MergeStatus::Done);
+        let meta = up.finished("room", id).await.unwrap();
+        let tracks = meta.subtitle_tracks(id);
+        assert_eq!(tracks.len(), 2);
+        assert_eq!(tracks[0].lang.as_deref(), Some("id"));
+        assert_eq!(tracks[1].lang.as_deref(), Some("zh"));
+        assert!(tracks[1].url.ends_with(".1.vtt"));
+        let vtt = std::fs::read_to_string(up.file_path(id, "1.vtt").unwrap()).unwrap();
+        assert!(vtt.contains("大家好"), "{vtt}");
+        let info = up.probe("mov", &up.file_path(id, "mp4").unwrap()).await.unwrap();
+        assert!(info.video_ok && info.audio_ok, "{info:?}");
+        assert_eq!(info.audio_codec.as_deref(), Some("aac"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[tokio::test]
     async fn merges_separate_audio_and_subtitles() {
         let dir = temp_dir();
@@ -1009,6 +1476,8 @@ mod tests {
             video: v,
             audio: Some(a),
             subtitle: Some(s),
+            subtitles: Vec::new(),
+            convert: None,
             audio_offset: 0.0,
             subtitle_offset: 1.0,
         };
@@ -1021,10 +1490,10 @@ mod tests {
             matches!(up.start_merge("room", me, req()).await, Err(AppError::Conflict(_))),
             "the same files are combined once at a time"
         );
-        let mut status = MergeStatus::Working;
+        let mut status = MergeStatus::Working { progress: None };
         for _ in 0..100 {
             status = up.merge_status("room", id).await.unwrap();
-            if status != MergeStatus::Working {
+            if !matches!(status, MergeStatus::Working { .. }) {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;

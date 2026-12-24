@@ -152,6 +152,7 @@ mod tests {
             added_by_name: "a".into(),
             media_url: None,
             subtitle_url: None,
+            subtitle_tracks: Vec::new(),
         }
     }
 

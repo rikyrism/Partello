@@ -52,6 +52,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"]
 p256 = { version = "0.14", features = ["ecdh", "ecdsa"] }
 hkdf = "0.13"
 aes-gcm = "0.11"
+encoding_rs = "0.8.35"
+chardetng = "1.0.0"
 
 [dev-dependencies]
 tokio-tungstenite = "0.30"
