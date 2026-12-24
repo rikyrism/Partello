@@ -14,12 +14,13 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Lock, Maximize, Minimize, Pause, Play, RefreshCw, SkipForward, Timer, Volume2 } from 'lucide-react'
-import type { Playback } from '../../realtime/protocol'
+import type { Playback, QueueItem, SubtitleTrack } from '../../realtime/protocol'
 import { useCanControl, useController, useRoom } from '../../room/context'
 import { useToast } from '../../components/Toast'
 import { useCall } from '../call/CallProvider'
-import { translate, useT } from '../../i18n'
+import { translate, useI18n, useT } from '../../i18n'
 import { Button, IconButton } from '../../components/Button'
+import { CouchFriends } from '../../components/Doodles'
 import { cx, formatTime } from '../../lib/format'
 import { DRIFT_TOLERANCE, decideCorrection, detectJump, expectedPosition, playerErrorMessage } from './syncMath'
 import { YTState, loadYouTubeApi, type YTPlayer } from './youtubeApi'
@@ -27,6 +28,7 @@ import { FilePlayer } from './filePlayer'
 import { ReactionOverlay } from '../reactions/Reactions'
 import { SkipVoteButton } from './SkipVote'
 import { CountdownOverlay } from './Countdown'
+import { useWakeLock } from './useWakeLock'
 
 const POLL_MS = 500
 const playerLanguage = (navigator.language || 'en').split('-')[0] ?? 'en'
@@ -294,29 +296,37 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // While in a call the video plays a little quieter, and much quieter while
-  // anyone talks, so voices stay clear and less video leaks into microphones.
+  // While friends talk in the call, the video gives way so voices stay clear.
+  // Each viewer picks how much (off / light / strong); the change fades in
+  // quickly and back out slowly, so the film does not pump up and down.
   const call = useCall()
-  const inCall = call.status === 'joined' && call.autoDuck
+  const level = call.status === 'joined' ? call.duckLevel : 'off'
+  const factor = level === 'off' ? 1 : call.ducking ? DUCK[level].talking : DUCK[level].call
   // Both players are ducked (each from its own volume): which one is active
   // can change between YouTube and an uploaded file during the call.
   const baseVolumeRef = useRef(new Map<YTPlayer, number>())
+  const appliedRef = useRef(1)
   useEffect(() => {
-    const factor = !inCall ? 1 : call.ducking ? 0.2 : 0.65
-    const players = [ytReady ? ytRef.current : null, fileReady ? fileRef.current : null]
-    for (const p of players) {
-      if (!p) continue
-      const base = baseVolumeRef.current.get(p)
-      if (factor === 1) {
-        if (base != null) p.setVolume(base)
-        baseVolumeRef.current.delete(p)
-        continue
+    const players = [ytReady ? ytRef.current : null, fileReady ? fileRef.current : null].filter((p): p is YTPlayer => !!p)
+    for (const p of players) if (!baseVolumeRef.current.has(p) && factor !== 1) baseVolumeRef.current.set(p, p.getVolume())
+    const from = appliedRef.current
+    const steps = factor < from ? 6 : 16 // ~150 ms down, ~400 ms back up
+    let i = 0
+    const id = setInterval(() => {
+      i += 1
+      const f = from + ((factor - from) * i) / steps
+      appliedRef.current = f
+      for (const p of players) {
+        const base = baseVolumeRef.current.get(p)
+        if (base != null) p.setVolume(Math.round(base * f))
       }
-      const volume = base ?? p.getVolume()
-      baseVolumeRef.current.set(p, volume)
-      p.setVolume(Math.round(volume * factor))
-    }
-  }, [ytReady, fileReady, inCall, call.ducking])
+      if (i >= steps) {
+        clearInterval(id)
+        if (factor === 1) baseVolumeRef.current.clear()
+      }
+    }, 25)
+    return () => clearInterval(id)
+  }, [ytReady, fileReady, factor])
 
   // Follow every authoritative change.
   useEffect(() => {
@@ -375,6 +385,8 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
   }
 
   const idle = !playback?.item || playback.status === 'idle'
+  // Phones keep the screen on while the room is playing.
+  useWakeLock(playback?.status === 'playing')
 
   return (
     <section aria-label={t('Video player')} className={cx('flex flex-col', fill && 'min-h-0 flex-1')}>
@@ -388,23 +400,21 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
           aria-label={playback?.item?.title}
           className={cx('absolute inset-0 size-full bg-black', (idle || !isFile) && 'invisible')}
         >
-          {/* Each viewer turns these on or off with the player's CC button. */}
-          {isFile && playback?.item?.subtitle_url && (
-            <track key={playback.item.subtitle_url} kind="subtitles" src={playback.item.subtitle_url} srcLang="id" label={t('Subtitles')} default />
-          )}
+          {/* Each viewer picks a language (or none) with the player's CC button. */}
+          {isFile && playback?.item && <SubtitleTracks item={playback.item} />}
         </video>
         {idle && <EmptyStage canAdd />}
         <ReactionOverlay />
         <CountdownOverlay />
         {overlay}
         {loadError && !isFile && (
-          <div className="absolute inset-0 grid place-items-center bg-night-2 p-6 text-center text-fog">
+          <div className="absolute inset-0 grid place-items-center bg-panel p-6 text-center text-room-ink">
             <p className="max-w-sm">{loadError}</p>
           </div>
         )}
       </div>
       {blocked !== 'none' && !idle && (
-        <div className="flex flex-wrap items-center gap-3 bg-biro px-4 py-2.5 text-white" role="status">
+        <div className="flex flex-wrap items-center gap-3 bg-brand px-4 py-2.5 text-white" role="status">
           <span className="flex-1 text-[0.9375rem]">
             {blocked === 'muted'
               ? t('Playing without sound because your browser blocked autoplay.')
@@ -422,7 +432,7 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
         </div>
       )}
       {videoError && !idle && (
-        <div className="flex flex-wrap items-center gap-3 bg-[#3a1212] px-4 py-2.5 text-[#ffdcdc]" role="alert">
+        <div className="flex flex-wrap items-center gap-3 bg-danger-soft px-4 py-2.5 font-medium text-danger-ink" role="alert">
           <span className="flex-1 text-[0.9375rem]">{videoError}</span>
           {canControl ? (
             <Button size="sm" tone="dark" variant="secondary" icon={<SkipForward className="size-4" />} onClick={() => ctrl.queueSkip()}>
@@ -444,6 +454,50 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
     </section>
   )
 }
+
+const LANG_NAMES: Record<string, string> = {
+  id: 'Bahasa Indonesia',
+  en: 'English',
+  zh: '中文',
+  ms: 'Bahasa Melayu',
+  ja: '日本語',
+  ko: '한국어',
+}
+
+/** One <track> per subtitle file; the first matching the viewer's language is on. */
+function SubtitleTracks({ item }: { item: QueueItem }) {
+  const t = useT()
+  const { lang } = useI18n()
+  const tracks: SubtitleTrack[] = item.subtitle_tracks?.length
+    ? item.subtitle_tracks
+    : item.subtitle_url
+      ? [{ url: item.subtitle_url }]
+      : []
+  const preferred = Math.max(
+    0,
+    tracks.findIndex((tr) => tr.lang === lang),
+  )
+  return (
+    <>
+      {tracks.map((tr, i) => (
+        <track
+          key={tr.url}
+          kind="subtitles"
+          src={tr.url}
+          srcLang={tr.lang ?? 'und'}
+          label={(tr.lang && LANG_NAMES[tr.lang]) ?? (tracks.length > 1 ? t('Subtitles {n}', { n: i + 1 }) : t('Subtitles'))}
+          default={i === preferred}
+        />
+      ))}
+    </>
+  )
+}
+
+/** Video volume (share of the viewer's own setting) in a call, and while friends talk. */
+const DUCK = {
+  light: { call: 0.9, talking: 0.6 },
+  strong: { call: 0.7, talking: 0.3 },
+} as const
 
 /** Item source for the player: YouTube id, or the uploaded file's address. */
 const source = (item: { video_id: string; media_url?: string }) => item.media_url ?? item.video_id
@@ -490,8 +544,8 @@ function BoostButton({ player }: { player: { current: FilePlayer | null } }) {
       aria-label={label}
       title={label}
       className={cx(
-        'tabular inline-flex h-11 shrink-0 items-center gap-1 px-2.5 text-small transition-colors',
-        boost > 1 ? 'bg-biro text-white hover:bg-biro-bright' : 'bg-night-3 text-fog hover:bg-night-4',
+        'tabular inline-flex h-11 shrink-0 items-center gap-1 rounded-full px-3 text-small font-semibold transition-colors',
+        boost > 1 ? 'bg-brand text-white hover:bg-brand' : 'bg-raised text-room-ink hover:bg-room-line',
       )}
     >
       <Volume2 className="size-[18px]" aria-hidden="true" />
@@ -504,10 +558,11 @@ function EmptyStage({ canAdd }: { canAdd: boolean }) {
   const t = useT()
   const uploads = useRoom((s) => !!s.limits?.uploads)
   return (
-    <div className="absolute inset-0 flex flex-col items-start justify-end gap-2 bg-night-2 p-6 text-fog sm:p-10">
-      <p className="display text-[clamp(1.75rem,4vw,3rem)]">{t('Nothing on screen yet')}</p>
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-brand-soft p-6 text-center text-room-ink sm:p-10">
+      <CouchFriends className="w-[clamp(8rem,22%,15rem)]" />
+      <p className="display mt-3 text-[clamp(1.375rem,3vw,2.25rem)]">{t('Nothing on screen yet')}</p>
       {canAdd && (
-        <p className="max-w-md text-haze">
+        <p className="max-w-md text-room-muted">
           {uploads
             ? t('Paste a YouTube link in the queue, or upload your own video, and it starts playing for everyone.')
             : t('Paste a YouTube link in the queue and it starts playing for everyone.')}
@@ -562,11 +617,11 @@ function PlaybackBar({
   }
 
   return (
-    <div className="flex items-center gap-2 bg-night-2 px-2 py-2 sm:gap-3 sm:px-3">
+    <div className="flex items-center gap-2 bg-panel px-2 py-2 sm:gap-3 sm:px-3">
       <IconButton label={playing ? t('Pause for everyone') : t('Play for everyone')} disabled={!hasItem || !canControl} onClick={toggle}>
         {playing ? <Pause className="size-5" /> : <Play className="size-5" />}
       </IconButton>
-      <span className="tabular w-[4.5rem] shrink-0 text-right text-small text-haze sm:w-24">
+      <span className="tabular w-[4.5rem] shrink-0 text-right text-small text-room-muted sm:w-24">
         {formatTime(shown)}
         <span className="hidden sm:inline"> / {duration ? formatTime(duration) : '–:––'}</span>
       </span>
@@ -582,7 +637,7 @@ function PlaybackBar({
         onPointerUp={commitScrub}
         onKeyUp={commitScrub}
         onBlur={() => setScrub(null)}
-        className="h-2 min-w-0 flex-1 cursor-pointer accent-biro-bright disabled:cursor-default disabled:opacity-40"
+        className="h-2 min-w-0 flex-1 cursor-pointer accent-brand disabled:cursor-default disabled:opacity-40"
       />
       {canControl ? (
         <IconButton label={t('Skip to next video')} disabled={!hasItem} onClick={() => ctrl.queueSkip()}>
@@ -606,7 +661,10 @@ function PlaybackBar({
         </IconButton>
       )}
       {!canControl && (
-        <span className="hidden items-center gap-1.5 pr-1 text-small text-haze md:inline-flex" title={t('The host controls playback')}>
+        <span
+          className="hidden items-center gap-1.5 pr-1 text-small text-room-muted md:inline-flex"
+          title={t('The host controls playback')}
+        >
           <Lock className="size-3.5" aria-hidden="true" /> {t('Host controls playback')}
         </span>
       )}

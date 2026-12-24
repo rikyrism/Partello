@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>Watch together. Wherever.</strong><br>
-  Self-hostable watch parties: YouTube in perfect sync, live chat, voice and camera, and an API to open rooms from your own app.
+  Watch parties you can host yourself: YouTube or your own films in perfect sync, with subtitles, live chat, voice and camera.
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 ---
 
-Create a room, send the link, press play. Everyone watches the same frame at the same time while you chat, talk and see each other. No accounts, no extensions, no apps to install.
+Create a room, send the link, press play. Paste a YouTube link or upload a film from your laptop, and everyone watches the same frame at the same time while you chat, talk and see each other. No accounts, no extensions, no apps to install.
 
 ## Features
 
@@ -41,10 +41,17 @@ Create a room, send the link, press play. Everyone watches the same frame at the
 - Theater mode: full screen with the chat, reactions and call over the video.
 - Quality and subtitles stay per viewer through YouTube's own player; subtitle language follows the browser.
 
+**Your own videos**
+- Upload a film from your device (up to 4 GB by default) in resumable pieces; it plays in sync like any YouTube video and is deleted after 48 hours.
+- MP4 and WebM play as they are. MKV, MOV and friends, separate sound files and subtitles are combined by ffmpeg in seconds, without re-encoding.
+- The server checks every video: sound browsers can't play (AC3, DTS…) becomes AAC on its own, and a picture some browsers can't show (H.265, 10-bit) or a very heavy file can be converted to H.264 or a lighter 720p copy, with a progress bar.
+- Subtitles in SRT, VTT or ASS, several languages per film. Each viewer picks one with CC; files saved in GBK, Big5 or Windows-1252 are turned into UTF-8 so nothing comes out garbled.
+- A volume booster up to 300% with a limiter, so quiet films get louder without crackling; phones keep the screen on while the room plays.
+
 **Talk while you watch**
 - Real-time chat with history for people who join late, replies, @mentions, notification sounds and unread badges. Times like `12:45` are links that jump the room there; 📌 marks the current moment.
 - Emoji reactions that float over the video for everyone.
-- Voice and camera over WebRTC: peer-to-peer for small groups, or through a [LiveKit](https://livekit.io) SFU for bigger calls. Mute, push-to-talk, per-person volume and speaking indicators.
+- Voice and camera over WebRTC: peer-to-peer (end-to-end encrypted) for small groups, or through a [LiveKit](https://livekit.io) SFU for bigger calls. Mute, push-to-talk, per-person volume and speaking indicators.
 - The video automatically quiets down while anyone talks, so voices stay clear.
 
 **Rooms that just work**
@@ -53,7 +60,7 @@ Create a room, send the link, press play. Everyone watches the same frame at the
 - Rooms can be kept forever, so a group reuses the same link every week.
 - One-click invitation with a ready-to-paste message that includes the link, the PIN and what's playing.
 - Survives flaky mobile networks and server restarts: reconnects on its own, and the video and queue are still there.
-- English and Indonesian interface, switchable on every page.
+- English, Indonesian and Chinese (简体中文) interface, picked from a flag menu on every page; light and dark themes.
 - Installable as an app (PWA), with push notifications when someone starts watching in a room you follow.
 
 **Built to be hosted**

@@ -7,7 +7,8 @@ import { useEffect } from 'react'
  */
 export function useReveal() {
   useEffect(() => {
-    if (!('IntersectionObserver' in window)) return
+    // Automated browsers (screenshots, tests) get every section shown at once.
+    if (!('IntersectionObserver' in window) || navigator.webdriver) return
     const root = document.documentElement
     root.classList.add('reveal-ready')
     const io = new IntersectionObserver(

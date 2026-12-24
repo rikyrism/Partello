@@ -30,7 +30,7 @@ export function TheaterOverlay() {
             <li
               key={e.message.nonce ?? e.message.id}
               className={cx(
-                'pop-in bg-black/60 px-3 py-1.5 text-[0.9375rem] leading-snug text-white backdrop-blur-sm',
+                'pop-in rounded-2xl bg-black/60 px-3.5 py-1.5 text-[0.9375rem] leading-snug text-white backdrop-blur-sm',
                 i < recent.length - 4 && 'opacity-60',
               )}
             >
@@ -41,13 +41,13 @@ export function TheaterOverlay() {
         </ol>
       )}
       <div className="pointer-events-auto flex flex-wrap items-end justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 bg-black/60 p-1 backdrop-blur-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-full bg-paper/90 p-1 shadow-lift backdrop-blur-md">
           <ReactionBar />
           <CallControls compact />
         </div>
         <div className="flex items-end gap-2">
           {chatOn && <TheaterComposer />}
-          <IconButton label={chatOn ? t('Hide chat') : t('Show chat')} onClick={() => setChatOn((v) => !v)} className="bg-black/60">
+          <IconButton label={chatOn ? t('Hide chat') : t('Show chat')} onClick={() => setChatOn((v) => !v)} className="shadow-lift">
             {chatOn ? <MessageSquareOff className="size-[18px]" /> : <MessageSquare className="size-[18px]" />}
           </IconButton>
         </div>
@@ -66,7 +66,7 @@ function TheaterComposer() {
     if (text.trim() && ctrl.sendChat(text)) setText('')
   }
   return (
-    <form onSubmit={submit} className="flex w-[min(70vw,24rem)] items-center bg-black/60 backdrop-blur-sm">
+    <form onSubmit={submit} className="flex w-[min(70vw,24rem)] items-center rounded-full bg-black/60 pr-1 backdrop-blur-sm">
       <label htmlFor="theater-chat" className="sr-only">
         {t('Message')}
       </label>
@@ -77,7 +77,7 @@ function TheaterComposer() {
         maxLength={1000}
         autoComplete="off"
         placeholder={connected ? t('Message the room') : t('Waiting for connection')}
-        className="h-11 min-w-0 flex-1 bg-transparent px-3 text-[0.9375rem] text-white placeholder:text-white/60 focus:outline-none focus-visible:outline-2 focus-visible:outline-biro-bright"
+        className="h-11 min-w-0 flex-1 rounded-full bg-transparent px-4 text-[0.9375rem] text-white placeholder:text-white/60 focus:outline-none focus-visible:outline-2 focus-visible:outline-brand"
       />
       <IconButton type="submit" label={t('Send message')} disabled={!connected || !text.trim()}>
         <SendHorizontal className="size-[18px]" />

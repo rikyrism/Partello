@@ -17,7 +17,7 @@ export interface FilePlayerEvents {
 const USER_INTENT_MS = 2000
 
 export class FilePlayer implements YTPlayer {
-  private audio: { ctx: AudioContext; gain: GainNode } | null = null
+  private audio: { ctx: AudioContext; gain: GainNode; limiter: DynamicsCompressorNode } | null = null
   private lastTouch = 0
   private readonly off: () => void
 
@@ -38,7 +38,15 @@ export class FilePlayer implements YTPlayer {
       listen('pause', () => !video.ended && events.onStateChange(YTState.PAUSED)),
       listen('ended', () => events.onStateChange(YTState.ENDED)),
       listen('waiting', () => events.onStateChange(YTState.BUFFERING)),
-      listen('loadedmetadata', () => events.onStateChange(YTState.CUED)),
+      listen('loadedmetadata', () => {
+        events.onStateChange(YTState.CUED)
+        // Chrome and Firefox without H.265 play the sound over a black frame.
+        if (video.videoWidth === 0 && video.videoHeight === 0) {
+          events.onError(
+            'Your browser can\'t show this video\'s picture (it is H.265 or 10-bit). Try Safari or Edge, or ask the host to upload it again with "Convert for every browser".',
+          )
+        }
+      }),
       listen('ratechange', () => events.onPlaybackRateChange(video.playbackRate)),
       listen('error', () => events.onError(errorMessage(video.error))),
     ]
@@ -150,8 +158,16 @@ export class FilePlayer implements YTPlayer {
       if (factor <= 1) return
       const ctx = new AudioContext()
       const gain = ctx.createGain()
-      ctx.createMediaElementSource(this.video).connect(gain).connect(ctx.destination)
-      this.audio = { ctx, gain }
+      // A limiter after the boost: loud scenes get held back instead of
+      // clipping into crackle, so 300% stays clean.
+      const limiter = ctx.createDynamicsCompressor()
+      limiter.threshold.value = -3
+      limiter.knee.value = 3
+      limiter.ratio.value = 20
+      limiter.attack.value = 0.002
+      limiter.release.value = 0.2
+      ctx.createMediaElementSource(this.video).connect(gain).connect(limiter).connect(ctx.destination)
+      this.audio = { ctx, gain, limiter }
     }
     void this.audio.ctx.resume()
     this.audio.gain.gain.value = Math.max(1, factor)

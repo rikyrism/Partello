@@ -1,21 +1,29 @@
 // Tiny i18n: English is the source language and the default. Strings are
 // written in English at the call site, `t('Join call')`, and looked up in the
-// Indonesian dictionary when the visitor switches language. A unit test scans
+// Indonesian or Chinese dictionary when the visitor switches language. A unit test scans
 // the source for `t('…')` literals and fails if a translation is missing.
 //
 // Interpolation: `t('{n} people are here', { n: 3 })`.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { id } from './id'
+import { zh } from './zh'
 
-export type Lang = 'en' | 'id'
+export type Lang = 'en' | 'id' | 'zh'
 const STORAGE_KEY = 'partello:lang'
+
+/** Translations per language; English is the source text itself. */
+const DICTIONARIES: Record<Exclude<Lang, 'en'>, Record<string, string>> = { id, zh }
+
+/** The `lang` attribute for a language (Chinese is written in simplified characters). */
+export const htmlLang = (lang: Lang) => (lang === 'zh' ? 'zh-CN' : lang)
 
 let currentLang: Lang = readStoredLang()
 
 function readStoredLang(): Lang {
   try {
-    return localStorage.getItem(STORAGE_KEY) === 'id' ? 'id' : 'en'
+    const stored = localStorage.getItem(STORAGE_KEY)
+    return stored === 'id' || stored === 'zh' ? stored : 'en'
   } catch {
     return 'en'
   }
@@ -33,13 +41,14 @@ function interpolate(text: string, vars?: Vars): string {
 
 /** Translate outside React (toasts from non-component code, server messages). */
 export function translate(text: string, vars?: Vars, lang: Lang = currentLang): string {
-  if (lang !== 'id') return interpolate(text, vars)
-  if (text in id) return interpolate(id[text]!, vars)
+  if (lang === 'en') return interpolate(text, vars)
+  const dict = DICTIONARIES[lang]
+  if (text in dict) return interpolate(dict[text]!, vars)
   // Server messages carry numbers from configuration ("The queue is full (50
   // videos)"): match them against templates written with {n}.
   const numbers = text.match(/\d+/g)
   if (numbers) {
-    const template = id[text.replace(/\d+/g, '{n}')]
+    const template = dict[text.replace(/\d+/g, '{n}')]
     if (template) {
       let i = 0
       return template.replace(/\{n\}/g, () => numbers[i++] ?? '')
@@ -66,7 +75,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     currentLang = lang
-    document.documentElement.lang = lang
+    document.documentElement.lang = htmlLang(lang)
   }, [lang])
 
   // Pages that set their own title (the room) override this after mount.

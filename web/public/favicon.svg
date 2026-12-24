@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="0" fill="#111"/><path d="M11 8v16l13-8z" fill="#fff"/><rect x="4" y="4" width="4" height="24" fill="#1a4be0"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Partello">
+  <rect width="160" height="160" rx="40" fill="#3355ff"/>
+  <path d="M52 40h56a20 20 0 0 1 20 20v34a20 20 0 0 1-20 20H78l-20 15a3 3 0 0 1-5-2.4V114a20 20 0 0 1-21-20V60a20 20 0 0 1 20-20z" fill="#ffffff"/>
+  <path d="M70 62v30a3 3 0 0 0 4.5 2.6l25-15a3 3 0 0 0 0-5.2l-25-15A3 3 0 0 0 70 62z" fill="#3355ff"/>
+  <circle cx="118" cy="44" r="12" fill="#ffc93c" stroke="#3355ff" stroke-width="6"/>
+</svg>

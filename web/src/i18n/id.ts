@@ -57,7 +57,8 @@ export const id: Record<string, string> = {
   'Trailers people are watching right now. Open one and your room starts playing it.':
     'Trailer yang sedang ramai ditonton. Buka salah satunya dan room Anda langsung memutarnya.',
   'Watch together': 'Nonton bareng',
-  'Thumbnails and videos are served by YouTube and belong to their owners.': 'Thumbnail dan video disajikan oleh YouTube dan merupakan milik pemiliknya masing-masing.',
+  'Thumbnails and videos are served by YouTube and belong to their owners.':
+    'Thumbnail dan video disajikan oleh YouTube dan merupakan milik pemiliknya masing-masing.',
   Action: 'Aksi',
   Adventure: 'Petualangan',
   Animation: 'Animasi',
@@ -139,17 +140,17 @@ export const id: Record<string, string> = {
   'pause, getting snacks': 'pause, ambil camilan dulu',
   "What's trending on YouTube today. Open one and your room starts playing it.":
     'Yang lagi trending di YouTube hari ini. Buka salah satu dan room kamu langsung memutarnya.',
-  'Trending': 'Trending',
-  'Gaming': 'Game',
+  Trending: 'Trending',
+  Gaming: 'Game',
   'Film & Animation': 'Film & Animasi',
-  'Entertainment': 'Hiburan',
-  'Sports': 'Olahraga',
+  Entertainment: 'Hiburan',
+  Sports: 'Olahraga',
   'Science & Technology': 'Sains & Teknologi',
   Speaking: 'Berbicara',
   Muted: 'Bisu',
 
   // ---- landing: room fragment
-  'Friday film club': 'Klub film Jumat',
+  'Movie night': 'Nobar seru',
   'paused for everyone, go': 'udah di-pause buat semua, sana',
   'back. play!': 'udah balik. play!',
   '{name} paused for everyone': '{name} menjeda untuk semua',
@@ -160,7 +161,8 @@ export const id: Record<string, string> = {
   'Yes. Creating rooms, chatting and calling cost nothing, and there is no account to make.':
     'Ya. Membuat room, chat, dan call tidak dipungut biaya, dan tidak perlu membuat akun.',
   'Do my friends need to sign up?': 'Apakah teman saya harus daftar?',
-  'No. They open the invite link, type a name, and they are in.': 'Tidak. Mereka cukup membuka link undangan, mengetik nama, dan langsung masuk.',
+  'No. They open the invite link, type a name, and they are in.':
+    'Tidak. Mereka cukup membuka link undangan, mengetik nama, dan langsung masuk.',
   'Which videos can we watch?': 'Video apa saja yang bisa ditonton?',
   'Any YouTube video whose owner allows playing it on other sites. Paste the normal YouTube link, a youtu.be short link, or a Shorts link.':
     'Video YouTube apa pun yang pemiliknya mengizinkan diputar di situs lain. Tempel link YouTube biasa, link pendek youtu.be, atau link Shorts.',
@@ -168,7 +170,8 @@ export const id: Record<string, string> = {
   "Some owners block embedding, and private or removed videos can't play anywhere. Partello checks this when you add a link and tells you straight away.":
     'Sebagian pemilik video memblokir pemutaran di situs lain, dan video privat atau yang sudah dihapus tidak bisa diputar di mana pun. Partello mengeceknya saat Anda menambahkan link dan langsung memberi tahu.',
   'How many people fit in a room?': 'Berapa orang yang muat dalam satu room?',
-  'Up to 16 people can watch together, and up to 8 can be in the call at once.': 'Hingga 16 orang bisa menonton bersama, dan hingga 8 orang bisa ikut call sekaligus.',
+  'Up to 16 people can watch together, and up to 8 can be in the call at once.':
+    'Hingga 16 orang bisa menonton bersama, dan hingga 8 orang bisa ikut call sekaligus.',
   'Who controls playback?': 'Siapa yang mengontrol pemutaran?',
   'The host, by default. The host can let everyone play, pause and skip, or hand the host role to someone else. Everyone else can still vote to skip a video.':
     'Host, secara default. Host bisa mengizinkan semua orang play, pause, dan skip, atau menyerahkan peran host ke orang lain. Yang lain tetap bisa vote untuk melewati video.',
@@ -188,7 +191,8 @@ export const id: Record<string, string> = {
   'Yes, in a current mobile browser. Some phones ask you to tap once before video plays with sound.':
     'Bisa, di browser ponsel versi terbaru. Beberapa ponsel meminta Anda mengetuk sekali sebelum video diputar dengan suara.',
   'Does Partello download videos?': 'Apakah Partello mengunduh video?',
-  "Never. Videos play in YouTube's own player, straight from YouTube.": 'Tidak pernah. Video diputar di player milik YouTube, langsung dari YouTube.',
+  "Never. Videos play in YouTube's own player, straight from YouTube.":
+    'Tidak pernah. Video diputar di player milik YouTube, langsung dari YouTube.',
 
   // ---- landing: closing + footer
   'Start a room': 'Mulai room',
@@ -202,9 +206,6 @@ export const id: Record<string, string> = {
   'API guide': 'Panduan API',
   'Get an API key': 'Dapatkan API key',
   'OpenAPI spec': 'Spesifikasi OpenAPI',
-  'Under the hood': 'Di balik layar',
-  'WebRTC voice and camera': 'Suara dan kamera WebRTC',
-  'Rust and React': 'Rust dan React',
   'Videos shown': 'Video yang ditampilkan',
   'Thumbnails served by YouTube': 'Thumbnail disajikan oleh YouTube',
   "Partello is not affiliated with YouTube. Videos play in YouTube's official player and follow its terms. Video thumbnails belong to their owners.":
@@ -260,7 +261,8 @@ export const id: Record<string, string> = {
   // ---- player
   'Video player': 'Pemutar video',
   'Nothing on screen yet': 'Belum ada yang diputar',
-  'Paste a YouTube link in the queue and it starts playing for everyone.': 'Tempel link YouTube di antrean dan video langsung diputar untuk semua orang.',
+  'Paste a YouTube link in the queue and it starts playing for everyone.':
+    'Tempel link YouTube di antrean dan video langsung diputar untuk semua orang.',
   'Playing without sound because your browser blocked autoplay.': 'Diputar tanpa suara karena browser Anda memblokir autoplay.',
   'Your browser is waiting for a click before it plays video.': 'Browser Anda menunggu klik sebelum memutar video.',
   'Turn sound on': 'Nyalakan suara',
@@ -320,7 +322,8 @@ export const id: Record<string, string> = {
   "That doesn't look like a YouTube video link.": 'Itu sepertinya bukan link video YouTube.',
   'No playable videos found for "{query}".': 'Tidak ada video yang bisa diputar untuk "{query}".',
   'YouTube results': 'Hasil YouTube',
-  'Results from YouTube. Only videos that can play here are shown.': 'Hasil dari YouTube. Hanya video yang bisa diputar di sini yang ditampilkan.',
+  'Results from YouTube. Only videos that can play here are shown.':
+    'Hasil dari YouTube. Hanya video yang bisa diputar di sini yang ditampilkan.',
   Searching: 'Mencari',
   'Search failed': 'Pencarian gagal',
   'added by {name}': 'ditambahkan oleh {name}',
@@ -356,9 +359,6 @@ export const id: Record<string, string> = {
   'Turn off push-to-talk': 'Nonaktifkan push-to-talk',
   'Push-to-talk: your microphone only sends while you hold the button or Space':
     'Push-to-talk: mikrofon Anda hanya mengirim suara selama tombol atau Spasi ditahan',
-  'Lower the video when people talk': 'Kecilkan video saat ada yang bicara',
-  'Stop lowering the video when people talk': 'Jangan kecilkan video saat ada yang bicara',
-  'Lowers the video while anyone talks, so voices stay clear': 'Mengecilkan video selama ada yang bicara, supaya suara tetap jelas',
   'Leave call': 'Keluar dari call',
   'Volume for {name}': 'Volume untuk {name}',
   'Camera off': 'Kamera mati',
@@ -373,7 +373,8 @@ export const id: Record<string, string> = {
   "Access to your {device} was blocked. Allow it in your browser's site settings, then try again.":
     'Akses ke {device} Anda diblokir. Izinkan di pengaturan situs browser Anda, lalu coba lagi.',
   'No {device} was found on this device.': 'Tidak ada {device} di perangkat ini.',
-  'Your {device} is being used by another app. Close it and try again.': '{device} Anda sedang dipakai aplikasi lain. Tutup aplikasi itu lalu coba lagi.',
+  'Your {device} is being used by another app. Close it and try again.':
+    '{device} Anda sedang dipakai aplikasi lain. Tutup aplikasi itu lalu coba lagi.',
   "Couldn't start your {device}.": '{device} Anda tidak bisa dinyalakan.',
   'Calls need a secure (https) page and a full browser. If you opened this inside WhatsApp, Instagram or another app, open it in Chrome or Safari.':
     'Call membutuhkan halaman aman (https) dan browser lengkap. Jika Anda membukanya di dalam WhatsApp, Instagram, atau aplikasi lain, buka di Chrome atau Safari.',
@@ -444,7 +445,8 @@ export const id: Record<string, string> = {
   'Room name must be at most {n} characters': 'Nama room maksimal {n} karakter',
   'Room name contains invalid characters': 'Nama room berisi karakter yang tidak valid',
   'Malformed event': 'Event tidak valid',
-  "Search isn't set up on this server. Paste a YouTube link instead.": 'Pencarian belum diaktifkan di server ini. Tempel link YouTube saja.',
+  "Search isn't set up on this server. Paste a YouTube link instead.":
+    'Pencarian belum diaktifkan di server ini. Tempel link YouTube saja.',
   "Search has reached today's YouTube limit. Paste a link instead.": 'Pencarian sudah mencapai batas YouTube hari ini. Tempel link saja.',
   'YouTube search is unavailable right now. Paste a link instead.': 'Pencarian YouTube sedang tidak tersedia. Tempel link saja.',
   "YouTube search didn't answer. Try again, or paste a link.": 'Pencarian YouTube tidak merespons. Coba lagi, atau tempel link.',
@@ -474,7 +476,8 @@ export const id: Record<string, string> = {
   'Change the PIN': 'Ganti PIN',
   'Room PIN (optional)': 'PIN room (opsional)',
   'Remove the PIN': 'Hapus PIN',
-  'Leave empty to keep the current PIN. People already here stay; you never need it yourself.': 'Kosongkan untuk tetap memakai PIN sekarang. Yang sudah di dalam tetap di sini; Anda sendiri tidak perlu PIN.',
+  'Leave empty to keep the current PIN. People already here stay; you never need it yourself.':
+    'Kosongkan untuk tetap memakai PIN sekarang. Yang sudah di dalam tetap di sini; Anda sendiri tidak perlu PIN.',
   '4 digits. Without a PIN, anyone with the link can join.': '4 angka. Tanpa PIN, siapa pun yang punya link bisa bergabung.',
   '{name} was removed by the host': '{name} dikeluarkan oleh host',
   'You can start your own room any time.': 'Anda bisa membuat room sendiri kapan saja.',
@@ -490,10 +493,12 @@ export const id: Record<string, string> = {
   'PIN: {pin}': 'PIN: {pin}',
   'PIN: ask {name}': 'PIN: tanya ke {name}',
   'Now playing: {title}': 'Sedang diputar: {title}',
-  'No account or app needed. Open the link, type your name, and you are in.': 'Tanpa akun dan tanpa aplikasi. Buka link-nya, isi nama, langsung masuk.',
+  'No account or app needed. Open the link, type your name, and you are in.':
+    'Tanpa akun dan tanpa aplikasi. Buka link-nya, isi nama, langsung masuk.',
   'A friend': 'Seorang teman',
   'Invite friends': 'Undang teman',
-  'Copy the invitation and paste it in WhatsApp, Discord or any chat.': 'Salin undangan lalu tempel di WhatsApp, Discord, atau chat apa pun.',
+  'Copy the invitation and paste it in WhatsApp, Discord or any chat.':
+    'Salin undangan lalu tempel di WhatsApp, Discord, atau chat apa pun.',
   Close: 'Tutup',
   'The PIN is included in the invitation.': 'PIN sudah dicantumkan di undangan.',
   'Type the PIN to include it, or friends will ask you for it.': 'Ketik PIN agar ikut dicantumkan, atau teman akan menanyakannya ke Anda.',
@@ -503,7 +508,8 @@ export const id: Record<string, string> = {
   Share: 'Bagikan',
   'Invitation copied. Paste it in any chat.': 'Undangan tersalin. Tempel di chat mana pun.',
   'Press Ctrl+C (or ⌘C) to copy the selected text.': 'Tekan Ctrl+C (atau ⌘C) untuk menyalin teks yang dipilih.',
-  "This room's PIN is locked after too many wrong tries. Ask the host to set a new one.": 'PIN room ini terkunci karena terlalu banyak percobaan salah. Minta host membuat PIN baru.',
+  "This room's PIN is locked after too many wrong tries. Ask the host to set a new one.":
+    'PIN room ini terkunci karena terlalu banyak percobaan salah. Minta host membuat PIN baru.',
   'The host removed you from this room. Try again later.': 'Host mengeluarkan Anda dari room ini. Coba lagi nanti.',
 
   // ---- reactions, skip votes, playlists, replies, permanent rooms, SFU calls
@@ -515,10 +521,12 @@ export const id: Record<string, string> = {
   'The video is skipped when most people here vote for it': 'Video dilewati jika sebagian besar orang di sini memilih untuk melewatinya',
   'The room voted to skip {title}': 'Room sepakat melewati {title}',
   'Playlist added to the queue': 'Playlist ditambahkan ke antrean',
-  "Playlist import isn't set up on this server. Add the videos one by one.": 'Impor playlist belum diaktifkan di server ini. Tambahkan videonya satu per satu.',
+  "Playlist import isn't set up on this server. Add the videos one by one.":
+    'Impor playlist belum diaktifkan di server ini. Tambahkan videonya satu per satu.',
   'This link is part of a playlist.': 'Link ini bagian dari sebuah playlist.',
   'Add the whole playlist': 'Tambahkan seluruh playlist',
-  "YouTube mixes are made for each viewer and can't be imported. Use a regular playlist.": 'Mix YouTube dibuat khusus untuk tiap penonton dan tidak bisa diimpor. Gunakan playlist biasa.',
+  "YouTube mixes are made for each viewer and can't be imported. Use a regular playlist.":
+    'Mix YouTube dibuat khusus untuk tiap penonton dan tidak bisa diimpor. Gunakan playlist biasa.',
   'That link has no YouTube playlist in it': 'Link itu tidak berisi playlist YouTube',
   "That playlist is private or doesn't exist": 'Playlist itu privat atau tidak ada',
   'That playlist has no videos that can play here': 'Playlist itu tidak punya video yang bisa diputar di sini',
@@ -532,8 +540,10 @@ export const id: Record<string, string> = {
   'Mute chat sounds': 'Matikan suara chat',
   'Turn chat sounds on': 'Nyalakan suara chat',
   'Keep this room forever': 'Simpan room ini selamanya',
-  'The link keeps working, so your group can come back to the same room every time.': 'Link-nya tetap aktif, jadi grup Anda bisa kembali ke room yang sama kapan saja.',
-  'Rooms nobody visits for 30 days are deleted. Keep it to reuse the same link.': 'Room yang tidak dikunjungi selama 30 hari akan dihapus. Simpan agar link yang sama bisa dipakai lagi.',
+  'The link keeps working, so your group can come back to the same room every time.':
+    'Link-nya tetap aktif, jadi grup Anda bisa kembali ke room yang sama kapan saja.',
+  'Rooms nobody visits for 30 days are deleted. Keep it to reuse the same link.':
+    'Room yang tidak dikunjungi selama 30 hari akan dihapus. Simpan agar link yang sama bisa dipakai lagi.',
   "Couldn't load the call. Check your connection and try again.": 'Call gagal dimuat. Periksa koneksi Anda lalu coba lagi.',
   'The call disconnected. Join again to keep talking.': 'Call terputus. Gabung lagi untuk lanjut ngobrol.',
   "Couldn't connect to the call server. Try again in a moment.": 'Tidak bisa terhubung ke server call. Coba lagi sebentar lagi.',
@@ -556,7 +566,8 @@ export const id: Record<string, string> = {
   'Stop notifications for this room': 'Matikan notifikasi untuk room ini',
   "We'll let you know when someone starts watching here": 'Kami akan memberi tahu Anda saat ada yang mulai nonton di sini',
   'Notifications for this room are off': 'Notifikasi untuk room ini dimatikan',
-  'Notifications are blocked. Allow them in your browser settings for this site.': 'Notifikasi diblokir. Izinkan di pengaturan browser untuk situs ini.',
+  'Notifications are blocked. Allow them in your browser settings for this site.':
+    'Notifikasi diblokir. Izinkan di pengaturan browser untuk situs ini.',
   "Couldn't turn on notifications in this browser.": 'Notifikasi tidak bisa dinyalakan di browser ini.',
   'On iPhone and iPad, add Partello to your Home Screen first (Share → Add to Home Screen), then turn on notifications there.':
     'Di iPhone dan iPad, tambahkan Partello ke Layar Utama dulu (Bagikan → Tambah ke Layar Utama), lalu nyalakan notifikasi dari sana.',
@@ -579,7 +590,8 @@ export const id: Record<string, string> = {
   'Only MP4 and WebM videos play in every browser. Convert other files to MP4 first.':
     'Hanya video MP4 dan WebM yang bisa diputar di semua browser. Ubah file lain ke MP4 dulu.',
   'That file is empty': 'File itu kosong',
-  'The server is busy with other uploads; try again in a few minutes': 'Server sedang sibuk dengan upload lain; coba lagi beberapa menit lagi',
+  'The server is busy with other uploads; try again in a few minutes':
+    'Server sedang sibuk dengan upload lain; coba lagi beberapa menit lagi',
   'Finish your other uploads first': 'Selesaikan upload Anda yang lain dulu',
   'The server is out of space for videos right now': 'Ruang penyimpanan video di server sedang penuh',
   'That upload expired; start it again': 'Upload itu kedaluwarsa; mulai lagi',
@@ -588,9 +600,9 @@ export const id: Record<string, string> = {
   'That upload is not finished or has expired': 'Upload itu belum selesai atau sudah kedaluwarsa',
   'That upload belongs to another room': 'Upload itu milik room lain',
   'Play your own video': 'Putar video sendiri',
-  'Video': 'Video',
-  'Sound': 'Suara',
-  'Subtitles': 'Subtitle',
+  Video: 'Video',
+  Sound: 'Suara',
+  Subtitles: 'Subtitle',
   'MP4, WebM, MKV…': 'MP4, WebM, MKV…',
   'Separate sound (optional)': 'Suara terpisah (opsional)',
   'For a silent video: MP3, M4A or sound-only MP4': 'Untuk video tanpa suara: MP3, M4A, atau MP4 berisi suara saja',
@@ -609,9 +621,68 @@ export const id: Record<string, string> = {
   'Combining files needs ffmpeg on the server': 'Menggabungkan file butuh ffmpeg di server',
   'Shift by at most 600 seconds': 'Geser maksimal 600 detik',
   'A file to combine is missing or has expired; upload it again': 'Salah satu file yang mau digabung hilang atau kedaluwarsa; upload lagi',
-  'Those files could not be combined. Check that the video and audio belong together.': 'File-file itu tidak bisa digabung. Pastikan video dan audionya memang pasangan.',
+  'Those files could not be combined. Check that the video and audio belong together.':
+    'File-file itu tidak bisa digabung. Pastikan video dan audionya memang pasangan.',
   'That subtitle file could not be read': 'File subtitle itu tidak bisa dibaca',
   'Combining took too long': 'Penggabungan terlalu lama',
+  'Those files are being combined already': 'File-file itu sedang digabung',
+  'The server is combining other files; try again in a few minutes': 'Server sedang menggabungkan file lain; coba lagi beberapa menit lagi',
+  'That file is too big; the limit is {n} MB': 'File itu terlalu besar; batasnya {n} MB',
+  'That file is not a real MP4 video': 'File itu bukan video MP4 asli',
+  'That file is not a real WEBM video': 'File itu bukan video WEBM asli',
   'Paste a YouTube link in the queue, or upload your own video, and it starts playing for everyone.':
     'Tempel link YouTube di antrean, atau upload video sendiri, dan video langsung diputar untuk semua orang.',
+  'Paste a YouTube link or upload your own video, send friends the link, and press play for everyone at once. Talk and chat while you watch.':
+    'Tempel link YouTube atau upload video sendiri, kirim link-nya ke teman, lalu putar untuk semua orang sekaligus. Ngobrol dan chat sambil nonton.',
+  'Write your name first.': 'Tulis namamu dulu.',
+  'Up to 16 people': 'Sampai 16 orang',
+  'YouTube or your own videos': 'YouTube atau video sendiri',
+  'Type your name': 'Ketik namamu',
+  'Theme: automatic': 'Tema: otomatis',
+  'Theme: light': 'Tema: terang',
+  'Theme: dark': 'Tema: gelap',
+  // ---- landing: own videos
+  'Your own videos, with subtitles': 'Video sendiri, lengkap dengan subtitle',
+  'Upload a film from your laptop with an SRT or ASS subtitle file, and it plays in sync for everyone. Each person turns subtitles on with CC, and the volume booster lifts quiet films.':
+    'Upload film dari laptop beserta file subtitle SRT atau ASS, lalu film diputar serempak untuk semua orang. Tiap orang menyalakan subtitle lewat CC, dan penguat volume membantu film yang suaranya pelan.',
+  Call: 'Panggilan',
+  'Partello home': 'Beranda Partello',
+  'Peer-to-peer calls are end-to-end encrypted': 'Call peer-to-peer terenkripsi end-to-end',
+  'Voice and video go straight between browsers, encrypted by WebRTC (DTLS-SRTP). The Partello server cannot hear or see them. Chat is not included.':
+    'Suara dan video berjalan langsung antar-browser, terenkripsi WebRTC (DTLS-SRTP). Server Partello tidak bisa mendengar atau melihatnya. Chat tidak termasuk.',
+  // ---- uploads: codecs, conversion, subtitle languages
+  'A long film can take a while. You can keep chatting; leave this open.':
+    'Film panjang bisa butuh waktu agak lama. Kamu tetap bisa ngobrol; biarkan panel ini terbuka.',
+  'Add another language': 'Tambah bahasa lain',
+  'Convert for every browser': 'Konversi agar jalan di semua browser',
+  'Converting for every browser…': 'Mengonversi agar jalan di semua browser…',
+  'Converting for every browser… {pct}%': 'Mengonversi agar jalan di semua browser… {pct}%',
+  'Converting runs on the server and can take a while for a long film.':
+    'Konversi berjalan di server dan bisa agak lama untuk film panjang.',
+  'Files stay unlisted and are deleted after 48 hours.': 'File tidak dipublikasikan dan otomatis terhapus setelah 48 jam.',
+  'Friends on slower internet may keep buffering.': 'Teman dengan internet lebih lambat mungkin sering buffering.',
+  'Heavy file: about {mbps} Mbps per person.': 'File berat: sekitar {mbps} Mbps per orang.',
+  'Make it lighter (720p)': 'Buat lebih ringan (720p)',
+  'Play it as it is': 'Putar apa adanya',
+  'SRT, VTT or ASS, one per language; each viewer picks one with CC': 'SRT, VTT atau ASS, satu per bahasa; tiap penonton memilih lewat CC',
+  'Some friends may only hear sound.': 'Sebagian teman mungkin hanya mendengar suara.',
+  'Subtitles {n}': 'Subtitle {n}',
+  'This video needs a decision': 'Video ini perlu keputusan',
+  'Your browser can\'t show this video\'s picture (it is H.265 or 10-bit). Try Safari or Edge, or ask the host to upload it again with "Convert for every browser".':
+    'Browser kamu tidak bisa menampilkan gambar video ini (H.265 atau 10-bit). Coba Safari atau Edge, atau minta host upload ulang dengan "Konversi agar jalan di semua browser".',
+  'Add at most 6 subtitle files': 'Tambahkan maksimal 6 file subtitle',
+  'The server is converting another video; try again when it is done': 'Server sedang mengonversi video lain; coba lagi setelah selesai',
+  'That video could not be converted.': 'Video itu tidak bisa dikonversi.',
+  // ---- call: how much the video gives way to voices
+  'Video volume during talk: unchanged. Press to lower it a little':
+    'Volume video saat ada yang bicara: tetap. Tekan untuk sedikit mengecilkan',
+  'Video volume during talk: a little lower. Press to lower it more':
+    'Volume video saat ada yang bicara: sedikit lebih pelan. Tekan untuk lebih mengecilkan',
+  'Video volume during talk: much lower. Press to leave it unchanged':
+    'Volume video saat ada yang bicara: jauh lebih pelan. Tekan agar tidak berubah',
+  'How much the video gives way when friends talk (only on your device)': 'Seberapa pelan video saat teman bicara (hanya di perangkatmu)',
+  'This video is 10-bit {codec}, which Chrome, Firefox and many phones can not show.':
+    'Video ini {codec} 10-bit, yang tidak bisa ditampilkan Chrome, Firefox, dan banyak HP.',
+  'This video is {codec}, which Chrome, Firefox and many phones can not show.':
+    'Video ini {codec}, yang tidak bisa ditampilkan Chrome, Firefox, dan banyak HP.',
 }

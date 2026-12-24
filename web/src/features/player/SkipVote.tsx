@@ -30,8 +30,8 @@ export function SkipVoteButton() {
       onClick={() => itemId && ctrl.skipVote(itemId, !mine)}
       title={t('The video is skipped when most people here vote for it')}
       className={cx(
-        'inline-flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-small font-medium transition-colors focus-visible:outline-2 focus-visible:outline-biro-bright disabled:opacity-40',
-        mine ? 'bg-biro text-white' : 'text-haze hover:bg-night-3 hover:text-fog',
+        'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-small font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40',
+        mine ? 'bg-brand text-white' : 'text-room-muted hover:bg-raised hover:text-room-ink',
       )}
     >
       <SkipForward className="size-4" aria-hidden="true" />

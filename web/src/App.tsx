@@ -15,7 +15,7 @@ const queryClient = new QueryClient({
 })
 
 function Loading({ dark = false }: { dark?: boolean }) {
-  return <div className={dark ? 'min-h-dvh bg-night' : 'min-h-dvh bg-paper'} aria-busy="true" />
+  return <div className={dark ? 'min-h-dvh bg-room' : 'min-h-dvh bg-paper'} aria-busy="true" />
 }
 
 const router = createBrowserRouter([

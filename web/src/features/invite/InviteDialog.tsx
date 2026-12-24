@@ -75,16 +75,16 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="m-auto w-[min(94vw,32rem)] bg-night-2 p-0 text-fog shadow-[0_24px_60px_rgba(0,0,0,0.6)] backdrop:bg-black/70" /* taste-skill-ignore: a real modal dialog */
+      className="m-auto w-[min(94vw,32rem)] rounded-[1.5rem] bg-panel p-0 text-room-ink shadow-pop backdrop:bg-ink/40 backdrop:backdrop-blur-sm" /* taste-skill-ignore: a real modal dialog */
       aria-labelledby="invite-title"
     >
       <div className="flex flex-col gap-5 p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="invite-title" className="text-lead font-semibold">
+            <h2 id="invite-title" className="text-heading font-extrabold tracking-[-0.02em]">
               {t('Invite friends')}
             </h2>
-            <p className="pt-1 text-small text-haze">{t('Copy the invitation and paste it in WhatsApp, Discord or any chat.')}</p>
+            <p className="pt-1 text-small text-room-muted">{t('Copy the invitation and paste it in WhatsApp, Discord or any chat.')}</p>
           </div>
           <IconButton size="sm" label={t('Close')} onClick={onClose}>
             <X className="size-4" />
@@ -93,7 +93,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
 
         {hasPin && (
           <label className="flex flex-wrap items-center gap-3">
-            <span className="font-medium">{t('Room PIN')}</span>
+            <span className="font-semibold">{t('Room PIN')}</span>
             <input
               type="text"
               inputMode="numeric"
@@ -107,23 +107,23 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
               }}
               placeholder="••••"
               aria-describedby="invite-pin-hint"
-              className="tabular h-10 w-28 bg-night-3 px-3 text-center text-lg tracking-[0.4em] text-fog placeholder:text-haze focus:outline-none focus-visible:outline-2 focus-visible:outline-biro-bright"
+              className="tabular h-10 w-28 rounded-xl border border-room-line bg-panel px-3 text-center text-lg tracking-[0.4em] text-room-ink placeholder:text-room-muted focus:outline-none focus-visible:outline-2 focus-visible:outline-brand"
             />
-            <span id="invite-pin-hint" className="basis-full text-small text-haze">
+            <span id="invite-pin-hint" className="basis-full text-small text-room-muted">
               {pinKnown ? t('The PIN is included in the invitation.') : t('Type the PIN to include it, or friends will ask you for it.')}
             </span>
           </label>
         )}
 
         <label className="flex flex-col gap-2">
-          <span className="text-small text-haze">{t('Invitation')}</span>
+          <span className="text-small text-room-muted">{t('Invitation')}</span>
           <textarea
             ref={textRef}
             readOnly
             value={message}
             rows={message.split('\n').length + 1}
             onFocus={(e) => e.currentTarget.select()}
-            className="scrollbar-thin resize-none bg-night-3 p-3 text-[0.9375rem] leading-relaxed text-fog focus:outline-none focus-visible:outline-2 focus-visible:outline-biro-bright"
+            className="scrollbar-thin resize-none rounded-xl border border-room-line bg-raised p-3 text-[0.9375rem] leading-relaxed text-room-ink focus:border-brand focus:outline-none"
           />
         </label>
 

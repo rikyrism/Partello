@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ArrowDown, Bell, BellOff, CornerUpLeft, RotateCcw, SendHorizontal, X } from 'lucide-react'
+import { HelloBubble } from '../../components/Doodles'
 import { Avatar } from '../../components/Avatar'
 import { IconButton } from '../../components/Button'
 import { useCanControl, useController, useRoom } from '../../room/context'
@@ -74,9 +75,10 @@ export function ChatPanel() {
           {!synced ? (
             <ChatSkeleton />
           ) : chat.length === 0 ? (
-            <div className="flex h-full flex-col justify-end pb-2">
-              <p className="text-lead font-medium text-fog">{t('No messages yet.')}</p>
-              <p className="text-haze">{t('Say hello. Everyone in the room sees it instantly.')}</p>
+            <div className="flex h-full flex-col items-center justify-center pb-2 text-center">
+              <HelloBubble className="mb-4 w-28" />
+              <p className="text-lead font-bold text-room-ink">{t('No messages yet.')}</p>
+              <p className="text-room-muted">{t('Say hello. Everyone in the room sees it instantly.')}</p>
             </div>
           ) : (
             <ol className="flex flex-col">
@@ -97,7 +99,7 @@ export function ChatPanel() {
         {showJump && (
           <button
             onClick={jump}
-            className="pop-in absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 bg-fog px-3 py-1.5 text-small font-medium text-night"
+            className="pop-in absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-small font-semibold text-white shadow-lift"
           >
             <ArrowDown className="size-3.5" aria-hidden="true" /> {t('New messages')}
           </button>
@@ -114,10 +116,10 @@ function ChatSkeleton() {
     <div className="flex flex-col gap-4" aria-label={t('Loading messages')}>
       {[60, 85, 40].map((w) => (
         <div key={w} className="flex gap-2.5">
-          <div className="size-9 animate-pulse bg-night-3" />
+          <div className="size-9 animate-pulse rounded-full bg-raised" />
           <div className="flex flex-1 flex-col gap-2 pt-1">
-            <div className="h-3 w-20 animate-pulse bg-night-3" />
-            <div className="h-3 animate-pulse bg-night-3" style={{ width: `${w}%` }} />
+            <div className="h-3 w-20 animate-pulse rounded-full bg-raised" />
+            <div className="h-3 animate-pulse rounded-full bg-raised" style={{ width: `${w}%` }} />
           </div>
         </div>
       ))}
@@ -142,7 +144,7 @@ const ChatRow = memo(function ChatRow({
 }) {
   const t = useT()
   if (entry.kind === 'system') {
-    return <li className="py-1.5 text-small text-haze">{t(entry.text, entry.vars)}</li>
+    return <li className="py-1.5 text-small text-room-muted">{t(entry.text, entry.vars)}</li>
   }
   const m = entry.message
   const grouped =
@@ -161,24 +163,24 @@ const ChatRow = memo(function ChatRow({
         'group/msg relative flex gap-2.5',
         grouped ? 'pt-0.5' : 'pt-3',
         entry.pending && 'opacity-60',
-        mentioned && '-mx-3 bg-biro/15 px-3 pb-1 shadow-[inset_3px_0_0_var(--color-biro-bright)]',
+        mentioned && '-mx-2 rounded-xl bg-sun-soft px-2 pb-1.5',
       )}
     >
       <div className="w-9 shrink-0">{!grouped && <Avatar id={m.participant_id} name={m.display_name} />}</div>
       <div className="min-w-0 flex-1">
         {!grouped && (
           <div className="flex items-baseline gap-2">
-            <span className="truncate font-medium text-fog">{isSelf ? t('You') : m.display_name}</span>
-            <time className="tabular shrink-0 text-small text-haze" dateTime={new Date(m.created_at).toISOString()}>
+            <span className="truncate font-bold text-room-ink">{isSelf ? t('You') : m.display_name}</span>
+            <time className="tabular shrink-0 text-small text-room-muted" dateTime={new Date(m.created_at).toISOString()}>
               {formatClock(m.created_at)}
             </time>
           </div>
         )}
         {m.reply_to && <Quote reply={m.reply_to} selfId={selfId} />}
-        <p className="whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed text-fog">
+        <p className="whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed text-room-ink">
           {splitMentions(m.body, names).map((seg, i) =>
             seg.mention ? (
-              <span key={i} className={cx('font-medium', seg.mention.toLowerCase() === selfName.toLowerCase() ? 'text-white' : 'text-biro-bright')}>
+              <span key={i} className={cx('font-medium', seg.mention.toLowerCase() === selfName.toLowerCase() ? 'rounded bg-sun-soft px-0.5 text-brand-ink' : 'text-brand')}>
                 {seg.text}
               </span>
             ) : (
@@ -193,7 +195,7 @@ const ChatRow = memo(function ChatRow({
           type="button"
           onClick={() => onReply(m)}
           aria-label={t('Reply to {name}', { name: m.display_name })}
-          className="absolute top-1 right-0 grid size-8 place-items-center bg-night-3 text-haze opacity-100 hover:text-fog focus-visible:outline-2 focus-visible:outline-biro-bright sm:opacity-0 sm:group-hover/msg:opacity-100 sm:focus-visible:opacity-100"
+          className="absolute top-1 right-0 grid size-8 place-items-center rounded-full bg-raised text-room-muted opacity-100 hover:text-room-ink focus-visible:outline-2 focus-visible:outline-brand sm:opacity-0 sm:group-hover/msg:opacity-100 sm:focus-visible:opacity-100"
         >
           <CornerUpLeft className="size-4" aria-hidden="true" />
         </button>
@@ -222,7 +224,7 @@ function TimeLink({ text, seconds }: { text: string; seconds: number }) {
   if (!hasVideo || (duration != null && seconds > duration)) return <>{text}</>
   if (!canControl) {
     return (
-      <span className="font-medium text-biro-bright" title={t('Only the host can jump to {time}', { time: formatTime(seconds) })}>
+      <span className="font-medium text-brand" title={t('Only the host can jump to {time}', { time: formatTime(seconds) })}>
         {text}
       </span>
     )
@@ -231,7 +233,7 @@ function TimeLink({ text, seconds }: { text: string; seconds: number }) {
     <button
       type="button"
       onClick={() => ctrl.control('seek', seconds)}
-      className="font-medium text-biro-bright underline decoration-biro-bright/50 underline-offset-2 hover:decoration-biro-bright"
+      className="font-medium text-brand underline decoration-brand/50 underline-offset-2 hover:decoration-brand"
       aria-label={t('Jump everyone to {time}', { time: formatTime(seconds) })}
     >
       {text}
@@ -249,10 +251,10 @@ function Quote({ reply, selfId }: { reply: NonNullable<ChatMessage['reply_to']>;
     <button
       type="button"
       onClick={jump}
-      className="my-1 flex w-full max-w-full flex-col items-start bg-night-3 px-2.5 py-1.5 text-left text-small shadow-[inset_2px_0_0_var(--color-haze)] hover:bg-night-4"
+      className="my-1 flex w-full max-w-full flex-col items-start rounded-xl border border-room-line bg-raised px-3 py-1.5 text-left text-small hover:bg-room-line"
     >
-      <span className="font-medium text-fog">{reply.participant_id === selfId ? t('You') : reply.display_name}</span>
-      <span className="line-clamp-2 break-words text-haze">{reply.body}</span>
+      <span className="font-medium text-room-ink">{reply.participant_id === selfId ? t('You') : reply.display_name}</span>
+      <span className="line-clamp-2 break-words text-room-muted">{reply.body}</span>
     </button>
   )
 }
@@ -263,7 +265,7 @@ function RetryNote({ entry }: { entry: MessageEntry }) {
   const original = entry.message.reply_to
   return (
     <button
-      className="mt-0.5 inline-flex items-center gap-1 text-small text-alarm hover:underline"
+      className="mt-0.5 inline-flex items-center gap-1 text-small text-danger hover:underline"
       onClick={() => ctrl.sendChat(entry.message.body, original)}
     >
       <RotateCcw className="size-3" aria-hidden="true" /> {t('Not sent. Send again')}
@@ -367,17 +369,17 @@ function Composer({
   }
 
   return (
-    <form onSubmit={submit} className="relative bg-night-2 p-2">
+    <form onSubmit={submit} className="relative bg-panel p-2">
       {!connected && (
-        <p className="px-1 pb-2 text-small text-haze" role="status">
+        <p className="px-1 pb-2 text-small text-room-muted" role="status">
           {status === 'closed' ? t('Disconnected from the room.') : t('Reconnecting… messages will send once you are back.')}
         </p>
       )}
       {replyTo && (
-        <div className="mb-2 flex items-start gap-2 bg-night-3 py-1.5 pr-1 pl-2.5 shadow-[inset_2px_0_0_var(--color-biro-bright)]">
+        <div className="mb-2 flex items-start gap-2 rounded-xl bg-brand-soft py-1.5 pr-1 pl-3">
           <div className="min-w-0 flex-1 text-small">
-            <p className="font-medium text-fog">{t('Replying to {name}', { name: replyTo.display_name })}</p>
-            <p className="truncate text-haze">{replyTo.body}</p>
+            <p className="font-medium text-room-ink">{t('Replying to {name}', { name: replyTo.display_name })}</p>
+            <p className="truncate text-room-muted">{replyTo.body}</p>
           </div>
           <IconButton size="sm" label={t('Cancel reply')} onClick={onCancelReply}>
             <X className="size-4" />
@@ -389,7 +391,7 @@ function Composer({
           id="mention-list"
           role="listbox"
           aria-label={t('Mention someone')}
-          className="pop-in absolute inset-x-2 bottom-full z-10 mb-1 bg-night-3 py-1 shadow-[0_-12px_32px_rgba(0,0,0,0.45)]"
+          className="pop-in absolute inset-x-2 bottom-full z-10 mb-1 overflow-hidden rounded-xl border border-room-line bg-panel py-1 shadow-lift"
         >
           {suggestions.map((p, i) => (
             <li
@@ -402,7 +404,7 @@ function Composer({
                 complete(p)
               }}
               onMouseEnter={() => setPick(i)}
-              className={cx('flex cursor-pointer items-center gap-2 px-2.5 py-1.5', i === active && 'bg-night-4')}
+              className={cx('flex cursor-pointer items-center gap-2 px-2.5 py-1.5', i === active && 'bg-brand-soft')}
             >
               <Avatar id={p.id} name={p.display_name} size="sm" />
               <span className="truncate text-[0.9375rem]">{p.display_name}</span>
@@ -440,7 +442,7 @@ function Composer({
           aria-expanded={picking ? true : undefined}
           aria-controls={picking ? 'mention-list' : undefined}
           aria-activedescendant={picking ? `mention-${suggestions[active]!.id}` : undefined}
-          className="scrollbar-thin min-h-11 flex-1 resize-none bg-night-3 px-3 py-2.5 text-[0.9375rem] text-fog placeholder:text-haze focus:outline-none focus-visible:outline-2 focus-visible:outline-biro-bright"
+          className="scrollbar-thin min-h-11 flex-1 resize-none rounded-[1.375rem] border border-room-line bg-panel px-4 py-2.5 text-[0.9375rem] text-room-ink placeholder:text-room-muted focus:border-brand focus:shadow-[0_0_0_4px_var(--color-brand-soft)] focus:outline-none"
           aria-describedby={length > max * 0.8 ? 'chat-count' : undefined}
         />
         <IconButton type="submit" label={t('Send message')} disabled={!connected || length === 0 || tooLong} active={length > 0 && !tooLong}>
@@ -448,7 +450,7 @@ function Composer({
         </IconButton>
       </div>
       {length > max * 0.8 && (
-        <p id="chat-count" className={cx('tabular px-1 pt-1 text-right text-small', tooLong ? 'text-alarm' : 'text-haze')}>
+        <p id="chat-count" className={cx('tabular px-1 pt-1 text-right text-small', tooLong ? 'text-danger' : 'text-room-muted')}>
           {length}/{max}
         </p>
       )}

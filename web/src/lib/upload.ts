@@ -22,6 +22,25 @@ const PIECE_BYTES = 8 * 1024 * 1024
 /** A piece that makes no progress for this long is abandoned and sent again. */
 const STALL_MS = 45_000
 
+/** What the server found in an uploaded video (needs ffprobe there). */
+export interface MediaInfo {
+  video_codec?: string | null
+  audio_codec?: string | null
+  /** The picture shows in every major browser. */
+  video_ok: boolean
+  /** The sound plays in every major browser (or there is none). */
+  audio_ok: boolean
+  /** Average bitrate: roughly what each viewer downloads per second. */
+  kbps?: number | null
+  height?: number | null
+  duration?: number | null
+}
+
+export interface Uploaded {
+  id: string
+  info?: MediaInfo
+}
+
 export interface UploadProgress {
   sent: number
   total: number
@@ -30,7 +49,11 @@ export interface UploadProgress {
 async function errorOf(res: Response): Promise<ApiError> {
   const body = await res.json().catch(() => null)
   const message: string = body?.error?.message ?? ''
-  return new ApiError(res.status, body?.error?.code ?? 'unknown', message ? translate(message) : translate('Request failed ({status})', { status: res.status }))
+  return new ApiError(
+    res.status,
+    body?.error?.code ?? 'unknown',
+    message ? translate(message) : translate('Request failed ({status})', { status: res.status }),
+  )
 }
 
 const wait = (ms: number, signal?: AbortSignal) =>
@@ -92,7 +115,7 @@ function sendPiece(url: string, token: string, body: Blob, onSent: (bytes: numbe
   })
 }
 
-/** Uploads `file` and returns its upload id once the server has all of it. */
+/** Uploads `file` and returns its upload id (and, for videos, what is inside) once the server has all of it. */
 export async function uploadVideo(
   slug: string,
   token: string,
@@ -100,7 +123,7 @@ export async function uploadVideo(
   onProgress: (p: UploadProgress) => void,
   signal?: AbortSignal,
   kind: UploadKind = 'video',
-): Promise<string> {
+): Promise<Uploaded> {
   const base = `/api/rooms/${encodeURIComponent(slug)}/uploads`
   const auth = { Authorization: `Bearer ${token}` }
   const created = await fetch(base, {
@@ -117,13 +140,20 @@ export async function uploadVideo(
   const piece = Math.min(chunk, PIECE_BYTES)
   let offset = 0
   let failures = 0
+  let info: MediaInfo | undefined
   onProgress({ sent: 0, total: file.size })
   while (offset < file.size) {
     const end = Math.min(offset + piece, file.size)
     const at = offset
     let res: { status: number; body: string }
     try {
-      res = await sendPiece(`${base}/${id}?offset=${offset}`, token, file.slice(offset, end), (n) => onProgress({ sent: at + n, total: file.size }), signal)
+      res = await sendPiece(
+        `${base}/${id}?offset=${offset}`,
+        token,
+        file.slice(offset, end),
+        (n) => onProgress({ sent: at + n, total: file.size }),
+        signal,
+      )
     } catch (err) {
       // Dropped or stuck (proxies sometimes stall a request forever): try the piece again.
       if (signal?.aborted || ++failures > RETRIES) throw err
@@ -145,32 +175,47 @@ export async function uploadVideo(
     }
     if (res.status < 200 || res.status >= 300) {
       const message: string = body?.error?.message ?? ''
-      throw new ApiError(res.status, body?.error?.code ?? 'unknown', message ? translate(message) : translate('Request failed ({status})', { status: res.status }))
+      throw new ApiError(
+        res.status,
+        body?.error?.code ?? 'unknown',
+        message ? translate(message) : translate('Request failed ({status})', { status: res.status }),
+      )
     }
     offset = (body as { received: number }).received
+    info = (body as { info?: MediaInfo }).info ?? info
     failures = 0
     onProgress({ sent: offset, total: file.size })
   }
-  return id
+  return { id, info }
 }
 
 export interface MergeParts {
   video: string
   audio?: string
   subtitle?: string
+  /** More subtitle files (other languages); each viewer picks one. */
+  subtitles?: string[]
+  /** Re-encode the picture to H.264 (`light`: at most 720p, much smaller). */
+  convert?: 'compatible' | 'light'
   /** Seconds to delay the separate sound by (negative: earlier). */
   audio_offset?: number
   /** Seconds to delay the subtitles by (negative: earlier). */
   subtitle_offset?: number
 }
 
-type MergeStatus = { state: 'working' } | { state: 'done' } | { state: 'failed'; message: string }
+type MergeStatus = { state: 'working'; progress?: number } | { state: 'done' } | { state: 'failed'; message: string }
 
 /**
  * Has the server combine uploaded parts into one playable MP4 (with
  * subtitles), and waits for it. Returns the id of the result.
  */
-export async function mergeUploads(slug: string, token: string, parts: MergeParts, signal?: AbortSignal): Promise<string> {
+export async function mergeUploads(
+  slug: string,
+  token: string,
+  parts: MergeParts,
+  signal?: AbortSignal,
+  onProgress?: (fraction: number) => void,
+): Promise<string> {
   const base = `/api/rooms/${encodeURIComponent(slug)}/uploads`
   const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
   const started = await fetch(`${base}/merge`, { method: 'POST', headers, body: JSON.stringify(parts), signal })
@@ -189,6 +234,7 @@ export async function mergeUploads(slug: string, token: string, parts: MergePart
     if (!res.ok) throw await errorOf(res)
     const status = (await res.json()) as MergeStatus
     if (status.state === 'done') return id
+    if (status.state === 'working' && status.progress != null) onProgress?.(status.progress)
     if (status.state === 'failed') throw new ApiError(422, 'merge_failed', translate(status.message))
   }
 }

@@ -8,6 +8,7 @@ import { RoomContext } from '../room/context'
 import { CallProvider } from '../features/call/CallProvider'
 import { useToast } from '../components/Toast'
 import { Spinner } from '../components/Button'
+import { LostTv } from '../components/Doodles'
 import { Wordmark } from '../components/Wordmark'
 import { JoinGate } from './JoinGate'
 import { RoomLayout } from './RoomLayout'
@@ -121,7 +122,7 @@ export function RoomPage() {
 
   if (!controller) {
     return (
-      <div className="room-scope grid min-h-dvh place-items-center bg-night text-fog">
+      <div className="room-scope grid min-h-dvh place-items-center bg-room text-room-ink">
         <Spinner className="size-6" />
       </div>
     )
@@ -145,14 +146,15 @@ export function RoomPage() {
 function RoomMessage({ title, body }: { title: string; body: string }) {
   const t = useT()
   return (
-    <main className="room-scope flex min-h-dvh flex-col bg-night px-4 py-6 text-fog sm:px-8">
-      <Link to="/" className="text-xl">
+    <main className="flex min-h-dvh flex-col bg-surface px-5 py-5 text-ink sm:px-8">
+      <Link to="/" className="w-fit text-lead" aria-label={t('Partello home')}>
         <Wordmark />
       </Link>
-      <div className="flex flex-1 flex-col justify-center gap-4 py-16">
-        <h1 className="display max-w-3xl text-head">{title}</h1>
-        <p className="max-w-lg text-body text-haze">{body}</p>
-        <Link to="/" className="mt-4 inline-flex h-12 w-fit items-center bg-biro px-5 font-medium text-white hover:bg-[#2c5cf0]">
+      <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
+        <LostTv className="w-56 sm:w-64" />
+        <h1 className="display mt-8 max-w-2xl text-heading sm:text-[2.75rem]">{title}</h1>
+        <p className="mt-3 max-w-lg text-lead text-muted">{body}</p>
+        <Link to="/" className="mt-8 inline-flex h-12 items-center rounded-full bg-brand px-6 font-semibold text-white shadow-soft hover:bg-brand-deep">
           {t('Create a new room')}
         </Link>
       </div>

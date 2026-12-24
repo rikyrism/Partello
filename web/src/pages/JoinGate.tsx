@@ -5,8 +5,10 @@ import { storage } from '../lib/storage'
 import { Button } from '../components/Button'
 import { Wordmark } from '../components/Wordmark'
 import { useT } from '../i18n'
+import { ThemeSwitch } from '../components/ThemeSwitch'
 import { LanguageSwitch } from '../i18n/LanguageSwitch'
 import { Lock } from 'lucide-react'
+import { CouchFriends, KeyFriend } from '../components/Doodles'
 
 /** Shown to anyone opening an invite link without a session: pick a name, join. */
 export function JoinGate({
@@ -58,87 +60,85 @@ export function JoinGate({
 
   const count = summary?.participant_count ?? 0
   return (
-    <main className="room-scope flex min-h-dvh flex-col bg-night px-4 py-6 text-fog sm:px-8">
-      <div className="flex items-center justify-between">
-        <Link to="/" className="w-fit text-xl" aria-label="Partello home">
+    <main className="flex min-h-dvh flex-col bg-surface px-5 py-5 text-ink sm:px-8">
+      <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between">
+        <Link to="/" className="w-fit text-lead" aria-label={t('Partello home')}>
           <Wordmark />
         </Link>
-        <LanguageSwitch />
+        <div className="flex items-center gap-2">
+          <LanguageSwitch />
+          <ThemeSwitch />
+        </div>
       </div>
-      <div className="flex flex-1 items-center py-12">
-        <form onSubmit={submit} className="w-full max-w-xl bg-fog text-night" noValidate>
-          <div className="flex h-10 sm:h-14" aria-hidden="true">
-            {Array.from({ length: 16 }, (_, i) => (
-              <span key={i} className={i % 2 ? 'flex-1 bg-fog' : 'flex-1 bg-night'} />
-            ))}
+      <div className="flex flex-1 items-center justify-center py-10">
+        <form onSubmit={submit} className="w-full max-w-[30rem] rounded-[1.75rem] bg-paper p-6 shadow-lift sm:p-9" noValidate>
+          {needsPin ? <KeyFriend className="mx-auto -mt-2 w-28" /> : <CouchFriends className="mx-auto -mt-2 w-44" />}
+          <div className="mt-4 text-center">
+            <p className="text-base font-semibold text-brand">{isHost ? t('Welcome back to your room') : t("You're invited to")}</p>
+            <h1 className="display pt-1 text-[clamp(1.75rem,5vw,2.5rem)] break-words">
+              {loading ? <span className="inline-block h-[0.9em] w-2/3 animate-pulse rounded-lg bg-raised align-middle" /> : summary?.room.name ?? t('A Partello room')}
+            </h1>
+            <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1 text-small font-medium text-muted">
+              <span className={count > 0 ? 'size-2 rounded-full bg-mint' : 'size-2 rounded-full bg-room-line'} aria-hidden="true" />
+              {loading ? '\u00a0' : count === 0 ? t('Nobody is here yet. You are first.') : count === 1 ? t('1 person is here right now.') : t('{n} people are here right now.', { n: count })}
+            </p>
           </div>
-          <div className="flex flex-col gap-5 p-6 sm:p-10">
-            <div>
-              <p className="text-body text-[#4a4a4a]">{isHost ? t('Welcome back to your room') : t("You're invited to")}</p>
-              <h1 className="display pt-2 text-[clamp(2rem,6vw,3.25rem)] break-words">
-                {loading ? <span className="inline-block h-[0.9em] w-2/3 animate-pulse bg-[#dcdcdc] align-middle" /> : summary?.room.name ?? t('A Partello room')}
-              </h1>
-              <p className="pt-3 text-[#4a4a4a]">
-                {loading ? ' ' : count === 0 ? t('Nobody is here yet. You are first.') : count === 1 ? t('1 person is here right now.') : t('{n} people are here right now.', { n: count })}
-              </p>
-            </div>
-            <div className="flex flex-col gap-2">
-              <label htmlFor="display-name" className="font-medium">
-                {t('Your name')}
-              </label>
-              <input
-                id="display-name"
-                autoFocus
-                autoComplete="nickname"
-                maxLength={32}
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value)
-                  setError(null)
-                }}
-                placeholder={t('How friends will see you')}
-                aria-invalid={!!error}
-                aria-describedby={error ? 'join-error' : undefined}
-                className="h-14 bg-[#e6e6e6] px-4 text-lg text-night placeholder:text-[#6b6b6b] focus:outline-none focus-visible:outline-3 focus-visible:outline-biro"
-              />
-              {needsPin && (
-                <>
-                  <label htmlFor="room-pin" className="mt-3 flex items-center gap-2 font-medium">
-                    <Lock className="size-4" aria-hidden="true" /> {t('Room PIN')}
-                  </label>
-                  <input
-                    id="room-pin"
-                    type="password"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    pattern="[0-9]{4}"
-                    maxLength={4}
-                    value={pin}
-                    onChange={(e) => {
-                      setPin(e.target.value.replace(/\D/g, '').slice(0, 4))
-                      setError(null)
-                    }}
-                    placeholder="••••"
-                    aria-describedby="pin-hint"
-                    aria-invalid={!!error}
-                    className="tabular h-14 w-40 bg-[#e6e6e6] px-4 text-center text-2xl tracking-[0.5em] text-night placeholder:text-[#6b6b6b] focus:outline-none focus-visible:outline-3 focus-visible:outline-biro"
-                  />
-                  <p id="pin-hint" className="text-small text-[#4a4a4a]">
-                    {t('Ask the host for the 4-digit PIN.')}
-                  </p>
-                </>
-              )}
-              {error && (
-                <p id="join-error" role="alert" className="text-[0.9375rem] text-[#b3261e]">
-                  {error}
+          <div className="mt-7 flex flex-col gap-2">
+            <label htmlFor="display-name" className="text-small font-semibold">
+              {t('Your name')}
+            </label>
+            <input
+              id="display-name"
+              autoFocus
+              autoComplete="nickname"
+              maxLength={32}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value)
+                setError(null)
+              }}
+              placeholder={t('How friends will see you')}
+              aria-invalid={!!error}
+              aria-describedby={error ? 'join-error' : undefined}
+              className="h-13 rounded-xl border border-line bg-paper px-4 text-lead font-medium placeholder:font-normal placeholder:text-muted focus:border-brand focus:shadow-[0_0_0_4px_var(--color-brand-soft)] focus:outline-none aria-invalid:border-danger"
+            />
+            {needsPin && (
+              <>
+                <label htmlFor="room-pin" className="mt-3 flex items-center gap-2 text-small font-semibold">
+                  <Lock className="size-4" aria-hidden="true" /> {t('Room PIN')}
+                </label>
+                <input
+                  id="room-pin"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  pattern="[0-9]{4}"
+                  maxLength={4}
+                  value={pin}
+                  onChange={(e) => {
+                    setPin(e.target.value.replace(/\D/g, '').slice(0, 4))
+                    setError(null)
+                  }}
+                  placeholder="••••"
+                  aria-describedby="pin-hint"
+                  aria-invalid={!!error}
+                  className="tabular h-13 w-40 rounded-xl border border-line px-4 text-center text-2xl tracking-[0.5em] placeholder:text-muted focus:border-brand focus:shadow-[0_0_0_4px_var(--color-brand-soft)] focus:outline-none"
+                />
+                <p id="pin-hint" className="text-small text-muted">
+                  {t('Ask the host for the 4-digit PIN.')}
                 </p>
-              )}
-            </div>
-            <Button type="submit" size="lg" loading={busy} disabled={summary?.is_full}>
-              {summary?.is_full ? t('Room is full') : t('Join the room')}
-            </Button>
-            <p className="text-small text-[#4a4a4a]">{t('No account needed. Your camera and microphone stay off until you join a call.')}</p>
+              </>
+            )}
+            {error && (
+              <p id="join-error" role="alert" className="text-small font-medium text-danger">
+                {error}
+              </p>
+            )}
           </div>
+          <Button type="submit" size="lg" className="mt-6 w-full" loading={busy} disabled={summary?.is_full}>
+            {summary?.is_full ? t('Room is full') : t('Join the room')}
+          </Button>
+          <p className="mt-4 text-center text-small text-muted">{t('No account needed. Your camera and microphone stay off until you join a call.')}</p>
         </form>
       </div>
     </main>

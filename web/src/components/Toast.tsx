@@ -47,8 +47,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             className={cx(
-              'pop-in pointer-events-auto flex max-w-md items-start gap-3 px-4 py-3 text-[0.9375rem] shadow-[0_8px_30px_rgba(0,0,0,0.35)]',
-              t.tone === 'error' ? 'bg-[#3a1212] text-[#ffdcdc]' : 'bg-fog text-night',
+              'pop-in pointer-events-auto flex max-w-md items-start gap-3 rounded-2xl px-4 py-3 text-[0.9375rem] font-medium shadow-pop',
+              t.tone === 'error' ? 'bg-danger text-white' : 'bg-ink text-paper',
             )}
           >
             <span className="flex-1">{t.message}</span>

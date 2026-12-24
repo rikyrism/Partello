@@ -47,6 +47,14 @@ export interface QueueItem {
   media_url?: string
   /** WebVTT subtitles of an uploaded file. */
   subtitle_url?: string
+  /** Every subtitle file of an uploaded file, one per language. */
+  subtitle_tracks?: SubtitleTrack[]
+}
+
+export interface SubtitleTrack {
+  url: string
+  /** `id`, `en`, `zh`, … when the server could tell. */
+  lang?: string
 }
 
 export type PlayStatus = 'idle' | 'playing' | 'paused' | 'ended'

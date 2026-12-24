@@ -32,11 +32,25 @@ export interface CallApi {
   setPushToTalk(on: boolean): void
   talkHeld: boolean
   setTalkHeld(held: boolean): void
-  /** Lower the video while anyone in the call is talking. */
+  /** How much the video gives way to voices: off, a little, or a lot. Remembered on this device. */
+  duckLevel: DuckLevel
+  setDuckLevel(level: DuckLevel): void
+  /** True unless ducking is off. */
   autoDuck: boolean
-  setAutoDuck(on: boolean): void
-  /** Someone is talking right now and auto-duck is on. */
+  /** A friend is talking right now and ducking is on. */
   ducking: boolean
+}
+
+export type DuckLevel = 'off' | 'light' | 'strong'
+const DUCK_KEY = 'partello.duck'
+
+function savedDuckLevel(): DuckLevel {
+  try {
+    const v = localStorage.getItem(DUCK_KEY)
+    return v === 'off' || v === 'strong' ? v : 'light'
+  } catch {
+    return 'light'
+  }
 }
 
 const CallContext = createContext<CallApi | null>(null)
@@ -67,7 +81,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [volumes, setVolumes] = useState<Record<string, number>>({})
   const [pushToTalk, setPushToTalk] = useState(false)
   const [talkHeld, setTalkHeld] = useState(false)
-  const [autoDuck, setAutoDuck] = useState(true)
+  const [duckLevel, setDuckLevelState] = useState<DuckLevel>(savedDuckLevel)
+  const setDuckLevel = useCallback((level: DuckLevel) => {
+    setDuckLevelState(level)
+    try {
+      localStorage.setItem(DUCK_KEY, level)
+    } catch {
+      // Not remembered; it still applies for this visit.
+    }
+  }, [])
+  const autoDuck = duckLevel !== 'off'
 
   const meshRef = useRef<CallTransport | null>(null)
   const sfuRef = useRef<SfuCall | null>(null)
@@ -84,7 +107,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const voiceIds = useMemo(
-    () => participants.filter((p) => p.voice && p.id !== selfId).map((p) => p.id).sort().join(','),
+    () =>
+      participants
+        .filter((p) => p.voice && p.id !== selfId)
+        .map((p) => p.id)
+        .sort()
+        .join(','),
     [participants, selfId],
   )
   const selfVoice = participants.find((p) => p.id === selfId)?.voice ?? null
@@ -300,8 +328,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [pushToTalk, status])
 
   const duckSources = useMemo(
-    () => (status === 'joined' ? [localStream, ...Object.values(remoteStreams)].filter((s): s is MediaStream => !!s) : []),
-    [status, localStream, remoteStreams],
+    // Only friends' voices: your own talking does not make your film quieter
+    // (echo cancellation keeps the film out of your microphone).
+    () => (status === 'joined' ? Object.values(remoteStreams).filter((s): s is MediaStream => !!s) : []),
+    [status, remoteStreams],
   )
   const ducking = useAnySpeaking(duckSources, autoDuck && status === 'joined')
 
@@ -400,8 +430,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setPushToTalk,
       talkHeld,
       setTalkHeld,
+      duckLevel,
+      setDuckLevel,
       autoDuck,
-      setAutoDuck,
       ducking,
     }),
     [
@@ -420,6 +451,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setVolume,
       pushToTalk,
       talkHeld,
+      duckLevel,
+      setDuckLevel,
       autoDuck,
       ducking,
     ],

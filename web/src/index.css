@@ -1,62 +1,133 @@
-@import '@fontsource-variable/bricolage-grotesque/index.css';
+@import '@fontsource-variable/figtree/index.css';
 @import 'tailwindcss';
 
 /*
-  Partello tokens. One family (Bricolage Grotesque), one accent (biro blue),
-  paper/ink for the public pages and a "night" ramp for the watch room, where
-  the video must be the brightest thing on screen. Square corners everywhere.
+  Partello tokens. A clean light app with one confident blue: white paper,
+  a faint blue-grey ground, ink text, and blue for every action, selection
+  and focus. Sunny yellow lives only in illustrations and reactions; red only
+  for danger. Soft round geometry (12-24px radii, pill chips) and soft offset
+  shadows. The watch room is light too; only the video sits on a dark stage
+  so it stays the brightest thing on screen.
 */
 @theme {
-  --font-sans: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Figtree Variable', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif;
 
+  /* Public pages */
   --color-paper: #ffffff;
-  --color-surface: #f4f4f4;
-  --color-ink: #111111;
-  --color-muted: #6b6b6b;
-  --color-biro: #1a4be0;
-  --color-biro-deep: #1238b0;
-  --color-biro-bright: #7b98ff;
+  --color-surface: #f5f6fa;
+  --color-ink: #14172b;
+  --color-muted: #5b6178;
+  --color-line: #e6e8f0;
 
-  --color-night: #111111;
-  --color-night-2: #1a1a1a;
-  --color-night-3: #242424;
-  --color-night-4: #303030;
-  --color-fog: #f2f2f2;
-  --color-haze: #a8a8a8;
-  --color-alarm: #ff6b6b;
+  /* One blue */
+  --color-brand: #3355ff;
+  --color-brand-deep: #2340e0;
+  --color-brand-soft: #eef1ff;
+  --color-brand-ink: #1a2a99;
 
-  --text-small: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
-  --text-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
-  --text-lead: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
-  --text-head: clamp(2.75rem, 1.6rem + 4vw, 4.75rem);
-  --text-display: clamp(2.75rem, 1.6rem + 4vw, 4.75rem);
-  --text-heading: clamp(1.5rem, 1.1rem + 1.4vw, 2.25rem);
+  /* Illustration and reaction accents, danger */
+  --color-sun: #ffc93c;
+  --color-sun-soft: #fff6dc;
+  --color-mint: #2fb67c;
+  --color-mint-soft: #e6f7ef;
+  --color-mint-ink: #1d7a52;
+  --color-sun-ink: #8a5a00;
+  --color-danger-ink: #8f1d21;
+  --color-danger: #e5484d;
+  --color-danger-soft: #fdecec;
+
+  /* Watch room (light shell; the video sits on the stage) */
+  --color-room: #f5f6fa;
+  --color-panel: #ffffff;
+  --color-raised: #f0f2f7;
+  --color-room-line: #e3e6ee;
+  --color-room-ink: #14172b;
+  --color-room-muted: #5b6178;
+  --color-stage: #0d1020;
+
+  --shadow-soft: 0 1px 2px rgb(20 23 43 / 0.06), 0 4px 12px rgb(20 23 43 / 0.06);
+  --shadow-lift: 0 2px 4px rgb(20 23 43 / 0.06), 0 12px 32px rgb(20 23 43 / 0.1);
+  --shadow-pop: 0 4px 8px rgb(20 23 43 / 0.08), 0 24px 48px rgb(20 23 43 / 0.14);
+
+  --text-small: 0.875rem;
+  --text-body: 1rem;
+  --text-lead: clamp(1.125rem, 1.05rem + 0.3vw, 1.25rem);
+  --text-heading: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+  --text-head: clamp(2.5rem, 1.7rem + 3vw, 4.25rem);
 
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/*
+  Dark theme: a soft midnight blue, never pure black. Chosen in the theme
+  switch, or followed from the system when the switch is on "automatic".
+  Same roles, new values; the doodles keep their fixed ink outlines.
+*/
+@layer theme {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --color-paper: #12142a;
+    --color-surface: #181b36;
+    --color-ink: #eef0ff;
+    --color-muted: #a6acca;
+    --color-line: #2a2e52;
+    --color-brand: #4664ff;
+    --color-brand-deep: #5b77ff;
+    --color-brand-soft: #232b60;
+    --color-brand-ink: #c7d0ff;
+    --color-sun-soft: #3a3120;
+    --color-sun-ink: #ffd36b;
+    --color-mint-soft: #173a2e;
+    --color-mint-ink: #7fe0b5;
+    --color-danger: #ef5a5f;
+    --color-danger-soft: #3f1d25;
+    --color-danger-ink: #ffb3b6;
+    --color-room: #0f1126;
+    --color-panel: #171a34;
+    --color-raised: #21254a;
+    --color-room-line: #2d3158;
+    --color-room-ink: #eef0ff;
+    --color-room-muted: #a6acca;
+    --color-stage: #07081a;
+    --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px rgb(0 0 0 / 0.25);
+    --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
+    --shadow-pop: 0 4px 8px rgb(0 0 0 / 0.35), 0 24px 48px rgb(0 0 0 / 0.45);
+  }
+}
+/* Blue text needs a lighter blue on the dark ground to stay readable. */
+:root[data-theme='dark'] .text-brand {
+  color: #93a5ff;
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
   }
   body {
     margin: 0;
     font-family: var(--font-sans);
     background: var(--color-paper);
     color: var(--color-ink);
-    font-feature-settings: 'tnum' 0;
+    caret-color: var(--color-brand);
+  }
+  :lang(zh) {
+    letter-spacing: 0;
   }
   :focus-visible {
-    outline: 3px solid var(--color-biro);
+    outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
-  .room-scope :focus-visible {
-    outline-color: var(--color-biro-bright);
-  }
   ::selection {
-    background: var(--color-biro);
-    color: #fff;
+    background: var(--color-brand-soft);
+    color: var(--color-brand-ink);
+  }
+  a {
+    text-underline-offset: 0.2em;
+  }
+  p {
+    text-wrap: pretty;
   }
   button {
     cursor: pointer;
@@ -71,24 +142,14 @@
     font-variant-numeric: tabular-nums;
   }
   .display {
-    font-weight: 600;
-    letter-spacing: -0.04em;
-    line-height: 0.92;
-  }
-  /* Receipt bottom edge. */
-  .zigzag-bottom {
-    --z: 12px;
-    clip-path: polygon(
-      0 0, 100% 0, 100% calc(100% - var(--z)),
-      95% 100%, 90% calc(100% - var(--z)), 85% 100%, 80% calc(100% - var(--z)), 75% 100%,
-      70% calc(100% - var(--z)), 65% 100%, 60% calc(100% - var(--z)), 55% 100%, 50% calc(100% - var(--z)),
-      45% 100%, 40% calc(100% - var(--z)), 35% 100%, 30% calc(100% - var(--z)), 25% 100%,
-      20% calc(100% - var(--z)), 15% 100%, 10% calc(100% - var(--z)), 5% 100%, 0 calc(100% - var(--z))
-    );
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.02;
+    text-wrap: balance;
   }
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-night-4) transparent;
+    scrollbar-color: var(--color-room-line) transparent;
   }
 }
 
@@ -104,61 +165,6 @@
 .reveal-ready [data-reveal].is-in {
   opacity: 1;
   transform: none;
-}
-
-/* Curtain reveal: pictures open from the centre like cinema curtains, the
-   image settling from a slight zoom. Only when JS marked the page ready. */
-.reveal-ready [data-curtain] > .curtain-clip {
-  clip-path: inset(0 50% 0 50%);
-  transition: clip-path 1.3s var(--ease-out-soft);
-}
-.reveal-ready [data-curtain].is-in > .curtain-clip {
-  clip-path: inset(0 0 0 0);
-}
-.reveal-ready [data-curtain] .curtain-img {
-  scale: 1.3;
-  transition: scale 1.8s var(--ease-out-soft);
-}
-.reveal-ready [data-curtain].is-in .curtain-img {
-  scale: 1;
-}
-/* Scroll parallax: the picture is taller than its frame and slides within it. */
-.parallax-img {
-  position: absolute;
-  inset: -9% 0 auto 0;
-  height: 118% !important;
-  translate: 0 calc((var(--p, 0.5) - 0.5) * -14%);
-  will-change: translate;
-}
-
-/* Film strip */
-@keyframes film-run {
-  to {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
-.film-track {
-  animation: film-run 70s linear infinite;
-}
-.film-lean {
-  transform: skewX(calc(var(--v, 0) * -7deg));
-  will-change: transform;
-}
-.film-img {
-  scale: 1.06;
-  transition:
-    scale 0.6s var(--ease-out-soft),
-    filter 0.6s var(--ease-out-soft);
-}
-.film-frame:hover .film-img {
-  scale: 1.16;
-  filter: grayscale(1) brightness(1.15) contrast(1.1);
-}
-
-/* Hero fragment: shrinks back a touch as the ticket scrolls past. */
-.hero-stage {
-  scale: calc(1 - var(--p, 0) * 0.06);
-  transform-origin: 50% 0;
 }
 
 /* Shared progress used by the three synced screens. */
@@ -267,20 +273,6 @@
     opacity: 1;
     transform: none;
   }
-  .reveal-ready [data-curtain] > .curtain-clip {
-    clip-path: none;
-  }
-  .reveal-ready [data-curtain] .curtain-img,
-  .film-img {
-    scale: 1;
-  }
-  .film-lean,
-  .parallax-img,
-  .hero-stage {
-    transform: none;
-    translate: none;
-    scale: 1;
-  }
 }
 
 /* Showcase tab moments: seek slides the frame, a late arrival zooms in. */
@@ -314,14 +306,14 @@
   }
 }
 .speaking-ring {
-  outline: 3px solid var(--color-biro-bright);
+  outline: 3px solid var(--color-brand);
   outline-offset: -7px;
   animation: speaking 1.6s ease-in-out infinite;
 }
 
 /* A participant who is talking: a solid ring, not a shadow. */
 .is-speaking {
-  outline: 3px solid var(--color-biro-bright);
+  outline: 3px solid var(--color-brand);
   outline-offset: -3px;
 }
 
@@ -336,7 +328,7 @@
   scale: 1.14;
 }
 .genre-card.is-active {
-  outline: 3px solid var(--color-biro-bright);
+  outline: 3px solid var(--color-brand);
   outline-offset: -3px;
 }
 

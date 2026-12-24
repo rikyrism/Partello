@@ -22,6 +22,7 @@ import { useMedia, useSoftKeyboard } from '../lib/viewport'
 import { InviteDialog } from '../features/invite/InviteDialog'
 import type { ControlMode, QueueMode } from '../realtime/protocol'
 import { translate, useT } from '../i18n'
+import { ThemeSwitch } from '../components/ThemeSwitch'
 import { LanguageSwitch } from '../i18n/LanguageSwitch'
 
 type Tab = 'chat' | 'queue' | 'people'
@@ -62,18 +63,18 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
   }
 
   return (
-    <div className="room-scope flex h-dvh flex-col overflow-hidden bg-night text-fog" style={keyboard != null ? { height: keyboard } : undefined}>
+    <div className="room-scope flex h-dvh flex-col overflow-hidden bg-room text-room-ink" style={keyboard != null ? { height: keyboard } : undefined}>
       <RoomHeader onLeave={leave} side={wide ? { open: sideOpen, unread, toggle: () => setSideOpen((o) => !o) } : undefined} />
       <div
         className={cx(
-          'flex min-h-0 flex-1 flex-col overflow-y-auto lg:grid lg:overflow-hidden',
-          sideShown && 'lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]',
+          'flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 sm:gap-3 sm:px-3 sm:pb-3 lg:grid lg:overflow-hidden',
+          sideShown && 'lg:grid-cols-[minmax(0,1fr)_370px] xl:grid-cols-[minmax(0,1fr)_400px]',
         )}
       >
-        <main className="flex shrink-0 flex-col lg:min-h-0 lg:shrink lg:overflow-y-auto lg:scrollbar-thin">
+        <main className="flex shrink-0 flex-col gap-2 sm:gap-3 lg:min-h-0 lg:shrink lg:overflow-y-auto lg:scrollbar-thin">
           <div
             ref={theaterRef}
-            className={cx(theaterOn ? 'fixed inset-0 z-50 flex flex-col bg-black' : 'bg-night')}
+            className={cx(theaterOn ? 'fixed inset-0 z-50 flex flex-col bg-black' : 'overflow-hidden rounded-[1.25rem] border border-room-line bg-panel')}
             onKeyDown={(e) => e.key === 'Escape' && theaterOn && toggleTheater()}
           >
             {/* Two columns: the player, its controls and the call strip all fit one screen. */}
@@ -81,7 +82,7 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
               className={cx(
                 theaterOn
                   ? 'flex min-h-0 w-full flex-1 flex-col'
-                  : cx('mx-auto w-full', stageShown ? 'lg:max-w-[calc((100dvh-19rem)*16/9)]' : 'lg:max-w-[calc((100dvh-11.5rem)*16/9)]'),
+                  : cx('mx-auto w-full', stageShown ? 'lg:max-w-[calc((100dvh-20rem)*16/9)]' : 'lg:max-w-[calc((100dvh-12.5rem)*16/9)]'),
               )}
               style={compact && !theaterOn ? { maxWidth: Math.round(keyboard * 0.32 * (16 / 9)) } : undefined}
             >
@@ -93,9 +94,9 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
               />
             </div>
           </div>
-          <div className={cx('flex flex-wrap items-center justify-between gap-2 bg-night-2 px-2 py-2 sm:px-3', compact && 'hidden')}>
+          <div className={cx('flex flex-wrap items-center justify-between gap-2 rounded-[1.25rem] border border-room-line bg-panel px-2 py-2 sm:px-3', compact && 'hidden')}>
             <ReactionBar className="w-full justify-between sm:w-auto sm:justify-start" />
-            <p className="hidden min-w-0 flex-1 text-small text-haze md:block">
+            <p className="hidden min-w-0 flex-1 text-small text-room-muted md:block">
               {call.status === 'joined'
                 ? t("Use headphones so the video doesn't leak into your microphone.")
                 : t('Join the call to talk while you watch.')}
@@ -105,8 +106,8 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
           <CallStage className={compact ? 'hidden' : undefined} />
         </main>
 
-        <aside className={cx('flex min-h-48 flex-1 flex-col bg-night-2 lg:min-h-0', !sideShown && 'hidden')} aria-label={t('Room panels')}>
-          <div role="tablist" aria-label={t('Room panels')} className="flex shrink-0 bg-night">
+        <aside className={cx('flex min-h-48 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-room-line bg-panel lg:min-h-0', !sideShown && 'hidden')} aria-label={t('Room panels')}>
+          <div role="tablist" aria-label={t('Room panels')} className="m-2 flex shrink-0 gap-1 rounded-full bg-raised p-1">
             <TabButton id="chat" current={tab} onSelect={setTab} icon={<MessageSquare className="size-4" />} badge={unread}>
               {t('Chat')}
             </TabButton>
@@ -218,15 +219,15 @@ function TabButton({
         }
       }}
       className={cx(
-        'relative flex h-12 flex-1 items-center justify-center gap-2 text-[0.9375rem] font-medium transition-colors',
-        selected ? 'bg-night-2 text-fog' : 'text-haze hover:text-fog',
+        'relative flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full text-[0.9375rem] font-semibold transition-[background-color,color,box-shadow]',
+        selected ? 'bg-panel text-room-ink shadow-soft' : 'text-room-muted hover:text-room-ink',
       )}
     >
       {icon}
       {children}
-      {!!count && <span className="tabular text-small text-haze">{count}</span>}
+      {!!count && <span className="tabular text-small text-room-muted">{count}</span>}
       {!!badge && (
-        <span className="tabular min-w-5 bg-biro px-1.5 text-xs leading-5 text-white" aria-label={t('{n} unread', { n: badge })}>
+        <span className="tabular min-w-5 rounded-full bg-brand px-1.5 text-xs leading-5 font-bold text-white" aria-label={t('{n} unread', { n: badge })}>
           {badge > 99 ? '99+' : badge}
         </span>
       )}
@@ -255,16 +256,17 @@ function RoomHeader({ onLeave, side }: { onLeave: () => void; side?: SideToggle 
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 px-2 sm:gap-3 sm:px-4">
-      <Link to="/" className="shrink-0 text-lg" aria-label="Partello home">
+    <header className="flex h-16 shrink-0 items-center gap-2 px-3 sm:gap-2.5 sm:px-4">
+      <Link to="/" className="shrink-0 text-lg" aria-label={t('Partello home')}>
         <Wordmark mark className="[&>span:last-child]:hidden sm:[&>span:last-child]:inline" />
       </Link>
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <h1 className="truncate font-medium">{room?.name ?? t('Loading room…')}</h1>
-        {room?.has_password && <Lock className="size-3.5 shrink-0 text-haze" aria-label={t('Protected with a PIN')} />}
+        <h1 className="truncate font-bold">{room?.name ?? t('Loading room…')}</h1>
+        {room?.has_password && <Lock className="size-3.5 shrink-0 text-room-muted" aria-label={t('Protected with a PIN')} />}
         <ConnectionBadge />
       </div>
       <LanguageSwitch className="hidden sm:flex" />
+      <ThemeSwitch className="hidden sm:inline-flex" />
       <InviteButton />
       <NotifyButton />
       {self?.is_host && (
@@ -276,7 +278,7 @@ function RoomHeader({ onLeave, side }: { onLeave: () => void; side?: SideToggle 
         <IconButton label={side.open ? t('Hide side panel') : t('Show side panel')} onClick={side.toggle} aria-expanded={side.open} className="relative">
           {side.open ? <PanelRightClose className="size-[18px]" /> : <PanelRightOpen className="size-[18px]" />}
           {!side.open && side.unread > 0 && (
-            <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-biro-bright" aria-label={t('{n} unread', { n: side.unread })} />
+            <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-brand" aria-label={t('{n} unread', { n: side.unread })} />
           )}
         </IconButton>
       )}
@@ -293,11 +295,11 @@ function ConnectionBadge() {
   const status = useRoom((s) => s.status)
   const label = t(status === 'open' ? 'Live' : status === 'closed' ? 'Offline' : status === 'connecting' ? 'Connecting' : 'Reconnecting')
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-small text-haze" role="status" aria-label={t('Connection: {state}', { state: label })}>
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-small text-room-muted" role="status" aria-label={t('Connection: {state}', { state: label })}>
       <span
         className={cx(
           'size-2 rounded-full',
-          status === 'open' ? 'bg-biro-bright' : status === 'closed' ? 'bg-alarm' : 'animate-pulse bg-haze',
+          status === 'open' ? 'bg-mint' : status === 'closed' ? 'bg-danger' : 'animate-pulse bg-room-muted',
         )}
         aria-hidden="true"
       />
@@ -374,20 +376,20 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="m-auto w-[min(92vw,30rem)] bg-night-2 p-0 text-fog shadow-[0_24px_60px_rgba(0,0,0,0.6)] backdrop:bg-black/70" /* taste-skill-ignore: a real modal dialog */
+      className="m-auto w-[min(92vw,30rem)] rounded-[1.5rem] bg-panel p-0 text-room-ink shadow-pop backdrop:bg-ink/40 backdrop:backdrop-blur-sm" /* taste-skill-ignore: a real modal dialog */
       aria-labelledby="settings-title"
     >
       <form onSubmit={save} className="flex flex-col gap-6 p-6">
-        <h2 id="settings-title" className="text-lead font-semibold">
+        <h2 id="settings-title" className="text-heading font-extrabold tracking-[-0.02em]">
           {t('Room settings')}
         </h2>
         <label className="flex flex-col gap-2">
-          <span className="font-medium">{t('Room name')}</span>
+          <span className="font-semibold">{t('Room name')}</span>
           <input
             value={name}
             maxLength={60}
             onChange={(e) => setName(e.target.value)}
-            className="h-11 bg-night-3 px-3 text-fog focus:outline-none focus-visible:outline-2 focus-visible:outline-biro-bright"
+            className="h-11 rounded-xl border border-room-line px-3 focus:border-brand focus:shadow-[0_0_0_4px_var(--color-brand-soft)] focus:outline-none"
           />
         </label>
         <Choice
@@ -410,10 +412,10 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         />
         <div className="flex flex-col gap-1.5">
           <label className="flex items-center gap-2.5 font-medium">
-            <input type="checkbox" checked={permanent} onChange={(e) => setPermanent(e.target.checked)} className="size-4 accent-biro-bright" />
+            <input type="checkbox" checked={permanent} onChange={(e) => setPermanent(e.target.checked)} className="size-4 accent-brand" />
             {t('Keep this room forever')}
           </label>
-          <p className="pl-6.5 text-small text-haze">
+          <p className="pl-6.5 text-small text-room-muted">
             {permanent
               ? t('The link keeps working, so your group can come back to the same room every time.')
               : t('Rooms nobody visits for 30 days are deleted. Keep it to reuse the same link.')}
@@ -435,22 +437,22 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
             onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
             placeholder="••••"
             aria-describedby="pin-setting-hint"
-            className="tabular h-11 w-32 bg-night-3 px-3 text-center text-lg tracking-[0.5em] text-fog placeholder:text-haze focus:outline-none focus-visible:outline-2 focus-visible:outline-biro-bright disabled:opacity-50"
+            className="tabular h-11 w-32 rounded-xl border border-room-line px-3 text-center text-lg tracking-[0.5em] placeholder:text-room-muted focus:border-brand focus:shadow-[0_0_0_4px_var(--color-brand-soft)] focus:outline-none disabled:opacity-50"
           />
           {hasPin && (
-            <label className="flex items-center gap-2 text-small text-haze">
+            <label className="flex items-center gap-2 text-small text-room-muted">
               <input type="checkbox" checked={removePin} onChange={(e) => setRemovePin(e.target.checked)} />
               {t('Remove the PIN')}
             </label>
           )}
-          <p id="pin-setting-hint" className="text-small text-haze">
+          <p id="pin-setting-hint" className="text-small text-room-muted">
             {hasPin
               ? t('Leave empty to keep the current PIN. People already here stay; you never need it yourself.')
               : t('4 digits. Without a PIN, anyone with the link can join.')}
           </p>
         </div>
         {error && (
-          <p role="alert" className="text-small text-alarm">
+          <p role="alert" className="text-small text-danger">
             {error}
           </p>
         )}
@@ -470,14 +472,14 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
 function Choice({ legend, value, onChange, options }: { legend: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="pb-2 font-medium">{legend}</legend>
-      <div className="flex gap-2">
+      <legend className="pb-2 font-semibold">{legend}</legend>
+      <div className="flex gap-1 rounded-full bg-raised p-1">
         {options.map(([v, label]) => (
           <label
             key={v}
             className={cx(
-              'flex h-11 flex-1 cursor-pointer items-center justify-center text-[0.9375rem] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-biro-bright',
-              value === v ? 'bg-fog text-night' : 'bg-night-3 text-fog hover:bg-night-4',
+              'flex h-10 flex-1 cursor-pointer items-center justify-center rounded-full text-[0.9375rem] font-semibold transition-[background-color,color,box-shadow] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand',
+              value === v ? 'bg-panel text-room-ink shadow-soft' : 'text-room-muted hover:text-room-ink',
             )}
           >
             <input type="radio" className="sr-only" name={legend} value={v} checked={value === v} onChange={() => onChange(v)} />

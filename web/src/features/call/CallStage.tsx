@@ -8,6 +8,7 @@ import { cx } from '../../lib/format'
 import { useT } from '../../i18n'
 import { useCall } from './CallProvider'
 import { useSpeaking } from './speaking'
+import { E2EBadge } from '../../components/E2EBadge'
 
 /** Whether the call strip has anything to show. */
 export function useCallStageShown() {
@@ -23,7 +24,10 @@ export function useCallStageShown() {
  * everyone's audio.
  */
 export function CallStage({ className }: { className?: string }) {
+  const t = useT()
   const call = useCall()
+  // Only peer-to-peer calls are end-to-end; an SFU server decrypts the media it forwards.
+  const callMode = useRoom((s) => s.limits?.call_mode ?? 'mesh')
   const selfId = useRoom((s) => s.selfId)
   const participants = useRoom((s) => s.participants)
   const inCall = participants.filter((p) => p.voice)
@@ -33,7 +37,7 @@ export function CallStage({ className }: { className?: string }) {
   const ordered = [...inCall].sort((a, b) => (a.id === selfId ? -1 : b.id === selfId ? 1 : a.joined_at - b.joined_at))
 
   return (
-    <section aria-label="Call" className={cx('shrink-0 bg-night-2 px-2 pb-2', className)}>
+    <section aria-label={t('Call')} className={cx('shrink-0', className)}>
       <ul className="scrollbar-thin flex gap-2 overflow-x-auto">
         {ordered.map((p) => {
           const isSelf = p.id === selfId
@@ -50,6 +54,7 @@ export function CallStage({ className }: { className?: string }) {
           )
         })}
       </ul>
+      {call.status === 'joined' && callMode === 'mesh' && <E2EBadge className="mt-2" />}
       <RemoteAudio />
     </section>
   )
@@ -82,7 +87,10 @@ const Tile = memo(function Tile({
   const label = isSelf ? t('{name} (you)', { name: participant.display_name }) : participant.display_name
   const state = [voice?.muted ? t('muted') : null, speaking ? t('speaking') : null].filter(Boolean).join(', ')
   return (
-    <figure className={cx('relative m-0 aspect-video overflow-hidden bg-night-3', speaking && 'is-speaking')} aria-label={state ? `${label}, ${state}` : label}>
+    <figure
+      className={cx('relative m-0 aspect-video overflow-hidden rounded-2xl bg-brand-soft', speaking && 'is-speaking')}
+      aria-label={state ? `${label}, ${state}` : label}
+    >
       {showVideo ? (
         <video ref={videoRef} autoPlay playsInline muted className={cx('size-full object-cover', isSelf && '-scale-x-100')} />
       ) : (
@@ -90,11 +98,15 @@ const Tile = memo(function Tile({
           <Avatar id={participant.id} name={participant.display_name} size="lg" className="size-12 text-lg sm:size-14" />
         </div>
       )}
-      <figcaption className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-black/55 px-2 py-1 text-small text-fog">
+      <figcaption className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/60 to-transparent px-2.5 pt-4 pb-1.5 text-small font-semibold text-white">
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {connecting && <Loader2 className="size-3.5 animate-spin" aria-label={t('Connecting')} />}
-        {!voice?.camera && <CameraOff className="size-3.5 text-haze" aria-label={t('Camera off')} />}
-        {voice?.muted ? <MicOff className="size-3.5 text-alarm" aria-label={t('Muted')} /> : <Mic className="size-3.5" aria-hidden="true" />}
+        {!voice?.camera && <CameraOff className="size-3.5 text-white/75" aria-label={t('Camera off')} />}
+        {voice?.muted ? (
+          <MicOff className="size-3.5 text-[#ff9b9e]" aria-label={t('Muted')} />
+        ) : (
+          <Mic className="size-3.5" aria-hidden="true" />
+        )}
       </figcaption>
     </figure>
   )
@@ -148,7 +160,12 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
         >
           {call.status === 'joining' ? t('Joining…') : inCallCount > 0 ? t('Join call ({n})', { n: inCallCount }) : t('Join call')}
         </Button>
-        <IconButton label={t('Join call with camera')} size={size} disabled={!connected || full || call.status === 'joining'} onClick={() => void call.join(true)}>
+        <IconButton
+          label={t('Join call with camera')}
+          size={size}
+          disabled={!connected || full || call.status === 'joining'}
+          onClick={() => void call.join(true)}
+        >
           <Camera className="size-[18px]" />
         </IconButton>
       </div>
@@ -162,8 +179,8 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
         <button
           type="button"
           className={cx(
-            'inline-flex h-9 select-none items-center gap-2 px-3 text-[0.9375rem] font-medium transition-colors touch-none',
-            talking ? 'bg-biro text-white' : 'bg-night-3 text-fog hover:bg-night-4',
+            'inline-flex h-9 select-none items-center gap-2 rounded-full px-3.5 text-[0.9375rem] font-semibold transition-colors touch-none',
+            talking ? 'bg-brand text-white' : 'bg-raised text-room-ink hover:bg-room-line',
           )}
           aria-pressed={talking}
           onPointerDown={(e) => {
@@ -179,10 +196,16 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
         >
           <Mic className="size-4" aria-hidden="true" />
           {talking ? t('Talking…') : t('Hold to talk')}
-          <span className="hidden text-small text-haze lg:inline">{t('or hold Space')}</span>
+          <span className="hidden text-small text-room-muted lg:inline">{t('or hold Space')}</span>
         </button>
       ) : (
-        <IconButton size={size} label={call.muted ? t('Unmute microphone') : t('Mute microphone')} active={!call.muted} onClick={call.toggleMute} aria-pressed={!call.muted}>
+        <IconButton
+          size={size}
+          label={call.muted ? t('Unmute microphone') : t('Mute microphone')}
+          active={!call.muted}
+          onClick={call.toggleMute}
+          aria-pressed={!call.muted}
+        >
           {call.muted ? <MicOff className="size-[18px]" /> : <Mic className="size-[18px]" />}
         </IconButton>
       )}
@@ -194,7 +217,13 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
         disabled={call.cameraBusy}
         onClick={() => void call.toggleCamera()}
       >
-        {call.cameraBusy ? <Loader2 className="size-[18px] animate-spin" /> : call.camera ? <Camera className="size-[18px]" /> : <CameraOff className="size-[18px]" />}
+        {call.cameraBusy ? (
+          <Loader2 className="size-[18px] animate-spin" />
+        ) : call.camera ? (
+          <Camera className="size-[18px]" />
+        ) : (
+          <CameraOff className="size-[18px]" />
+        )}
       </IconButton>
       <IconButton
         size={size}
@@ -208,13 +237,22 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
       </IconButton>
       <IconButton
         size={size}
-        label={call.autoDuck ? t('Stop lowering the video when people talk') : t('Lower the video when people talk')}
-        title={t('Lowers the video while anyone talks, so voices stay clear')}
+        label={
+          call.duckLevel === 'off'
+            ? t('Video volume during talk: unchanged. Press to lower it a little')
+            : call.duckLevel === 'light'
+              ? t('Video volume during talk: a little lower. Press to lower it more')
+              : t('Video volume during talk: much lower. Press to leave it unchanged')
+        }
+        title={t('How much the video gives way when friends talk (only on your device)')}
         active={call.autoDuck}
-        aria-pressed={call.autoDuck}
-        onClick={() => call.setAutoDuck(!call.autoDuck)}
+        className="relative"
+        onClick={() => call.setDuckLevel(call.duckLevel === 'off' ? 'light' : call.duckLevel === 'light' ? 'strong' : 'off')}
       >
         <AudioLines className="size-[18px]" />
+        {call.duckLevel === 'strong' && (
+          <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-panel bg-brand" aria-hidden="true" />
+        )}
       </IconButton>
       <Button tone="dark" variant="danger" size={size} icon={<PhoneOff className="size-4" />} onClick={call.leave}>
         {compact ? <span className="sr-only">{t('Leave call')}</span> : t('Leave call')}
@@ -245,7 +283,7 @@ export function VolumeControl({ peerId, name }: { peerId: string; name: string }
           value={volume}
           aria-label={label}
           onChange={(e) => call.setVolume(peerId, Number(e.target.value))}
-          className="w-24 accent-biro-bright"
+          className="w-24 accent-brand"
         />
       )}
     </div>

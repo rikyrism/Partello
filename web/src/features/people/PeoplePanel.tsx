@@ -17,11 +17,11 @@ export function PeoplePanel() {
 
   return (
     <div className="scrollbar-thin h-full overflow-y-auto px-3 py-3">
-      <p className="pb-3 text-small text-haze">
+      <p className="pb-3 text-small text-room-muted">
         {t('{n} of {max} people here', { n: participants.length, max: max ?? '–' })}
       </p>
       {!synced ? (
-        <div className="h-12 animate-pulse bg-night-3" aria-label={t('Loading people')} />
+        <div className="h-12 animate-pulse rounded-2xl bg-raised" aria-label={t('Loading people')} />
       ) : (
         <ul className="flex flex-col gap-1">
           {sorted.map((p) => (
@@ -39,16 +39,16 @@ function PersonRow({ person, isSelf, viewerIsHost }: { person: Participant; isSe
   const [confirmKick, setConfirmKick] = useState(false)
   const v = person.voice
   return (
-    <li className="group flex min-h-14 items-center gap-3 px-1 py-1.5">
+    <li className="group flex min-h-14 items-center gap-3 rounded-2xl px-2 py-1.5 hover:bg-raised">
       <Avatar id={person.id} name={person.display_name} />
       <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-1.5 truncate font-medium text-fog">
+        <p className="flex items-center gap-1.5 truncate font-bold text-room-ink">
           <span className="truncate">{person.display_name}</span>
-          {isSelf && <span className="text-haze">{t('(you)')}</span>}
+          {isSelf && <span className="text-room-muted">{t('(you)')}</span>}
         </p>
-        <p className="flex flex-wrap items-center gap-x-2.5 text-small text-haze">
+        <p className="flex flex-wrap items-center gap-x-2.5 text-small text-room-muted">
           {person.is_host && (
-            <span className="inline-flex items-center gap-1 text-biro-bright">
+            <span className="inline-flex items-center gap-1 rounded-full bg-sun-soft px-2 font-semibold text-sun-ink">
               <Crown className="size-3.5" aria-hidden="true" /> {t('Host')}
             </span>
           )}
@@ -59,7 +59,7 @@ function PersonRow({ person, isSelf, viewerIsHost }: { person: Participant; isSe
           )}
           {v && (
             <span className="inline-flex items-center gap-1">
-              {v.muted ? <MicOff className="size-3.5 text-alarm" aria-hidden="true" /> : <Mic className="size-3.5" aria-hidden="true" />}
+              {v.muted ? <MicOff className="size-3.5 text-danger" aria-hidden="true" /> : <Mic className="size-3.5" aria-hidden="true" />}
               {v.muted ? t('In call, muted') : t('In call')}
             </span>
           )}

@@ -53,7 +53,7 @@ export function ReactionOverlay() {
           style={{ left: `${i.x}%`, ['--sway' as string]: `${i.sway}px` }}
         >
           <span className="text-[clamp(1.75rem,4vw,2.75rem)] leading-none">{i.emoji}</span>
-          {i.name && <span className="max-w-28 truncate bg-black/60 px-1.5 text-xs text-white">{i.name}</span>}
+          {i.name && <span className="max-w-28 truncate rounded-full bg-black/60 px-2 text-xs font-semibold text-white">{i.name}</span>}
         </span>
       ))}
     </div>
@@ -82,7 +82,7 @@ export function ReactionBar({ className }: { className?: string }) {
           disabled={!connected}
           onClick={() => ctrl.react(emoji)}
           aria-label={t('React with {emoji}', { emoji })}
-          className="grid size-9 place-items-center text-lg transition-transform hover:scale-125 active:scale-95 focus-visible:outline-2 focus-visible:outline-biro-bright disabled:opacity-40"
+          className="grid size-9 place-items-center rounded-full text-lg transition-[transform,background-color] hover:scale-125 hover:bg-raised active:scale-95 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
         >
           {emoji}
         </button>
@@ -93,7 +93,7 @@ export function ReactionBar({ className }: { className?: string }) {
         onClick={mark}
         aria-label={t('Mark this moment in the chat')}
         title={t('Mark this moment in the chat')}
-        className="grid size-9 place-items-center text-haze transition-colors hover:text-fog focus-visible:outline-2 focus-visible:outline-biro-bright disabled:opacity-40"
+        className="grid size-9 place-items-center rounded-full text-room-muted transition-colors hover:text-room-ink focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
       >
         <Pin className="size-4" aria-hidden="true" />
       </button>

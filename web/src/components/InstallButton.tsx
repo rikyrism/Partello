@@ -35,7 +35,7 @@ export function InstallButton() {
         await prompt.userChoice
         setPrompt(null)
       }}
-      className="hidden h-9 items-center gap-1.5 px-2 hover:underline sm:inline-flex"
+      className="hidden h-9 items-center gap-1.5 rounded-full px-3 text-muted hover:bg-surface hover:text-ink sm:inline-flex"
     >
       <Download className="size-4" aria-hidden="true" />
       {t('Install app')}
