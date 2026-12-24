@@ -6,7 +6,7 @@ import { IconButton } from '../../components/Button'
 import { useCanControl, useController, useRoom } from '../../room/context'
 import type { ChatEntry, MessageEntry } from '../../room/store'
 import type { ChatMessage, Participant } from '../../realtime/protocol'
-import { cx, formatClock, formatTime } from '../../lib/format'
+import { cx, formatClock, formatTime, personStyle } from '../../lib/format'
 import { storage } from '../../lib/storage'
 import { useT } from '../../i18n'
 import { mentionQuery, mentions, splitMentions } from './mentions'
@@ -84,7 +84,7 @@ export function ChatPanel() {
             <ol className="flex flex-col">
               {chat.map((entry, i) => (
                 <ChatRow
-                  key={entry.kind === 'system' ? entry.id : entry.message.nonce ?? entry.message.id}
+                  key={entry.kind === 'system' ? entry.id : (entry.message.nonce ?? entry.message.id)}
                   entry={entry}
                   prev={chat[i - 1]}
                   selfId={selfId}
@@ -170,7 +170,9 @@ const ChatRow = memo(function ChatRow({
       <div className="min-w-0 flex-1">
         {!grouped && (
           <div className="flex items-baseline gap-2">
-            <span className="truncate font-bold text-room-ink">{isSelf ? t('You') : m.display_name}</span>
+            <span className="person-ink truncate font-bold" style={personStyle(m.participant_id)}>
+              {isSelf ? t('You') : m.display_name}
+            </span>
             <time className="tabular shrink-0 text-small text-room-muted" dateTime={new Date(m.created_at).toISOString()}>
               {formatClock(m.created_at)}
             </time>
@@ -180,7 +182,13 @@ const ChatRow = memo(function ChatRow({
         <p className="whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed text-room-ink">
           {splitMentions(m.body, names).map((seg, i) =>
             seg.mention ? (
-              <span key={i} className={cx('font-medium', seg.mention.toLowerCase() === selfName.toLowerCase() ? 'rounded bg-sun-soft px-0.5 text-brand-ink' : 'text-brand')}>
+              <span
+                key={i}
+                className={cx(
+                  'font-medium',
+                  seg.mention.toLowerCase() === selfName.toLowerCase() ? 'rounded bg-sun-soft px-0.5 text-brand-ink' : 'text-brand',
+                )}
+              >
                 {seg.text}
               </span>
             ) : (
@@ -208,11 +216,7 @@ const ChatRow = memo(function ChatRow({
 function WithTimestamps({ text }: { text: string }) {
   const parts = splitTimestamps(text)
   if (parts.length === 1 && parts[0]!.seconds === undefined) return <>{text}</>
-  return (
-    <>
-      {parts.map((p, i) => (p.seconds === undefined ? p.text : <TimeLink key={i} text={p.text} seconds={p.seconds} />))}
-    </>
-  )
+  return <>{parts.map((p, i) => (p.seconds === undefined ? p.text : <TimeLink key={i} text={p.text} seconds={p.seconds} />))}</>
 }
 
 function TimeLink({ text, seconds }: { text: string; seconds: number }) {
@@ -253,7 +257,9 @@ function Quote({ reply, selfId }: { reply: NonNullable<ChatMessage['reply_to']>;
       onClick={jump}
       className="my-1 flex w-full max-w-full flex-col items-start rounded-xl border border-room-line bg-raised px-3 py-1.5 text-left text-small hover:bg-room-line"
     >
-      <span className="font-medium text-room-ink">{reply.participant_id === selfId ? t('You') : reply.display_name}</span>
+      <span className="person-ink font-semibold" style={personStyle(reply.participant_id)}>
+        {reply.participant_id === selfId ? t('You') : reply.display_name}
+      </span>
       <span className="line-clamp-2 break-words text-room-muted">{reply.body}</span>
     </button>
   )
@@ -302,9 +308,7 @@ function Composer({
   const suggestions =
     query === null
       ? []
-      : participants
-          .filter((p) => p.id !== selfId && p.display_name.toLowerCase().startsWith(query.toLowerCase()))
-          .slice(0, 5)
+      : participants.filter((p) => p.id !== selfId && p.display_name.toLowerCase().startsWith(query.toLowerCase())).slice(0, 5)
   const picking = suggestions.length > 0
   const active = Math.min(pick, Math.max(0, suggestions.length - 1))
 
@@ -445,7 +449,12 @@ function Composer({
           className="scrollbar-thin min-h-11 flex-1 resize-none rounded-[1.375rem] border border-room-line bg-panel px-4 py-2.5 text-[0.9375rem] text-room-ink placeholder:text-room-muted focus:border-brand focus:shadow-[0_0_0_4px_var(--color-brand-soft)] focus:outline-none"
           aria-describedby={length > max * 0.8 ? 'chat-count' : undefined}
         />
-        <IconButton type="submit" label={t('Send message')} disabled={!connected || length === 0 || tooLong} active={length > 0 && !tooLong}>
+        <IconButton
+          type="submit"
+          label={t('Send message')}
+          disabled={!connected || length === 0 || tooLong}
+          active={length > 0 && !tooLong}
+        >
           <SendHorizontal className="size-[18px]" />
         </IconButton>
       </div>

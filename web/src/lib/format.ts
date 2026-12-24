@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 export function formatTime(totalSeconds: number): string {
   if (!Number.isFinite(totalSeconds) || totalSeconds < 0) totalSeconds = 0
   const s = Math.floor(totalSeconds)
@@ -25,6 +26,14 @@ export function hueFor(id: string): number {
   let h = 0
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 360
   return h
+}
+
+/**
+ * Sets `--person` (a hue from the person's id) for the `person-ink` classes,
+ * so each name keeps one colour everywhere: chat, quotes, theater, call.
+ */
+export function personStyle(id: string): CSSProperties {
+  return { '--person': hueFor(id) } as CSSProperties
 }
 
 export function cx(...parts: Array<string | false | null | undefined>): string {

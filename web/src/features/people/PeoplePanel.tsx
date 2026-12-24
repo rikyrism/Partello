@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Camera, Crown, Mic, MicOff, UserX, WifiOff } from 'lucide-react'
+import { personStyle } from '../../lib/format'
 import { Avatar } from '../../components/Avatar'
 import { Button, IconButton } from '../../components/Button'
 import { useController, useRoom, useSelf } from '../../room/context'
@@ -17,9 +18,7 @@ export function PeoplePanel() {
 
   return (
     <div className="scrollbar-thin h-full overflow-y-auto px-3 py-3">
-      <p className="pb-3 text-small text-room-muted">
-        {t('{n} of {max} people here', { n: participants.length, max: max ?? '–' })}
-      </p>
+      <p className="pb-3 text-small text-room-muted">{t('{n} of {max} people here', { n: participants.length, max: max ?? '–' })}</p>
       {!synced ? (
         <div className="h-12 animate-pulse rounded-2xl bg-raised" aria-label={t('Loading people')} />
       ) : (
@@ -43,7 +42,9 @@ function PersonRow({ person, isSelf, viewerIsHost }: { person: Participant; isSe
       <Avatar id={person.id} name={person.display_name} />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 truncate font-bold text-room-ink">
-          <span className="truncate">{person.display_name}</span>
+          <span className="person-ink truncate font-semibold" style={personStyle(person.id)}>
+            {person.display_name}
+          </span>
           {isSelf && <span className="text-room-muted">{t('(you)')}</span>}
         </p>
         <p className="flex flex-wrap items-center gap-x-2.5 text-small text-room-muted">
@@ -88,7 +89,11 @@ function PersonRow({ person, isSelf, viewerIsHost }: { person: Participant; isSe
               </Button>
             </>
           ) : (
-            <IconButton size="sm" label={t('Remove {name} from the room', { name: person.display_name })} onClick={() => setConfirmKick(true)}>
+            <IconButton
+              size="sm"
+              label={t('Remove {name} from the room', { name: person.display_name })}
+              onClick={() => setConfirmKick(true)}
+            >
               <UserX className="size-4" />
             </IconButton>
           )}

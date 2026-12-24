@@ -685,4 +685,7 @@ export const id: Record<string, string> = {
     'Video ini {codec} 10-bit, yang tidak bisa ditampilkan Chrome, Firefox, dan banyak HP.',
   'This video is {codec}, which Chrome, Firefox and many phones can not show.':
     'Video ini {codec}, yang tidak bisa ditampilkan Chrome, Firefox, dan banyak HP.',
+  // ---- cinema mode
+  'Leave cinema mode': 'Keluar mode bioskop',
+  'Cinema mode: only the film, chat pops up briefly': 'Mode bioskop: hanya film, chat muncul sebentar',
 }

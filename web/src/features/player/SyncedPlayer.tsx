@@ -29,6 +29,7 @@ import { ReactionOverlay } from '../reactions/Reactions'
 import { SkipVoteButton } from './SkipVote'
 import { CountdownOverlay } from './Countdown'
 import { useWakeLock } from './useWakeLock'
+import { CinemaButton } from '../theater/CinemaOverlay'
 
 const POLL_MS = 500
 const playerLanguage = (navigator.language || 'en').split('-')[0] ?? 'en'
@@ -41,9 +42,19 @@ export interface TheaterProps {
   overlay?: ReactNode
   theater?: boolean
   onToggleTheater?: () => void
+  /** Cinema mode: only the film; Partello's own bar is hidden. */
+  cinema?: boolean
+  onToggleCinema?: () => void
 }
 
-export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleTheater }: TheaterProps = {}) {
+export function SyncedPlayer({
+  fill = false,
+  overlay,
+  theater = false,
+  onToggleTheater,
+  cinema = false,
+  onToggleCinema,
+}: TheaterProps = {}) {
   const t = useT()
   const ctrl = useController()
   const toast = useToast()
@@ -443,14 +454,17 @@ export function SyncedPlayer({ fill = false, overlay, theater = false, onToggleT
           )}
         </div>
       )}
-      <PlaybackBar
-        playback={playback}
-        duration={playback?.duration ?? localDuration}
-        onResync={apply}
-        theater={theater}
-        onToggleTheater={onToggleTheater}
-        booster={isFile && !idle ? <BoostButton player={fileRef} /> : null}
-      />
+      {!cinema && (
+        <PlaybackBar
+          playback={playback}
+          duration={playback?.duration ?? localDuration}
+          onResync={apply}
+          theater={theater}
+          onToggleTheater={onToggleTheater}
+          cinemaButton={onToggleCinema ? <CinemaButton on={cinema} onToggle={onToggleCinema} /> : null}
+          booster={isFile && !idle ? <BoostButton player={fileRef} /> : null}
+        />
+      )}
     </section>
   )
 }
@@ -579,6 +593,7 @@ function PlaybackBar({
   onResync,
   theater,
   onToggleTheater,
+  cinemaButton,
   booster,
 }: {
   playback: Playback | null
@@ -586,6 +601,7 @@ function PlaybackBar({
   onResync: () => void
   theater: boolean
   onToggleTheater?: () => void
+  cinemaButton?: ReactNode
   booster?: ReactNode
 }) {
   const t = useT()
@@ -655,6 +671,7 @@ function PlaybackBar({
       <IconButton label={t('Re-sync with the room')} onClick={onResync} disabled={!hasItem}>
         <RefreshCw className="size-[18px]" />
       </IconButton>
+      {cinemaButton}
       {onToggleTheater && (
         <IconButton label={theater ? t('Exit theater mode') : t('Theater mode: full screen with chat')} onClick={onToggleTheater}>
           {theater ? <Minimize className="size-[18px]" /> : <Maximize className="size-[18px]" />}

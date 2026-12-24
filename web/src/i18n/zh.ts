@@ -660,4 +660,7 @@ export const zh: Record<string, string> = {
     '此视频为 10 位 {codec}，Chrome、Firefox 和许多手机无法显示画面。',
   'This video is {codec}, which Chrome, Firefox and many phones can not show.':
     '此视频为 {codec} 编码，Chrome、Firefox 和许多手机无法显示画面。',
+  // ---- cinema mode
+  'Leave cinema mode': '退出影院模式',
+  'Cinema mode: only the film, chat pops up briefly': '影院模式：只看电影，聊天短暂弹出',
 }

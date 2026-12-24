@@ -343,3 +343,28 @@ video::cue {
   line-height: 1.35;
   background: rgb(0 0 0 / 0.6);
 }
+
+/* Each person's colour (see personStyle): the same hue as their avatar,
+   dark enough on light panels, light enough on dark ones and over video. */
+.person-ink {
+  color: hsl(var(--person, 230) 60% 30%);
+}
+:root[data-theme='dark'] .person-ink {
+  color: hsl(var(--person, 230) 85% 76%);
+}
+.person-ink-on-video {
+  color: hsl(var(--person, 230) 90% 80%);
+}
+
+/* Cinema mode chat: arrives, stays a moment, then fades (6 s, as SHOW_MS). */
+@keyframes cinema-bubble {
+  0% { opacity: 0; transform: translateY(6px); }
+  5%, 85% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+.cinema-bubble {
+  animation: cinema-bubble 6s ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cinema-bubble { animation: none; }
+}

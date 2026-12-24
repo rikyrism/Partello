@@ -9,6 +9,7 @@ import { PeoplePanel } from '../features/people/PeoplePanel'
 import { CallControls, CallStage, useCallStageShown } from '../features/call/CallStage'
 import { ReactionBar } from '../features/reactions/Reactions'
 import { TheaterOverlay } from '../features/theater/TheaterOverlay'
+import { CinemaOverlay } from '../features/theater/CinemaOverlay'
 import { NotifyButton } from '../features/notify/NotifyButton'
 import { useChatNotifications } from '../features/chat/useChatNotifications'
 import { useCall } from '../features/call/CallProvider'
@@ -44,6 +45,21 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
   // A phone on its side has no room for anything but the video.
   const phoneLandscape = useMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)')
   const [theaterRef, theaterOn, toggleTheater] = useTheater(phoneLandscape && hasVideo)
+  // Cinema mode is a quieter theater: full screen, only the film.
+  const [cinemaWanted, setCinema] = useState(false)
+  const cinema = cinemaWanted && theaterOn
+  // Leaving full screen (Esc, the browser's own button) ends cinema mode too.
+  if (cinemaWanted && !theaterOn) setCinema(false)
+  const toggleCinema = useCallback(() => {
+    if (cinema) {
+      setCinema(false)
+      toggleTheater()
+      return
+    }
+    // Both updates land in the same render, so theater and cinema start together.
+    setCinema(true)
+    if (!theaterOn) toggleTheater()
+  }, [cinema, theaterOn, toggleTheater])
   const people = useRoom((s) => s.participants.length)
   const stageShown = useCallStageShown()
   const keyboard = useSoftKeyboard()
@@ -63,7 +79,10 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
   }
 
   return (
-    <div className="room-scope flex h-dvh flex-col overflow-hidden bg-room text-room-ink" style={keyboard != null ? { height: keyboard } : undefined}>
+    <div
+      className="room-scope flex h-dvh flex-col overflow-hidden bg-room text-room-ink"
+      style={keyboard != null ? { height: keyboard } : undefined}
+    >
       <RoomHeader onLeave={leave} side={wide ? { open: sideOpen, unread, toggle: () => setSideOpen((o) => !o) } : undefined} />
       <div
         className={cx(
@@ -74,7 +93,11 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
         <main className="flex shrink-0 flex-col gap-2 sm:gap-3 lg:min-h-0 lg:shrink lg:overflow-y-auto lg:scrollbar-thin">
           <div
             ref={theaterRef}
-            className={cx(theaterOn ? 'fixed inset-0 z-50 flex flex-col bg-black' : 'overflow-hidden rounded-[1.25rem] border border-room-line bg-panel')}
+            className={cx(
+              theaterOn
+                ? 'fixed inset-0 z-50 flex flex-col bg-black'
+                : 'overflow-hidden rounded-[1.25rem] border border-room-line bg-panel',
+            )}
             onKeyDown={(e) => e.key === 'Escape' && theaterOn && toggleTheater()}
           >
             {/* Two columns: the player, its controls and the call strip all fit one screen. */}
@@ -90,11 +113,18 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
                 fill={theaterOn}
                 theater={theaterOn}
                 onToggleTheater={toggleTheater}
-                overlay={theaterOn ? <TheaterOverlay /> : null}
+                cinema={cinema}
+                onToggleCinema={toggleCinema}
+                overlay={cinema ? <CinemaOverlay onExit={toggleCinema} /> : theaterOn ? <TheaterOverlay /> : null}
               />
             </div>
           </div>
-          <div className={cx('flex flex-wrap items-center justify-between gap-2 rounded-[1.25rem] border border-room-line bg-panel px-2 py-2 sm:px-3', compact && 'hidden')}>
+          <div
+            className={cx(
+              'flex flex-wrap items-center justify-between gap-2 rounded-[1.25rem] border border-room-line bg-panel px-2 py-2 sm:px-3',
+              compact && 'hidden',
+            )}
+          >
             <ReactionBar className="w-full justify-between sm:w-auto sm:justify-start" />
             <p className="hidden min-w-0 flex-1 text-small text-room-muted md:block">
               {call.status === 'joined'
@@ -106,7 +136,13 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
           <CallStage className={compact ? 'hidden' : undefined} />
         </main>
 
-        <aside className={cx('flex min-h-48 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-room-line bg-panel lg:min-h-0', !sideShown && 'hidden')} aria-label={t('Room panels')}>
+        <aside
+          className={cx(
+            'flex min-h-48 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-room-line bg-panel lg:min-h-0',
+            !sideShown && 'hidden',
+          )}
+          aria-label={t('Room panels')}
+        >
           <div role="tablist" aria-label={t('Room panels')} className="m-2 flex shrink-0 gap-1 rounded-full bg-raised p-1">
             <TabButton id="chat" current={tab} onSelect={setTab} icon={<MessageSquare className="size-4" />} badge={unread}>
               {t('Chat')}
@@ -227,7 +263,10 @@ function TabButton({
       {children}
       {!!count && <span className="tabular text-small text-room-muted">{count}</span>}
       {!!badge && (
-        <span className="tabular min-w-5 rounded-full bg-brand px-1.5 text-xs leading-5 font-bold text-white" aria-label={t('{n} unread', { n: badge })}>
+        <span
+          className="tabular min-w-5 rounded-full bg-brand px-1.5 text-xs leading-5 font-bold text-white"
+          aria-label={t('{n} unread', { n: badge })}
+        >
           {badge > 99 ? '99+' : badge}
         </span>
       )}
@@ -275,7 +314,12 @@ function RoomHeader({ onLeave, side }: { onLeave: () => void; side?: SideToggle 
         </IconButton>
       )}
       {side && (
-        <IconButton label={side.open ? t('Hide side panel') : t('Show side panel')} onClick={side.toggle} aria-expanded={side.open} className="relative">
+        <IconButton
+          label={side.open ? t('Hide side panel') : t('Show side panel')}
+          onClick={side.toggle}
+          aria-expanded={side.open}
+          className="relative"
+        >
           {side.open ? <PanelRightClose className="size-[18px]" /> : <PanelRightOpen className="size-[18px]" />}
           {!side.open && side.unread > 0 && (
             <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-brand" aria-label={t('{n} unread', { n: side.unread })} />
@@ -295,7 +339,11 @@ function ConnectionBadge() {
   const status = useRoom((s) => s.status)
   const label = t(status === 'open' ? 'Live' : status === 'closed' ? 'Offline' : status === 'connecting' ? 'Connecting' : 'Reconnecting')
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-small text-room-muted" role="status" aria-label={t('Connection: {state}', { state: label })}>
+    <span
+      className="inline-flex shrink-0 items-center gap-1.5 text-small text-room-muted"
+      role="status"
+      aria-label={t('Connection: {state}', { state: label })}
+    >
       <span
         className={cx(
           'size-2 rounded-full',
@@ -313,7 +361,14 @@ function InviteButton() {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button tone="dark" variant="primary" size="sm" onClick={() => setOpen(true)} icon={<Link2 className="size-4" />} aria-haspopup="dialog">
+      <Button
+        tone="dark"
+        variant="primary"
+        size="sm"
+        onClick={() => setOpen(true)}
+        icon={<Link2 className="size-4" />}
+        aria-haspopup="dialog"
+      >
         {t('Invite')}
       </Button>
       {open && <InviteDialog onClose={() => setOpen(false)} />}
@@ -469,7 +524,17 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-function Choice({ legend, value, onChange, options }: { legend: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
+function Choice({
+  legend,
+  value,
+  onChange,
+  options,
+}: {
+  legend: string
+  value: string
+  onChange: (v: string) => void
+  options: [string, string][]
+}) {
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="pb-2 font-semibold">{legend}</legend>

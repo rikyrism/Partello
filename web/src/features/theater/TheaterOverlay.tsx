@@ -5,7 +5,7 @@ import type { MessageEntry } from '../../room/store'
 import { IconButton } from '../../components/Button'
 import { CallControls } from '../call/CallStage'
 import { ReactionBar } from '../reactions/Reactions'
-import { cx } from '../../lib/format'
+import { cx, personStyle } from '../../lib/format'
 import { useT } from '../../i18n'
 
 const SHOWN = 7
@@ -34,7 +34,9 @@ export function TheaterOverlay() {
                 i < recent.length - 4 && 'opacity-60',
               )}
             >
-              <span className="font-semibold text-[#9db4ff]">{e.message.participant_id === selfId ? t('You') : e.message.display_name}</span>{' '}
+              <span className="person-ink-on-video font-semibold" style={personStyle(e.message.participant_id)}>
+                {e.message.participant_id === selfId ? t('You') : e.message.display_name}
+              </span>{' '}
               <span className="break-words">{e.message.body}</span>
             </li>
           ))}
