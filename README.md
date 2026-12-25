@@ -26,10 +26,7 @@
   <a href="#how-it-works">How it works</a>
 </p>
 
-<p align="center">
-  <a href="docs/assets/partello-demo.mp4"><img src="docs/assets/partello-demo.gif" alt="Partello demo: create a room, upload a film, invite a friend, and watch in sync with chat and reactions" width="720"></a><br>
-  <a href="docs/assets/partello-demo.mp4"><strong>Watch the full demo with sound (1:12)</strong></a>
-</p>
+https://github.com/user-attachments/assets/49146881-9854-4cb1-bc32-82de42d803e3
 
 ---
 
