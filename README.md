@@ -26,6 +26,11 @@
   <a href="#how-it-works">How it works</a>
 </p>
 
+<p align="center">
+  <a href="docs/assets/partello-demo.mp4"><img src="docs/assets/partello-demo.gif" alt="Partello demo: create a room, upload a film, invite a friend, and watch in sync with chat and reactions" width="720"></a><br>
+  <a href="docs/assets/partello-demo.mp4"><strong>Watch the full demo with sound (1:12)</strong></a>
+</p>
+
 ---
 
 Create a room, send the link, press play. Paste a YouTube link or upload a film from your laptop, and everyone watches the same frame at the same time while you chat, talk and see each other. No accounts, no extensions, no apps to install.
