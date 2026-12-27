@@ -21,7 +21,10 @@ use axum::extract::ws::{Message, Utf8Bytes};
 use tokio::sync::{Notify, mpsc};
 use uuid::Uuid;
 
-use super::protocol::{CallMode, ClientEvent, ServerEvent};
+use super::{
+    protocol::{CallMode, ClientEvent, ServerEvent},
+    ws::Limits,
+};
 use crate::{
     config::Config,
     database::{Store, now_ms},
@@ -31,6 +34,7 @@ use crate::{
     rate_limit::KeyedLimiter,
     room::{
         model::{ChatMessage, ControlMode, QueueMode, RoomInfo, RoomRecord, RoomSettings, VoiceState},
+        playback::PlayStatus,
         queue::QueueItem,
         state::{COUNTDOWN_MS, Effect, Effects, HOST_HANDOFF_MS, RoomLimits, RoomState, SavedState},
     },
@@ -45,6 +49,8 @@ use crate::{
 /// Seats reserved by a REST join but never connected are released after this.
 const RESERVATION_TTL_MS: i64 = 60_000;
 pub const CHANNEL_CAPACITY: usize = 256;
+/// Chat messages kept per room in the database (people see the newest 100).
+const CHAT_STORED_MAX: usize = 2000;
 
 #[derive(Clone, Debug)]
 pub struct Session {
@@ -55,6 +61,8 @@ pub struct Session {
     pub expires_at: i64,
     /// Address the session joined from (rate-limit form), used for kick bans.
     pub ip: IpAddr,
+    /// Hash of its token: its key among the live sessions.
+    key: Vec<u8>,
 }
 
 /// Wrong PINs a room tolerates before its PIN stops working until the host
@@ -98,8 +106,9 @@ struct LiveInner {
     /// Set (under this lock) when maintenance drops the room from the map, so
     /// anyone still holding the Arc retries with a fresh load.
     unloaded: bool,
-    /// Wrong PIN attempts since the PIN was last set.
-    pin_failures: u32,
+    /// Event budgets by participant, shared by their tabs and kept while they
+    /// reconnect, so neither multiplies them.
+    budgets: HashMap<Uuid, Arc<Mutex<Limits>>>,
     /// Addresses of kicked people and when their ban ends (ms).
     bans: HashMap<IpAddr, i64>,
     /// Recent queue_add requests by (participant, nonce), so a request the
@@ -125,6 +134,14 @@ pub struct LiveRoom {
     pub slug: String,
     pub id: Uuid,
     inner: Mutex<LiveInner>,
+    /// Chat messages stored since this room was loaded.
+    chat_stored: AtomicU64,
+}
+
+impl LiveRoom {
+    pub(super) fn budget(&self, pid: Uuid) -> Arc<Mutex<Limits>> {
+        self.inner.lock().unwrap().budgets.entry(pid).or_default().clone()
+    }
 }
 
 pub struct JoinOutcome {
@@ -150,6 +167,11 @@ pub struct Hub {
     next_conn_id: AtomicU64,
     /// Argon2 needs ~19 MiB per run; cap how many run at once.
     argon: Arc<tokio::sync::Semaphore>,
+    /// … and how many may run or wait, so a flood is refused, not queued.
+    argon_queue: Arc<tokio::sync::Semaphore>,
+    /// Wrong PINs per room since its PIN was last set. Kept here, not in the
+    /// live room, so letting a room go idle does not reset the count.
+    pin_failures: Mutex<HashMap<Uuid, u32>>,
     /// PIN guesses per room and address (only rooms that really have a PIN).
     pin_limiter: KeyedLimiter<(Uuid, IpAddr)>,
     pub uploads: Arc<Uploads>,
@@ -238,6 +260,8 @@ impl Hub {
             load_lock: tokio::sync::Mutex::new(()),
             next_conn_id: AtomicU64::new(1),
             argon: Arc::new(tokio::sync::Semaphore::new(4)),
+            argon_queue: Arc::new(tokio::sync::Semaphore::new(32)),
+            pin_failures: Mutex::new(HashMap::new()),
             pin_limiter: KeyedLimiter::new(10, Duration::from_secs(300)),
             uploads: Arc::new(Uploads::new(config.uploads.clone())),
             config,
@@ -327,12 +351,13 @@ impl Hub {
         let room = Arc::new(LiveRoom {
             slug: record.slug.clone(),
             id: record.id,
+            chat_stored: AtomicU64::new(0),
             inner: Mutex::new(LiveInner {
                 state,
                 conns: HashMap::new(),
                 empty_since: Some(now_ms()),
                 unloaded: false,
-                pin_failures: 0,
+                budgets: HashMap::new(),
                 bans: HashMap::new(),
                 adds: VecDeque::new(),
                 dirty: false,
@@ -384,9 +409,6 @@ impl Hub {
             if !holds && inner.bans.contains_key(&ip) {
                 return Err(AppError::forbidden("The host removed you from this room. Try again later."));
             }
-            if !holds && inner.state.password_hash.is_some() && inner.pin_failures >= PIN_LOCK_AFTER {
-                return Err(AppError::PinLocked);
-            }
             (inner.state.password_hash.clone(), holds)
         };
         if let (Some(hash), false) = (stored_hash, holds_host_key) {
@@ -394,14 +416,29 @@ impl Hub {
             if !self.pin_limiter.check(&(room.id, ip)) {
                 return Err(AppError::RateLimited);
             }
-            let _permit = self.argon.clone().acquire_owned().await.map_err(|e| AppError::Internal(e.into()))?;
+            // Counted before checking, so guesses sent at the same time cannot
+            // all slip past the limit; a right PIN gives its count back.
+            {
+                let mut failures = self.pin_failures.lock().unwrap();
+                let count = failures.entry(room.id).or_default();
+                if *count >= PIN_LOCK_AFTER {
+                    return Err(AppError::PinLocked);
+                }
+                *count += 1;
+            }
+            let forgive = || {
+                if let Some(count) = self.pin_failures.lock().unwrap().get_mut(&room.id) {
+                    *count = count.saturating_sub(1);
+                }
+            };
+            let _permits = self.argon_turn().await.inspect_err(|_| forgive())?;
             let ok = tokio::task::spawn_blocking(move || security::verify_password(&attempt, &hash))
                 .await
                 .map_err(|e| AppError::Internal(e.into()))?;
             if !ok {
-                room.inner.lock().unwrap().pin_failures += 1;
                 return Err(AppError::WrongPin);
             }
+            forgive();
         }
         drop(room);
         let participant_id = Uuid::new_v4();
@@ -419,6 +456,7 @@ impl Hub {
             break (inner.state.info(), is_creator);
         };
         let token = security::new_secret("pts_");
+        let key = security::hash_secret(&token);
         let session = Session {
             slug: slug.to_string(),
             participant_id,
@@ -426,8 +464,9 @@ impl Hub {
             is_creator,
             expires_at: now_ms() + self.config.limits.session_ttl.as_millis() as i64,
             ip,
+            key: key.clone(),
         };
-        self.sessions.lock().unwrap().insert(security::hash_secret(&token), session);
+        self.sessions.lock().unwrap().insert(key, session);
         Ok(JoinOutcome {
             token,
             participant_id,
@@ -436,10 +475,21 @@ impl Hub {
         })
     }
 
+    /// Waits for a turn to run Argon2; refused when too many are waiting.
+    async fn argon_turn(&self) -> Result<[tokio::sync::OwnedSemaphorePermit; 2], AppError> {
+        let place = self
+            .argon_queue
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| AppError::Unavailable("The server is busy; try again in a moment".into()))?;
+        let turn = self.argon.clone().acquire_owned().await.map_err(|e| AppError::Internal(e.into()))?;
+        Ok([place, turn])
+    }
+
     /// Argon2 is deliberately slow and memory-hungry: run it on the blocking
     /// pool, a few at a time.
     async fn hash_pin(&self, pin: String) -> Result<String, AppError> {
-        let _permit = self.argon.clone().acquire_owned().await.map_err(|e| AppError::Internal(e.into()))?;
+        let _permits = self.argon_turn().await?;
         tokio::task::spawn_blocking(move || security::hash_password(&pin))
             .await
             .map_err(|e| AppError::Internal(e.into()))?
@@ -484,6 +534,16 @@ impl Hub {
             if inner.unloaded {
                 continue; // raced with maintenance; load a fresh copy
             }
+            // Checked under the room lock, which a kick holds while it revokes
+            // sessions: a kicked person cannot slip back in with this one, nor
+            // with a spare one from the same address.
+            let now = now_ms();
+            let banned = !session.is_creator
+                && inner.bans.get(&session.ip).is_some_and(|until| *until > now)
+                && !inner.state.participants().iter().any(|p| p.id == pid);
+            if banned || !self.sessions.lock().unwrap().contains_key(&session.key) {
+                return Err(AppError::Unauthorized);
+            }
             // At the cap, the oldest connection goes: on flaky mobile networks
             // it is usually a dead socket the server has not noticed yet.
             if let Some(conns) = inner.conns.get_mut(&pid) {
@@ -492,7 +552,6 @@ impl Hub {
                     oldest.kill.trigger(super::ws::close::TOO_MANY_CONNECTIONS);
                 }
             }
-            let now = now_ms();
             if !inner.state.is_member(pid) {
                 // Session outlived the seat (long disconnect, room reloaded): rejoin transparently.
                 inner.state.reserve(pid, session.display_name.clone(), session.is_creator, now)?;
@@ -553,6 +612,8 @@ impl Hub {
         let grace = self.config.limits.reconnect_grace.as_millis() as i64;
         let effects = inner.state.sweep(now, grace, RESERVATION_TTL_MS);
         inner.dispatch(effects);
+        let LiveInner { budgets, state, .. } = &mut *inner;
+        budgets.retain(|pid, b| state.is_member(*pid) || Arc::strong_count(b) > 1);
         if inner.state.is_empty() && inner.empty_since.is_none() {
             inner.empty_since = Some(now);
         }
@@ -585,8 +646,14 @@ impl Hub {
         // address out of this room for a while.
         let ips: Vec<IpAddr> = {
             let mut sessions = self.sessions.lock().unwrap();
-            let ips = sessions.values().filter(|s| s.participant_id == target).map(|s| s.ip).collect();
-            sessions.retain(|_, s| s.participant_id != target);
+            let ips: Vec<IpAddr> = sessions.values().filter(|s| s.participant_id == target).map(|s| s.ip).collect();
+            // Spare sessions from the same address go too, but not people who
+            // are in the room (a household shares one address).
+            let here: Vec<Uuid> = inner.state.participants().iter().map(|p| p.id).collect();
+            sessions.retain(|_, s| {
+                let spare = s.slug == room.slug && ips.contains(&s.ip) && !s.is_creator && !here.contains(&s.participant_id);
+                s.participant_id != target && !spare
+            });
             ips
         };
         let until = now_ms() + KICK_BAN_MS;
@@ -630,11 +697,19 @@ impl Hub {
             let mut inner = room.inner.lock().unwrap();
             let room_id = inner.room_id;
             let s = &mut inner.state;
+            let arrived = match (&event, &s.playback.item) {
+                (ClientEvent::PlaybackControl { .. }, Some(item)) if item.media_url.is_some() => {
+                    Uuid::parse_str(&item.video_id).ok().and_then(|id| self.uploads.playable(id))
+                }
+                _ => None,
+            };
             let effects = match event {
                 ClientEvent::ChatSend { body, nonce, reply_to } => s.chat(pid, &body, nonce, reply_to, now)?,
                 ClientEvent::React { emoji } => s.react(pid, &emoji)?,
+                ClientEvent::PlaybackAsk { action } => s.playback_ask(pid, action)?,
+                ClientEvent::GrantControl { participant_id, allowed } => s.grant_control(pid, participant_id, allowed)?,
                 ClientEvent::SkipVote { item_id, vote } => s.skip_vote(pid, item_id, vote, now)?,
-                ClientEvent::PlaybackControl { action, position } => s.playback_control(pid, action, position, now)?,
+                ClientEvent::PlaybackControl { action, position } => s.playback_control_within(pid, action, position, arrived, now)?,
                 ClientEvent::PlaybackDuration { item_id, duration } => s.playback_duration(pid, item_id, duration)?,
                 ClientEvent::PlaybackEnded { item_id } => s.playback_ended(pid, item_id, now)?,
                 ClientEvent::QueueRemove { item_id } => s.queue_remove(pid, item_id)?,
@@ -683,6 +758,11 @@ impl Hub {
                 // The message was delivered live; losing it from history is acceptable.
                 tracing::warn!(room = %room.slug, error = %err, "failed to persist chat message");
             }
+            if room.chat_stored.fetch_add(1, Ordering::Relaxed) % 200 == 0 {
+                if let Err(err) = self.store.trim_chat(room.id, CHAT_STORED_MAX).await {
+                    tracing::warn!(room = %room.slug, error = %err, "failed to trim stored chat");
+                }
+            }
         }
         Ok(())
     }
@@ -723,9 +803,9 @@ impl Hub {
         })
     }
 
-    /// A finished upload of this room, as a queue item.
+    /// An upload of this room (finished, or watchable already), as a queue item.
     async fn resolve_upload(&self, slug: &str, id: Uuid, added_by: Uuid, added_by_name: String) -> Result<QueueItem, AppError> {
-        let meta = self.uploads.finished(slug, id).await?;
+        let meta = self.uploads.watchable(slug, id).await?;
         Ok(QueueItem {
             id: Uuid::new_v4(),
             video_id: id.to_string(),
@@ -968,7 +1048,7 @@ impl Hub {
                 .update_settings(session.participant_id, name, control_mode, queue_mode, permanent, password_hash)?;
             inner.dispatch(effects);
             if pin_changed {
-                inner.pin_failures = 0;
+                self.pin_failures.lock().unwrap().remove(&room.id);
             }
             (inner.state.info(), inner.state.password_hash.clone())
         };
@@ -1053,6 +1133,45 @@ impl Hub {
         self.uploads.sweep(&in_use).await;
     }
 
+    /// Holds or continues every room whose video is still being uploaded.
+    pub fn follow_uploads(&self) {
+        let rooms: Vec<Arc<LiveRoom>> = self.rooms.lock().unwrap().values().cloned().collect();
+        let now = now_ms();
+        for room in rooms {
+            let mut inner = room.inner.lock().unwrap();
+            let playback = &inner.state.playback;
+            let Some(id) = playback
+                .item
+                .as_ref()
+                .filter(|i| i.media_url.is_some() && (playback.status == PlayStatus::Playing || playback.waiting))
+                .and_then(|i| Uuid::parse_str(&i.video_id).ok())
+            else {
+                continue;
+            };
+            let playable = self.uploads.playable(id);
+            let effects = if playable.is_none() && playback.waiting && !self.uploads.exists(id) {
+                // It expired half-way, or the server restarted.
+                inner.state.drop_upload(id, now)
+            } else {
+                inner.state.follow_upload(playable, now)
+            };
+            inner.dispatch(effects);
+        }
+    }
+
+    pub async fn cancel_upload(&self, slug: &str, pid: Uuid, id: Uuid) -> Result<(), AppError> {
+        if !self.uploads.cancel(slug, pid, id).await? {
+            return Ok(());
+        }
+        let room = self.rooms.lock().unwrap().get(slug).cloned();
+        if let Some(room) = room {
+            let mut inner = room.inner.lock().unwrap();
+            let effects = inner.state.drop_upload(id, now_ms());
+            inner.dispatch(effects);
+        }
+        Ok(())
+    }
+
     /// Periodic maintenance: sweep presence, unload idle rooms, expire sessions,
     /// mark active rooms in the database.
     pub async fn maintenance(self: &Arc<Self>) {
@@ -1065,6 +1184,7 @@ impl Hub {
         let mut unload = Vec::new();
         for room in rooms {
             self.sweep_room(&room, now);
+            self.check_call(&room);
             let inner = room.inner.lock().unwrap();
             if !inner.state.is_empty() {
                 active.push(room.id);
@@ -1095,6 +1215,24 @@ impl Hub {
         if let Err(err) = self.store.touch_rooms(&active).await {
             tracing::warn!(error = %err, "failed to mark rooms active");
         }
+    }
+
+    /// Removes people from the room's LiveKit call who are not in the room: a
+    /// kicked person's call token stays valid for a while after the kick.
+    fn check_call(&self, room: &Arc<LiveRoom>) {
+        let Some(sfu) = self.sfu.clone() else { return };
+        if !room.inner.lock().unwrap().state.participants().iter().any(|p| p.voice.is_some()) {
+            return;
+        }
+        let room = room.clone();
+        tokio::spawn(async move {
+            for id in sfu.participants(room.id).await {
+                let member = room.inner.lock().unwrap().state.is_member(id);
+                if !member {
+                    sfu.remove(room.id, id).await;
+                }
+            }
+        });
     }
 
     /// Saves the video and queue of every room that changed since the last save.
@@ -1145,7 +1283,7 @@ pub struct ApiRoomStatus {
     pub room: RoomInfo,
     pub participant_count: usize,
     pub now_playing: Option<QueueItem>,
-    pub status: crate::room::playback::PlayStatus,
+    pub status: PlayStatus,
     pub position: f64,
     pub queue: Vec<QueueItem>,
 }

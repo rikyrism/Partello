@@ -20,6 +20,7 @@ use crate::{error::AppError, rate_limit::TokenBucket, youtube};
 const CACHE_TTL: Duration = Duration::from_secs(10 * 60);
 const CACHE_CAP: usize = 500;
 const MAX_RESULTS: &str = "12";
+const PLAYLISTS_PER_DAY: u32 = 200;
 pub const QUERY_MAX_CHARS: usize = 100;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -40,6 +41,8 @@ pub struct SearchClient {
     /// Server-wide budget of uncached searches per day, so one busy room
     /// cannot spend the whole YouTube quota for everyone.
     budget: Mutex<TokenBucket>,
+    /// The same for playlist imports, which cost 2 units each.
+    playlists: Mutex<TokenBucket>,
 }
 
 impl SearchClient {
@@ -47,6 +50,7 @@ impl SearchClient {
         let per_sec = f64::from(daily_budget.max(1)) / 86_400.0;
         Self {
             budget: Mutex::new(TokenBucket::new(daily_budget.max(1), per_sec)),
+            playlists: Mutex::new(TokenBucket::new(PLAYLISTS_PER_DAY, f64::from(PLAYLISTS_PER_DAY) / 86_400.0)),
             http: reqwest::Client::builder()
                 .timeout(Duration::from_secs(5))
                 .build()
@@ -158,13 +162,18 @@ pub struct PlaylistVideo {
 
 impl SearchClient {
     /// Up to `max` (≤ 50) embeddable, public, non-live videos of a playlist,
-    /// in playlist order. Costs 2 quota units, so it is not budgeted like search.
+    /// in playlist order. Costs 2 quota units, from its own daily budget.
     pub async fn playlist(&self, list_id: &str, max: usize) -> Result<Vec<PlaylistVideo>, AppError> {
         let Some(key) = &self.api_key else {
             return Err(AppError::Unavailable(
                 "Playlist import isn't set up on this server. Add the videos one by one.".into(),
             ));
         };
+        if !self.playlists.lock().unwrap().try_take() {
+            return Err(AppError::Unavailable(
+                "Playlist import has reached today's YouTube limit. Add the videos one by one.".into(),
+            ));
+        }
         let items_url = Url::parse_with_params(
             "https://www.googleapis.com/youtube/v3/playlistItems",
             [

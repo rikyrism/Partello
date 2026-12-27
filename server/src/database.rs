@@ -388,6 +388,32 @@ impl Store {
         Ok(())
     }
 
+    /// Deletes all but the newest `keep` messages of a room.
+    pub async fn trim_chat(&self, room_id: Uuid, keep: usize) -> Result<(), sqlx::Error> {
+        match self {
+            Store::Postgres(pool) => {
+                sqlx::query(
+                    "DELETE FROM chat_messages WHERE room_id = $1 AND created_at <
+                     (SELECT created_at FROM chat_messages WHERE room_id = $1 ORDER BY created_at DESC OFFSET $2 LIMIT 1)",
+                )
+                .bind(room_id)
+                .bind(keep.saturating_sub(1) as i64)
+                .execute(pool)
+                .await?;
+            }
+            Store::Memory(m) => {
+                let chat = &mut m.lock().unwrap().chat;
+                let mut extra = chat.iter().filter(|(r, _)| *r == room_id).count().saturating_sub(keep);
+                chat.retain(|(r, _)| {
+                    let drop = *r == room_id && extra > 0;
+                    extra -= usize::from(drop);
+                    !drop
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// The latest `limit` messages, oldest first.
     pub async fn recent_chat(&self, room_id: Uuid, limit: usize) -> Result<Vec<ChatMessage>, sqlx::Error> {
         match self {

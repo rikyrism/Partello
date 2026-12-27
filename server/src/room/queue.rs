@@ -66,6 +66,13 @@ impl Queue {
         self.items.remove(idx)
     }
 
+    /// Removes every entry of an uploaded file. True when there was one.
+    pub fn remove_upload(&mut self, upload_id: &str) -> bool {
+        let before = self.items.len();
+        self.items.retain(|i| i.media_url.is_none() || i.video_id != upload_id);
+        self.items.len() != before
+    }
+
     pub fn pop_next(&mut self) -> Option<QueueItem> {
         self.items.pop_front()
     }

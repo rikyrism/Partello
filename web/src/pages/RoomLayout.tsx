@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Link2, Lock, LogOut, MessageSquare, ListVideo, PanelRightClose, PanelRightOpen, Settings, Users } from 'lucide-react'
+import { Link2, Lock, LogOut, MessageSquare, ListVideo, PanelRightClose, PanelRightOpen, Settings, Users, WifiOff } from 'lucide-react'
 import { useController, useRoom, useSelf } from '../room/context'
 import { SyncedPlayer } from '../features/player/SyncedPlayer'
 import { ChatPanel } from '../features/chat/ChatPanel'
 import { QueuePanel } from '../features/queue/QueuePanel'
 import { PeoplePanel } from '../features/people/PeoplePanel'
 import { CallControls, CallStage, useCallStageShown } from '../features/call/CallStage'
-import { ReactionBar } from '../features/reactions/Reactions'
 import { TheaterOverlay } from '../features/theater/TheaterOverlay'
 import { CinemaOverlay } from '../features/theater/CinemaOverlay'
 import { NotifyButton } from '../features/notify/NotifyButton'
 import { useChatNotifications } from '../features/chat/useChatNotifications'
 import { useCall } from '../features/call/CallProvider'
-import { Button, IconButton } from '../components/Button'
+import { Avatar } from '../components/Avatar'
+import { Button, IconButton, Spinner } from '../components/Button'
 import { useToast } from '../components/Toast'
-import { Wordmark } from '../components/Wordmark'
+import { LogoMark } from '../components/Wordmark'
 import { api, ApiError } from '../lib/api'
 import { cx } from '../lib/format'
 import { storage } from '../lib/storage'
@@ -96,42 +96,23 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
             className={cx(
               theaterOn
                 ? 'fixed inset-0 z-50 flex flex-col bg-black'
-                : 'overflow-hidden rounded-[1.25rem] border border-room-line bg-panel',
+                : // Never squeezed: on a very short window the column scrolls instead.
+                  'shrink-0 overflow-hidden rounded-[1.25rem] border border-room-line bg-panel',
             )}
             onKeyDown={(e) => e.key === 'Escape' && theaterOn && toggleTheater()}
           >
             {/* Two columns: the player, its controls and the call strip all fit one screen. */}
-            <div
-              className={cx(
-                theaterOn
-                  ? 'flex min-h-0 w-full flex-1 flex-col'
-                  : cx('mx-auto w-full', stageShown ? 'lg:max-w-[calc((100dvh-20rem)*16/9)]' : 'lg:max-w-[calc((100dvh-12.5rem)*16/9)]'),
-              )}
-              style={compact && !theaterOn ? { maxWidth: Math.round(keyboard * 0.32 * (16 / 9)) } : undefined}
-            >
-              <SyncedPlayer
-                fill={theaterOn}
-                theater={theaterOn}
-                onToggleTheater={toggleTheater}
-                cinema={cinema}
-                onToggleCinema={toggleCinema}
-                overlay={cinema ? <CinemaOverlay onExit={toggleCinema} /> : theaterOn ? <TheaterOverlay /> : null}
-              />
-            </div>
-          </div>
-          <div
-            className={cx(
-              'flex flex-wrap items-center justify-between gap-2 rounded-[1.25rem] border border-room-line bg-panel px-2 py-2 sm:px-3',
-              compact && 'hidden',
-            )}
-          >
-            <ReactionBar className="w-full justify-between sm:w-auto sm:justify-start" />
-            <p className="hidden min-w-0 flex-1 text-small text-room-muted md:block">
-              {call.status === 'joined'
-                ? t("Use headphones so the video doesn't leak into your microphone.")
-                : t('Join the call to talk while you watch.')}
-            </p>
-            <CallControls compact />
+            <SyncedPlayer
+              fill={theaterOn}
+              theater={theaterOn}
+              onToggleTheater={toggleTheater}
+              cinema={cinema}
+              onToggleCinema={toggleCinema}
+              overlay={cinema ? <CinemaOverlay onExit={toggleCinema} /> : theaterOn ? <TheaterOverlay /> : null}
+              call={compact ? null : <CallControls compact />}
+              videoClassName={stageShown ? 'lg:max-w-[calc((100dvh-17rem)*16/9)]' : 'lg:max-w-[calc((100dvh-10.5rem)*16/9)]'}
+              videoStyle={compact ? { maxWidth: Math.round(keyboard * 0.32 * (16 / 9)) } : undefined}
+            />
           </div>
           <CallStage className={compact ? 'hidden' : undefined} />
         </main>
@@ -296,16 +277,23 @@ function RoomHeader({ onLeave, side }: { onLeave: () => void; side?: SideToggle 
 
   return (
     <header className="flex h-16 shrink-0 items-center gap-2 px-3 sm:gap-2.5 sm:px-4">
-      <Link to="/" className="shrink-0 text-lg" aria-label={t('Partello home')}>
-        <Wordmark mark className="[&>span:last-child]:hidden sm:[&>span:last-child]:inline" />
-      </Link>
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <h1 className="truncate font-bold">{room?.name ?? t('Loading room…')}</h1>
-        {room?.has_password && <Lock className="size-3.5 shrink-0 text-room-muted" aria-label={t('Protected with a PIN')} />}
-        <ConnectionBadge />
+        <Link
+          to="/"
+          className="-ml-1 grid size-10 shrink-0 place-items-center rounded-xl transition-colors hover:bg-raised"
+          aria-label={t('Partello home')}
+          title={t('Partello home')}
+        >
+          {/* The bubble's tail makes it look high; one pixel down centres it on the name. */}
+          <LogoMark className="size-8 translate-y-px" />
+        </Link>
+        <h1 className="truncate text-lead leading-8 font-bold tracking-[-0.01em]">{room?.name ?? t('Loading room…')}</h1>
+        {room?.has_password && <Lock className="size-4 shrink-0 text-room-muted" aria-label={t('Protected with a PIN')} />}
+        <Faces />
+        <ConnectionNotice />
       </div>
-      <LanguageSwitch className="hidden sm:flex" />
-      <ThemeSwitch className="hidden sm:inline-flex" />
+      <LanguageSwitch className="max-sm:hidden" />
+      <ThemeSwitch className="max-sm:hidden" />
       <InviteButton />
       <NotifyButton />
       {self?.is_host && (
@@ -334,24 +322,40 @@ function RoomHeader({ onLeave, side }: { onLeave: () => void; side?: SideToggle 
   )
 }
 
-function ConnectionBadge() {
+/** Who is here, as faces. The number is on the People tab too, so phones skip it. */
+function Faces() {
+  const t = useT()
+  const people = useRoom((s) => s.participants)
+  if (people.length === 0) return null
+  const shown = people.slice(0, people.length > 4 ? 3 : 4)
+  const names = people.map((p) => p.display_name).join(', ')
+  return (
+    <span className="hidden shrink-0 -space-x-2 sm:flex" role="img" aria-label={t('In the room: {names}', { names })} title={names}>
+      {shown.map((p) => (
+        <Avatar key={p.id} id={p.id} name={p.display_name} size="sm" className="pop-in ring-2 ring-room" />
+      ))}
+      {people.length > shown.length && (
+        <span className="tabular grid size-7 place-items-center rounded-full bg-raised text-xs font-bold text-room-muted ring-2 ring-room">
+          +{people.length - shown.length}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** Says something only when the connection needs attention. */
+function ConnectionNotice() {
   const t = useT()
   const status = useRoom((s) => s.status)
-  const label = t(status === 'open' ? 'Live' : status === 'closed' ? 'Offline' : status === 'connecting' ? 'Connecting' : 'Reconnecting')
+  const label = t(status === 'closed' ? 'Offline' : status === 'connecting' ? 'Connecting' : 'Reconnecting')
   return (
-    <span
-      className="inline-flex shrink-0 items-center gap-1.5 text-small text-room-muted"
-      role="status"
-      aria-label={t('Connection: {state}', { state: label })}
-    >
-      <span
-        className={cx(
-          'size-2 rounded-full',
-          status === 'open' ? 'bg-mint' : status === 'closed' ? 'bg-danger' : 'animate-pulse bg-room-muted',
-        )}
-        aria-hidden="true"
-      />
-      <span className="hidden sm:inline">{label}</span>
+    <span className="shrink-0" role="status">
+      {status !== 'open' && (
+        <span className={cx('inline-flex items-center gap-1.5 text-small font-semibold', status === 'closed' ? 'text-danger' : 'text-room-muted')}>
+          {status === 'closed' ? <WifiOff className="size-4" aria-hidden="true" /> : <Spinner className="size-3.5" />}
+          <span className="sr-only sm:not-sr-only">{label}</span>
+        </span>
+      )}
     </span>
   )
 }
@@ -369,7 +373,7 @@ function InviteButton() {
         icon={<Link2 className="size-4" />}
         aria-haspopup="dialog"
       >
-        {t('Invite')}
+        <span className="max-sm:sr-only">{t('Invite')}</span>
       </Button>
       {open && <InviteDialog onClose={() => setOpen(false)} />}
     </>

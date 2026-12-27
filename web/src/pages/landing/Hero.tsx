@@ -137,7 +137,7 @@ function StartForm() {
         )}
         <button
           type="button"
-          className="font-semibold text-brand underline-offset-4 hover:underline"
+          className="-my-2 py-2 font-semibold text-brand underline-offset-4 hover:underline"
           onClick={() => {
             setMode((m) => (m === 'create' ? 'join' : 'create'))
             setError(null)

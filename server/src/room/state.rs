@@ -18,7 +18,9 @@ use super::{
 };
 use crate::{
     error::AppError,
-    realtime::protocol::{CallMode, IceServer, LeaveReason, LimitsView, PlaybackAction, REACTIONS, SIGNAL_MAX_BYTES, ServerEvent},
+    realtime::protocol::{
+        AskAction, CallMode, IceServer, LeaveReason, LimitsView, PlaybackAction, REACTIONS, SIGNAL_MAX_BYTES, ServerEvent,
+    },
     validation,
 };
 
@@ -52,6 +54,11 @@ pub const HOST_HANDOFF_MS: i64 = 10_000;
 pub const RESUME_WINDOW_MS: i64 = 2 * 60 * 1000;
 /// Length of the 3-2-1 before a synchronized start.
 pub const COUNTDOWN_MS: i64 = 3_000;
+/// The room waits when it gets this close (seconds) to the end of what has
+/// been uploaded of the current video, …
+pub const UPLOAD_EDGE_SECS: f64 = 8.0;
+/// … and goes on once it is this far from it.
+pub const UPLOAD_RESUME_SECS: f64 = 30.0;
 /// Longest quoted excerpt in a reply.
 const REPLY_EXCERPT_CHARS: usize = 140;
 
@@ -238,6 +245,7 @@ impl RoomState {
                 id,
                 display_name,
                 is_host: false,
+                can_control: false,
                 connected: false,
                 joined_at: now,
                 voice: None,
@@ -438,6 +446,20 @@ impl RoomState {
         Ok(fx)
     }
 
+    pub fn grant_control(&mut self, actor: Uuid, to: Uuid, allowed: bool) -> Result<Effects, AppError> {
+        if !self.require(actor)?.info.is_host {
+            return Err(AppError::forbidden("Only the host can decide who controls playback"));
+        }
+        self.require(to)?;
+        let member = self.members.iter_mut().find(|m| m.info.id == to).unwrap();
+        if member.info.can_control == allowed {
+            return Ok(Vec::new());
+        }
+        member.info.can_control = allowed;
+        let participant = member.info.clone();
+        Ok(vec![Effect::Broadcast(ServerEvent::ParticipantUpdated { participant })])
+    }
+
     // ---------------------------------------------------------------- settings
 
     pub fn update_settings(
@@ -501,7 +523,9 @@ impl RoomState {
         stored.nonce = None;
         self.chat.push_back(stored.clone());
         Ok(vec![
-            Effect::Broadcast(ServerEvent::ChatMessageCreated { message }),
+            // The nonce is between the sender and the server.
+            Effect::BroadcastExcept(actor, ServerEvent::ChatMessageCreated { message: stored.clone() }),
+            Effect::To(actor, ServerEvent::ChatMessageCreated { message }),
             Effect::PersistChat(stored),
         ])
     }
@@ -517,6 +541,36 @@ impl RoomState {
             participant_id: actor,
             emoji: emoji.to_string(),
         })])
+    }
+
+    /// Passes a viewer's wish on to the host.
+    pub fn playback_ask(&self, actor: Uuid, action: AskAction) -> Result<Effects, AppError> {
+        self.require(actor)?;
+        let sensible = match action {
+            AskAction::Pause => self.playback.status == PlayStatus::Playing,
+            AskAction::Play => self.playback.status == PlayStatus::Paused && !self.playback.waiting,
+            AskAction::Control => true,
+        };
+        // Already so (someone was faster), or no need to ask.
+        if !sensible || self.can_control(actor) {
+            return Ok(Vec::new());
+        }
+        let hosts = self.members.iter().filter(|m| m.info.is_host && m.info.connected);
+        let fx: Effects = hosts
+            .map(|m| {
+                Effect::To(
+                    m.info.id,
+                    ServerEvent::PlaybackAsked {
+                        participant_id: actor,
+                        action,
+                    },
+                )
+            })
+            .collect();
+        if fx.is_empty() {
+            return Err(AppError::Conflict("The host is not here right now".into()));
+        }
+        Ok(fx)
     }
 
     // ---------------------------------------------------------------- skip votes
@@ -580,7 +634,7 @@ impl RoomState {
 
     pub fn can_control(&self, actor: Uuid) -> bool {
         self.member(actor)
-            .is_some_and(|m| m.info.is_host || self.settings.control_mode == ControlMode::Everyone)
+            .is_some_and(|m| m.info.is_host || m.info.can_control || self.settings.control_mode == ControlMode::Everyone)
     }
 
     fn require_control(&self, actor: Uuid) -> Result<(), AppError> {
@@ -648,6 +702,29 @@ impl RoomState {
         ))
     }
 
+    /// `playback_control` on a video that is still being uploaded: `arrived`
+    /// seconds are here. Nobody's player is ever sent past that, where it would
+    /// ask for data that does not exist yet and hang on it.
+    pub fn playback_control_within(
+        &mut self,
+        actor: Uuid,
+        action: PlaybackAction,
+        position: f64,
+        arrived: Option<f64>,
+        now: i64,
+    ) -> Result<Effects, AppError> {
+        let edge = arrived.map(|a| (a - UPLOAD_EDGE_SECS).max(0.0));
+        let Some(edge) = edge.filter(|e| position.is_finite() && position > *e) else {
+            return self.playback_control(actor, action, position, now);
+        };
+        let mut fx = self.playback_control(actor, action, edge, now)?;
+        if self.playback.status == PlayStatus::Playing {
+            self.playback.wait_for_upload(edge, now);
+            fx.push(self.playback_changed(None, now));
+        }
+        Ok(fx)
+    }
+
     /// The countdown ended: play, unless someone paused, seeked or changed
     /// the video meanwhile.
     pub fn finish_countdown(&mut self, version: u64, now: i64) -> Effects {
@@ -695,6 +772,49 @@ impl RoomState {
             }
             None => Vec::new(),
         }
+    }
+
+    /// The current video is an upload; `playable` says how many seconds of it
+    /// have arrived, or `None` once it is complete. Keeps everyone on what is
+    /// there, so nobody's player runs into the end and skips a scene.
+    pub fn follow_upload(&mut self, playable: Option<f64>, now: i64) -> Effects {
+        let position = self.playback.position_at(now);
+        match self.playback.status {
+            PlayStatus::Playing => {
+                let Some(edge) = playable.map(|p| p - UPLOAD_EDGE_SECS).filter(|e| position > *e) else {
+                    return Vec::new();
+                };
+                // A seek may have gone past the end of what is here.
+                self.playback.wait_for_upload(position.min(edge.max(0.0)), now);
+            }
+            PlayStatus::Paused if self.playback.waiting => {
+                if playable.is_some_and(|p| p < position + UPLOAD_RESUME_SECS) {
+                    return Vec::new();
+                }
+                self.playback.play(position, now);
+            }
+            _ => return Vec::new(),
+        }
+        vec![self.playback_changed(None, now)]
+    }
+
+    /// An upload was cancelled: takes it out of the queue and off the screen.
+    pub fn drop_upload(&mut self, upload_id: Uuid, now: i64) -> Effects {
+        let id = upload_id.to_string();
+        let mut fx = Vec::new();
+        if self.queue.remove_upload(&id) {
+            fx.push(self.queue_updated(None));
+        }
+        let current = self.playback.item.as_ref();
+        if current.is_some_and(|i| i.media_url.is_some() && i.video_id == id) {
+            if self.queue.is_empty() {
+                self.playback.clear(now);
+                fx.push(self.playback_changed(None, now));
+            } else {
+                fx.extend(self.advance(None, now));
+            }
+        }
+        fx
     }
 
     // ---------------------------------------------------------------- queue

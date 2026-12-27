@@ -55,8 +55,8 @@ export function GenreGrid() {
                   <span className="block aspect-video overflow-hidden bg-raised">
                     <img src={still(g.videos[0]!, 'hq')} alt="" loading="lazy" className="genre-img size-full object-cover" />
                   </span>
-                  <span className={cx('flex items-center justify-between gap-2 px-3 py-3 transition-colors sm:px-4', active ? 'bg-brand text-white' : 'text-ink')}>
-                    <span className="text-body font-bold tracking-[-0.01em]">{t(g.name)}</span>
+                  <span className={cx('flex items-center justify-between gap-2 px-3 py-3 transition-colors max-[21rem]:gap-1 max-[21rem]:px-2 sm:px-4', active ? 'bg-brand text-white' : 'text-ink')}>
+                    <span className="text-body font-bold tracking-[-0.01em] max-[21rem]:text-small">{t(g.name)}</span>
                     <ChevronDown
                       className={cx('size-4 shrink-0 opacity-70 transition-transform duration-300', active && 'rotate-180')}
                       aria-hidden="true"

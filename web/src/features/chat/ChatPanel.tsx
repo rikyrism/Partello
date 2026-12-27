@@ -203,7 +203,7 @@ const ChatRow = memo(function ChatRow({
           type="button"
           onClick={() => onReply(m)}
           aria-label={t('Reply to {name}', { name: m.display_name })}
-          className="absolute top-1 right-0 grid size-8 place-items-center rounded-full bg-raised text-room-muted opacity-100 hover:text-room-ink focus-visible:outline-2 focus-visible:outline-brand sm:opacity-0 sm:group-hover/msg:opacity-100 sm:focus-visible:opacity-100"
+          className="absolute top-1 right-0 grid size-8 place-items-center rounded-full bg-raised text-room-muted opacity-100 hover:text-room-ink focus-visible:outline-2 focus-visible:outline-brand [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/msg:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
         >
           <CornerUpLeft className="size-4" aria-hidden="true" />
         </button>
@@ -272,7 +272,11 @@ function RetryNote({ entry }: { entry: MessageEntry }) {
   return (
     <button
       className="mt-0.5 inline-flex items-center gap-1 text-small text-danger hover:underline"
-      onClick={() => ctrl.sendChat(entry.message.body, original)}
+      onClick={() => {
+        // The new attempt takes this one's place.
+        ctrl.store.dispatch({ type: 'chat_discard', id: entry.message.id })
+        ctrl.sendChat(entry.message.body, original)
+      }}
     >
       <RotateCcw className="size-3" aria-hidden="true" /> {t('Not sent. Send again')}
     </button>

@@ -30,12 +30,12 @@ export function SkipVoteButton() {
       onClick={() => itemId && ctrl.skipVote(itemId, !mine)}
       title={t('The video is skipped when most people here vote for it')}
       className={cx(
-        'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-small font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40',
+        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-small font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40',
         mine ? 'bg-brand text-white' : 'text-room-muted hover:bg-raised hover:text-room-ink',
       )}
     >
       <SkipForward className="size-4" aria-hidden="true" />
-      <span>{mine ? t('Voted to skip') : t('Vote to skip')}</span>
+      <span className="max-sm:sr-only">{mine ? t('Voted to skip') : t('Vote to skip')}</span>
       {count > 0 && <span className="tabular">{t('{n} of {max}', { n: count, max: needed })}</span>}
     </button>
   )

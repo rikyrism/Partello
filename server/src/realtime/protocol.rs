@@ -27,6 +27,16 @@ pub enum PlaybackAction {
     Seek,
 }
 
+/// What a viewer can ask the host for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AskAction {
+    Play,
+    Pause,
+    /// To control playback themselves.
+    Control,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientEvent {
@@ -101,6 +111,15 @@ pub enum ClientEvent {
     React {
         emoji: String,
     },
+    /// Someone who cannot control playback asks the host for something.
+    PlaybackAsk {
+        action: AskAction,
+    },
+    /// The host gives one person control of playback, or takes it back.
+    GrantControl {
+        participant_id: Uuid,
+        allowed: bool,
+    },
     /// Vote (or take back a vote) to skip the current video.
     SkipVote {
         item_id: Uuid,
@@ -135,6 +154,8 @@ impl ClientEvent {
             ClientEvent::HostTransfer { .. } => "host_transfer",
             ClientEvent::Kick { .. } => "kick",
             ClientEvent::React { .. } => "react",
+            ClientEvent::PlaybackAsk { .. } => "playback_ask",
+            ClientEvent::GrantControl { .. } => "grant_control",
             ClientEvent::SkipVote { .. } => "skip_vote",
             ClientEvent::StartCountdown => "start_countdown",
             ClientEvent::Leave => "leave",
@@ -233,6 +254,11 @@ pub enum ServerEvent {
     },
     RoomSettingsChanged {
         room: RoomInfo,
+    },
+    /// Only to the host: a viewer asks to pause, to play, or for control.
+    PlaybackAsked {
+        participant_id: Uuid,
+        action: AskAction,
     },
     Reaction {
         participant_id: Uuid,

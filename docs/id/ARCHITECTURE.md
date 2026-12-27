@@ -41,6 +41,7 @@ Browser (React)                                Server (Rust, satu proses)
 | `ice` | ICE server untuk call: STUN plus TURN dari Cloudflare, coturn, atau kredensial statis |
 | `sfu` | LiveKit (opsional): menandatangani token join, mengeluarkan orang dari room LiveKit |
 | `push` | Web Push: memvalidasi subscription (hanya layanan push browser), mengenkripsi payload (RFC 8291 `aes128gcm`), menandatangani request dengan VAPID (RFC 8292, ES256). Rust murni di atas RustCrypto, tanpa OpenSSL |
+| `progressive` | Memutar MP4 yang masih di-upload: membaca indeksnya, tahu berapa detik yang sudah masuk, dan menyajikan file yang terus bertambah dengan range request |
 | `uploads` | File video upload (opsional, `UPLOAD_DIR`): upload per potongan yang bisa dilanjutkan, dengan kuota per orang dan per disk; merge ffmpeg video dengan suara dan subtitle terpisah (WebVTT) di background, hanya dengan protokol `file` dan demuxer yang dipaksa; penyajian dengan range request; sapuan file kedaluwarsa tiap jam. Metadata disimpan di samping setiap file, bukan di database |
 | `security` | Slug acak (CSPRNG, rejection sampling), token 256-bit, hash SHA-256, kredensial TURN HMAC |
 

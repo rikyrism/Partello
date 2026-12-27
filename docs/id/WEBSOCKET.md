@@ -40,7 +40,7 @@ Setiap frame adalah objek JSON dengan field `type`. Tipe Rust ada di `server/src
 | `playback_ended` | `item_id` | Dari pengontrol, atau dari siapa pun bila server setuju video hampir habis |
 | `queue_add` | `url`, `nonce?` | URL YouTube yang bisa di-embed; sesuai `queue_mode`; maks. 100 item |
 | `queue_add_playlist` | `url`, `nonce?` | Link YouTube dengan `list=`; butuh `YOUTUBE_API_KEY` (`limits.playlist_import`). Menambah hingga 50 video yang bisa diputar, sebanyak yang muat di antrean; video pertama langsung diputar jika belum ada yang diputar. Mix YouTube (`list=RD…`) ditolak. Sesuai `queue_mode`. Error (`invalid_video`, `unavailable`, …) menyertakan `nonce` |
-| `queue_add_upload` | `upload_id`, `nonce?` | Upload room ini yang sudah selesai (lihat [API.md](API.md#video-upload-aplikasi-web)); butuh `limits.uploads`. Sesuai `queue_mode`. Error menyertakan `nonce` |
+| `queue_add_upload` | `upload_id`, `nonce?` | Upload room ini yang sudah selesai, atau sudah cukup untuk diputar (`early` di balasan potongan, lihat [API.md](API.md#video-upload-aplikasi-web)); butuh `limits.uploads`. Sesuai `queue_mode`. Error menyertakan `nonce` |
 | `queue_remove` | `item_id` | Host, atau penambah item jika `queue_mode = everyone` |
 | `queue_play` | `item_id` | Pengontrol playback |
 | `queue_move` | `item_id`, `to_index` | Pengontrol playback |
@@ -48,15 +48,17 @@ Setiap frame adalah objek JSON dengan field `type`. Tipe Rust ada di `server/src
 | `skip_vote` | `item_id`, `vote` (bool) | Siapa pun; `vote: false` menarik vote. Diabaikan jika `item_id` bukan lagi video yang sedang diputar. Video dilewati pada `floor(n/2)+1` vote dari `n` peserta yang tersambung |
 | `start_countdown` | – | Pengontrol playback, saat video sedang diputar atau di-pause (selain itu `conflict`). Mem-pause di posisi saat ini, lalu `countdown`; video diputar untuk semua orang 3 detik kemudian. Lihat `countdown` di bawah |
 | `react` | `emoji` | Hanya salah satu dari 😂 🔥 😱 ❤️ 👏 😭 🤯 👀; selain itu `validation_failed` |
+| `playback_ask` | `action`: `pause`/`play`/`control` | Untuk orang yang tidak bisa mengontrol playback: meminta host menjeda, memutar, atau memberi akses kontrol. Host menerima `playback_asked`. Diabaikan jika tidak ada yang perlu diminta; `conflict` jika host sedang tidak ada |
 | `voice_join` | `muted`, `camera` | Maks. `limits.max_voice_participants` orang dalam call; jika penuh: "The call is full (N people)" |
 | `voice_update` | `muted`, `camera` | Harus sudah di call |
 | `voice_leave` | – | |
 | `voice_signal` | `to`, `data` | Kedua pihak di call; `data.kind` = `description`/`candidate`; maks. 24 KB. Hanya dipakai di mode mesh |
 | `host_transfer` | `to` | Hanya host |
+| `grant_control` | `participant_id`, `allowed` (bool) | Hanya host; memberi satu orang akses kontrol playback, atau mencabutnya. Semua orang menerima `participant_updated` dengan `can_control` yang baru |
 | `kick` | `participant_id` | Hanya host; peserta dikeluarkan, sesinya dicabut, tab-nya ditutup dengan `4003` |
 | `leave` | – | Keluar segera; sesi dicabut |
 
-Rate limit per koneksi (token bucket): umum 30/detik, playback 4/detik (`playback_control`, `queue_play`, `queue_skip`, `skip_vote`, `start_countdown`), antrean 0,5/detik dengan burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`, `queue_remove`, `queue_move`), reaksi 3/detik dengan burst 10, signaling 60/detik (burst 300, terpisah dari anggaran umum). Satu sesi maksimal 3 koneksi. Pelanggaran dibalas `error` dengan `code: "rate_limited"`.
+Rate limit per peserta (tetap berlaku setelah reconnect) (token bucket): umum 30/detik, playback 4/detik (`playback_control`, `queue_play`, `queue_skip`, `skip_vote`, `start_countdown`), antrean 0,5/detik dengan burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`, `queue_remove`, `queue_move`), reaksi 3/detik dengan burst 10, `playback_ask` sekali per 10 detik dengan burst 2, signaling 60/detik (burst 300, terpisah dari anggaran umum). Satu sesi maksimal 3 koneksi. Pelanggaran dibalas `error` dengan `code: "rate_limited"`.
 
 Timestamp di chat dan tombol 📌 tidak butuh apa pun dari protokol: "📌 12:45" adalah `chat_send` biasa, dan mengklik waktu di chat mengirim seek `playback_control` biasa (ditolak seperti biasa untuk orang yang tidak boleh mengontrol playback).
 
@@ -72,8 +74,9 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
 | `participant_updated` | `participant` | Host berubah (termasuk pengalihan host), status koneksi, status call/mute/kamera |
 | `playback_changed` | `playback`, `actor_id`, `server_time`, `nonce?` | Setiap perubahan playback; `nonce` = nonce `queue_add`/`queue_add_playlist`/`queue_add_upload` yang dituntaskannya. `actor_id` bernilai `null` untuk perubahan yang tidak dilakukan langsung oleh seseorang (mis. vote skip yang lolos) |
 | `queue_updated` | `queue`, `actor_id`, `nonce?` | Setiap perubahan antrean; `nonce` dan `actor_id` seperti di atas |
-| `chat_message_created` | `message` (`nonce` milik pengirim disertakan) | Pesan baru |
+| `chat_message_created` | `message` (`nonce` hanya dikirim ke pengirimnya) | Pesan baru |
 | `reaction` | `participant_id`, `emoji` | Seseorang mengirim reaksi (ke semua orang, termasuk pengirimnya) |
+| `playback_asked` | `participant_id`, `action` | Hanya ke host: orang ini mengirim `playback_ask` |
 | `countdown` | `start_at` (ms server), `version`, `actor_id` | Tepat setelah `playback_changed` (pause) yang disebabkan `start_countdown`. Tampilkan 3-2-1 sampai `start_at`. Pada `start_at` server mengirim `playback_changed` (diputar, posisi sama, `actor_id: null`), kecuali playback berubah lebih dulu: `playback_changed` apa pun dengan `version` di atas versi ini membatalkan hitung mundur, dan setelah itu tidak ada lagi yang dikirim untuknya |
 | `skip_votes` | `item_id`, `voters` (uuid[]), `skipped` | Vote skip ditambahkan atau ditarik. Jika `skipped: true`, video sudah dilewati dan disusul `queue_updated`/`playback_changed` dengan `actor_id: null` |
 | `voice_signal` | `from`, `data` | Signaling WebRTC untuk penerima saja (mode mesh) |
@@ -86,12 +89,13 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
 
 ```jsonc
 // participant
-{ "id": "uuid", "display_name": "Ana", "is_host": true, "connected": true,
+{ "id": "uuid", "display_name": "Ana", "is_host": true, "can_control": false, "connected": true,
   "joined_at": 1793113547445, "voice": { "muted": false, "camera": true } | null }
 
 // playback
 { "item": QueueItem | null, "status": "idle|playing|paused|ended",
-  "position": 12.5, "updated_at": 1793113547445, "version": 7, "duration": 634 | null }
+  "position": 12.5, "updated_at": 1793113547445, "version": 7, "duration": 634 | null,
+  "waiting": true /* hanya selama room menunggu sisa upload; lanjut sendiri */ }
 
 // queue item
 { "id": "uuid", "video_id": "aqz-KE-bpKQ", "title": "…", "author": "Blender",

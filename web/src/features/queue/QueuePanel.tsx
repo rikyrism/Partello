@@ -12,10 +12,14 @@ import {
   MERGE_AUDIO_ACCEPT,
   MERGE_SUBTITLE_ACCEPT,
   MERGE_VIDEO_ACCEPT,
+  EARLY_SECONDS,
   UPLOAD_ACCEPT,
+  canStartEarly,
+  earlyStartShare,
   mergeUploads,
   playsAsIs,
   uploadVideo,
+  type EarlyProgress,
   type MediaInfo,
 } from '../../lib/upload'
 import { translate, useT } from '../../i18n'
@@ -323,6 +327,23 @@ function UploadButton() {
   const [subtitleOffset, setSubtitleOffset] = useState('0')
   const [stage, setStage] = useState<Stage | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** Watching before the upload is complete: waiting for enough, or on already. */
+  const [early, setEarly] = useState<{ on: boolean; atPct: number; canStart: boolean } | null>(null)
+  const startEarly = useRef<(() => void) | null>(null)
+  const working = !!stage
+
+  // Closing the tab ends the upload: ask first, then let the room move on.
+  useEffect(() => {
+    if (!working) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    const gone = () => abort.current?.abort()
+    window.addEventListener('beforeunload', ask)
+    window.addEventListener('pagehide', gone)
+    return () => {
+      window.removeEventListener('beforeunload', ask)
+      window.removeEventListener('pagehide', gone)
+    }
+  }, [working])
 
   useEffect(
     () => () => {
@@ -362,23 +383,61 @@ function UploadButton() {
       ...subs.map((file) => ({ file, kind: 'subtitle' as const, label: t('Subtitles') })),
     ]
     const total = parts.reduce((n, p) => n + p.file.size, 0)
+    // A single MP4 every browser plays needs no work on the server, so the
+    // room can start watching while the rest is on its way.
+    let queued: Promise<boolean> | null = null
+    const onEarly = (e: EarlyProgress, share: number) => {
+      const { info } = e
+      if (queued || (info && (!info.video_ok || !info.audio_ok || (canMerge && (info.kbps ?? 0) > HEAVY_KBPS)))) return
+      const start = () => {
+        startEarly.current = null
+        if (queued || controller.signal.aborted) return
+        queued = ctrl.queueAddUpload(e.id).then(
+          () => {
+            setEarly({ on: true, atPct: 0, canStart: false })
+            return true
+          },
+          // Queued the usual way once it is complete.
+          () => false,
+        )
+      }
+      if (canStartEarly(e, share)) {
+        start()
+      } else {
+        const canStart = e.playable >= EARLY_SECONDS
+        startEarly.current = canStart ? start : null
+        setEarly({ on: false, atPct: Math.ceil(earlyStartShare(e, share) * 100), canStart })
+      }
+    }
     try {
       const ids: string[] = []
       let info: MediaInfo | undefined
       let done = 0
       for (const part of parts) {
+        let sent = 0
         setStage({ kind: 'upload', label: part.label, sent: done, total })
         const up = await uploadVideo(
           ctrl.slug,
           ctrl.token,
           part.file,
-          (p) => setStage({ kind: 'upload', label: part.label, sent: done + p.sent, total }),
+          (p) => {
+            sent = p.sent
+            setStage({ kind: 'upload', label: part.label, sent: done + p.sent, total })
+          },
           controller.signal,
           part.kind,
+          parts.length === 1 ? (e) => onEarly(e, sent / total) : undefined,
         )
         done += part.file.size
         ids.push(up.id)
         if (part.kind === 'video') info = up.info
+      }
+      startEarly.current = null
+      if (queued && (await queued)) {
+        toast(t('Upload complete: {name}', { name: files.video.name }))
+        reset()
+        setOpen(false)
+        return
       }
       let id = ids[0]!
       let convert: 'compatible' | 'light' | undefined
@@ -415,6 +474,8 @@ function UploadButton() {
       if (!controller.signal.aborted) setError((err as Error).message || t('Upload failed'))
     } finally {
       setStage(null)
+      setEarly(null)
+      startEarly.current = null
       abort.current = null
     }
   }
@@ -449,12 +510,14 @@ function UploadButton() {
       />
       <IconButton
         type="button"
-        label={t('Upload a video file (MP4 or WebM)')}
+        label={busy ? t('Show the upload') : t('Upload a video file (MP4 or WebM)')}
         active={open}
-        disabled={!connected || (busy && !open)}
+        disabled={!connected && !busy}
+        className={busy ? 'tabular text-xs font-bold' : undefined}
+        aria-expanded={open}
         onClick={() => (canMerge || busy ? setOpen((o) => !o) : quickInput.current?.click())}
       >
-        <Upload className="size-4" />
+        {stage?.kind === 'upload' ? `${pct}%` : <Upload className={cx('size-4', busy && 'animate-pulse')} />}
       </IconButton>
       {open && (
         <div className="pop-in absolute inset-x-2 top-full z-30 flex flex-col gap-3 rounded-2xl border border-room-line bg-panel p-4 shadow-pop">
@@ -463,8 +526,8 @@ function UploadButton() {
             <IconButton
               size="sm"
               type="button"
-              label={busy ? t('Cancel upload') : t('Close')}
-              onClick={() => (busy ? cancel() : setOpen(false))}
+              label={busy ? t('Hide (the upload goes on)') : t('Close')}
+              onClick={() => setOpen(false)}
             >
               <X className="size-4" />
             </IconButton>
@@ -514,6 +577,16 @@ function UploadButton() {
                   <p className="tabular pt-1.5 text-xs text-room-muted">
                     {stage.label} · {t('Uploading {pct}% · {sent} of {total} MB', { pct, sent: mb(stage.sent), total: mb(stage.total) })}
                   </p>
+                  {early?.on && (
+                    <p className="pt-1 text-xs font-semibold text-mint-ink">
+                      {t('In the queue already: watch while the rest uploads. Keep this tab open.')}
+                    </p>
+                  )}
+                  {early && !early.on && (
+                    <p className="pt-1 text-xs text-room-muted">
+                      {t('Watching starts by itself at about {pct}%, so the film does not catch up with the upload.', { pct: early.atPct })}
+                    </p>
+                  )}
                 </>
               ) : (
                 <>
@@ -538,6 +611,18 @@ function UploadButton() {
                   )}
                 </>
               )}
+            </div>
+          )}
+          {busy && (
+            <div className="flex flex-wrap gap-2">
+              {early?.canStart && !early.on && (
+                <Button size="sm" onClick={() => startEarly.current?.()} icon={<Play className="size-4" />}>
+                  {t('Start now anyway')}
+                </Button>
+              )}
+              <Button size="sm" variant="secondary" onClick={cancel} icon={<X className="size-4" />}>
+                {t('Cancel upload')}
+              </Button>
             </div>
           )}
           {error && (
@@ -797,7 +882,7 @@ function VideoRow({ item, index, current = false }: { item: QueueItem; index?: n
         </p>
       </div>
       {!current && (
-        <div className="flex shrink-0 items-center gap-1 opacity-100 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+        <div className="flex shrink-0 items-center gap-1 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:transition-opacity [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">
           {canControl && (
             <IconButton size="sm" label={t('Play "{title}" now', { title: item.title })} onClick={() => ctrl.queuePlay(item.id)}>
               <Play className="size-4" />

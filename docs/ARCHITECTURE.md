@@ -41,6 +41,7 @@ Browser (React)                                Server (Rust, one process)
 | `ice` | ICE servers for calls: STUN plus TURN from Cloudflare, coturn, or static credentials |
 | `sfu` | LiveKit (optional): signs join tokens, removes people from the LiveKit room |
 | `push` | Web Push: validates subscriptions (browser push services only), encrypts payloads (RFC 8291 `aes128gcm`), signs requests with VAPID (RFC 8292, ES256). Pure Rust on RustCrypto, no OpenSSL |
+| `progressive` | Playing an MP4 that is still being uploaded: reads its index, knows how many seconds have arrived, and serves the growing file with range requests |
 | `uploads` | Uploaded video files (optional, `UPLOAD_DIR`): chunked, resumable uploads with per-person and disk quotas; ffmpeg merges of a video with separate sound and subtitles (WebVTT) in the background, run with only the `file` protocol and a forced demuxer; serving with range requests; hourly sweep of expired files. Metadata lives next to each file, not in the database |
 | `security` | Random slugs (CSPRNG, rejection sampling), 256-bit tokens, SHA-256 hashes, HMAC TURN credentials |
 

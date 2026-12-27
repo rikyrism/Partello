@@ -84,6 +84,11 @@ async fn rooms_chat_and_keys_round_trip() {
         "replies keep their quote"
     );
     assert!(recent[1].reply_to.is_none());
+    store.trim_chat(room.id, 100).await.unwrap();
+    assert_eq!(store.recent_chat(room.id, 100).await.unwrap().len(), 5);
+    store.trim_chat(room.id, 2).await.unwrap();
+    let left = store.recent_chat(room.id, 100).await.unwrap();
+    assert_eq!(left.iter().map(|m| m.body.as_str()).collect::<Vec<_>>(), ["message 3", "message 4"]);
 
     assert_eq!(store.room_state(room.id).await.unwrap(), None);
     store.save_room_state(room.id, r#"{"queue":[],"saved_at":1}"#).await.unwrap();

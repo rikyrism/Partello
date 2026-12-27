@@ -26,8 +26,6 @@ export function useCallStageShown() {
 export function CallStage({ className }: { className?: string }) {
   const t = useT()
   const call = useCall()
-  // Only peer-to-peer calls are end-to-end; an SFU server decrypts the media it forwards.
-  const callMode = useRoom((s) => s.limits?.call_mode ?? 'mesh')
   const selfId = useRoom((s) => s.selfId)
   const participants = useRoom((s) => s.participants)
   const inCall = participants.filter((p) => p.voice)
@@ -42,7 +40,7 @@ export function CallStage({ className }: { className?: string }) {
         {ordered.map((p) => {
           const isSelf = p.id === selfId
           return (
-            <li key={p.id} className="w-36 shrink-0 sm:w-44 lg:w-48">
+            <li key={p.id} className="w-36 shrink-0 sm:w-40">
               <Tile
                 participant={p}
                 isSelf={isSelf}
@@ -54,7 +52,6 @@ export function CallStage({ className }: { className?: string }) {
           )
         })}
       </ul>
-      {call.status === 'joined' && callMode === 'mesh' && <E2EBadge className="mt-2" />}
       <RemoteAudio />
     </section>
   )
@@ -142,6 +139,8 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
   const connected = useRoom((s) => s.status === 'open')
   const inCallCount = useRoom((s) => s.participants.filter((p) => p.voice).length)
   const maxVoice = useRoom((s) => s.limits?.max_voice_participants ?? 8)
+  // Only peer-to-peer calls are end-to-end; an SFU server decrypts the media it forwards.
+  const callMode = useRoom((s) => s.limits?.call_mode ?? 'mesh')
   const full = call.status === 'idle' && inCallCount >= maxVoice
   const size = compact ? 'sm' : 'md'
 
@@ -254,6 +253,7 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
           <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-panel bg-brand" aria-hidden="true" />
         )}
       </IconButton>
+      {callMode === 'mesh' && <E2EBadge />}
       <Button tone="dark" variant="danger" size={size} icon={<PhoneOff className="size-4" />} onClick={call.leave}>
         {compact ? <span className="sr-only">{t('Leave call')}</span> : t('Leave call')}
       </Button>

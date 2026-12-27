@@ -275,6 +275,489 @@
   }
 }
 
+/* Doodles. Each friend has a habit: yellow cannot sit still and jumps for
+   popcorn, blue throws popcorn into their own mouth, green dozes off onto
+   blue's shoulder and wakes with a start. One shared 8 s loop keeps the throw,
+   the jump and the catch together. All of them end where they stand still. */
+.friend,
+.friend *,
+.bucket-shake,
+.key-jingle,
+.typing,
+.arm-l,
+.arm-r {
+  transform-box: fill-box;
+}
+.friend {
+  transform-origin: 50% 100%;
+  animation: friend-breathe 2.4s ease-in-out infinite alternate;
+}
+.friend-eyes {
+  transform-origin: 50% 50%;
+  animation: friend-blink 4.1s linear infinite;
+}
+.friend-startled {
+  opacity: 0;
+}
+@keyframes friend-breathe {
+  to {
+    transform: scale(1.025, 0.97);
+  }
+}
+@keyframes friend-blink {
+  0%,
+  45%,
+  49%,
+  92%,
+  96%,
+  100% {
+    transform: none;
+  }
+  47%,
+  94% {
+    transform: scaleY(0.08);
+  }
+}
+.act-fidget {
+  animation: act-fidget 8s ease-in-out infinite;
+}
+@keyframes act-fidget {
+  0%,
+  6%,
+  18%,
+  30%,
+  50%,
+  100% {
+    transform: none;
+  }
+  9%,
+  15% {
+    transform: rotate(-7deg);
+  }
+  12% {
+    transform: rotate(7deg);
+  }
+  /* Looks at the bucket: me too! */
+  34%,
+  38% {
+    transform: rotate(9deg) translateY(-2px);
+  }
+  56% {
+    transform: scale(1.1, 0.86);
+  }
+  /* Jumps and catches it. */
+  62% {
+    transform: translateY(-13px) scale(0.94, 1.08);
+  }
+  68% {
+    transform: scale(1.1, 0.88);
+  }
+  72%,
+  80%,
+  88% {
+    transform: scale(0.98, 1.03);
+  }
+  76%,
+  84% {
+    transform: scale(1.03, 0.96);
+  }
+}
+.act-munch {
+  animation: act-munch 8s ease-in-out infinite;
+}
+@keyframes act-munch {
+  0%,
+  10%,
+  40%,
+  50%,
+  60%,
+  78%,
+  100% {
+    transform: none;
+  }
+  /* Head back, mouth open, then happy chewing. */
+  16%,
+  24% {
+    transform: scale(0.97, 1.06);
+  }
+  27%,
+  31%,
+  35% {
+    transform: scale(1.05, 0.94);
+  }
+  29%,
+  33% {
+    transform: scale(0.98, 1.02);
+  }
+  54% {
+    transform: rotate(-6deg);
+  }
+  /* A sleepy head lands on the shoulder. */
+  84%,
+  91% {
+    transform: rotate(-5deg);
+  }
+}
+.act-munch .friend-mouth {
+  transform-origin: 50% 50%;
+  animation: munch-mouth 8s ease-in-out infinite;
+}
+@keyframes munch-mouth {
+  0%,
+  12%,
+  38%,
+  100% {
+    transform: none;
+  }
+  16%,
+  24% {
+    transform: scale(1.5, 1.4);
+  }
+  26%,
+  30%,
+  34% {
+    transform: scale(1.2, 0.25);
+  }
+  28%,
+  32% {
+    transform: scale(1, 0.8);
+  }
+}
+.act-doze {
+  animation: act-doze 8s ease-in-out infinite;
+}
+@keyframes act-doze {
+  0%,
+  8% {
+    transform: none;
+  }
+  30% {
+    transform: rotate(-6deg);
+  }
+  36% {
+    transform: rotate(-3deg);
+  }
+  62% {
+    transform: rotate(-13deg);
+  }
+  68% {
+    transform: rotate(-9deg);
+  }
+  84%,
+  91% {
+    transform: rotate(-20deg) scale(1.03, 0.97);
+  }
+  /* Wakes with a start. */
+  93.5% {
+    transform: translateY(-7px) rotate(5deg);
+  }
+  96% {
+    transform: rotate(-3deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.act-doze .friend-asleep {
+  animation: doze-shut 8s step-end infinite;
+}
+.act-doze .friend-startled {
+  animation: doze-open 8s step-end infinite;
+}
+@keyframes doze-shut {
+  0% {
+    opacity: 1;
+  }
+  91.5% {
+    opacity: 0;
+  }
+  99.5% {
+    opacity: 1;
+  }
+}
+@keyframes doze-open {
+  0% {
+    opacity: 0;
+  }
+  91.5% {
+    opacity: 1;
+  }
+  99.5% {
+    opacity: 0;
+  }
+}
+.snore path {
+  opacity: 0;
+  animation: snore 4s ease-out infinite;
+}
+.snore path + path {
+  animation-delay: 0.7s;
+}
+.snore {
+  animation: snore-hush 8s step-end infinite;
+}
+@keyframes snore {
+  0%,
+  15% {
+    opacity: 0;
+    transform: translate(-6px, 8px);
+  }
+  40% {
+    opacity: 1;
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: translate(5px, -12px);
+  }
+}
+@keyframes snore-hush {
+  91% {
+    opacity: 0;
+  }
+}
+.corn-up,
+.corn-over {
+  opacity: 0;
+}
+.corn-up {
+  animation: corn-up 8s infinite;
+}
+.corn-over {
+  animation: corn-over 8s infinite;
+}
+@keyframes corn-up {
+  0%,
+  12% {
+    opacity: 0;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  12.5% {
+    opacity: 1;
+  }
+  19% {
+    opacity: 1;
+    transform: translateY(-64px);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-9px);
+  }
+  25.5%,
+  100% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+@keyframes corn-over {
+  0%,
+  54% {
+    opacity: 0;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
+  }
+  54.5% {
+    opacity: 1;
+  }
+  59% {
+    opacity: 1;
+    transform: translate(-25px, -56px);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5);
+  }
+  63.5% {
+    opacity: 1;
+    transform: translate(-46px, -20px);
+  }
+  64%,
+  100% {
+    opacity: 0;
+    transform: translate(-46px, -20px);
+  }
+}
+.act-wave {
+  animation: act-wave 1.1s ease-in-out infinite alternate;
+}
+@keyframes act-wave {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: translateY(-4px) rotate(4deg);
+  }
+}
+.arm-l,
+.arm-r {
+  animation: arm-wave 0.55s ease-in-out infinite alternate;
+}
+.arm-l {
+  transform-origin: 100% 100%;
+}
+.arm-r {
+  transform-origin: 0 100%;
+}
+@keyframes arm-wave {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(11deg);
+  }
+}
+.act-sad {
+  animation: act-sad 5s ease-in-out infinite;
+}
+@keyframes act-sad {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  /* Looks into the bucket … nothing. */
+  12%,
+  34% {
+    transform: translateY(3px) rotate(6deg);
+  }
+}
+.bucket-shake {
+  transform-origin: 50% 50%;
+  animation: bucket-shake 5s ease-in-out infinite;
+}
+@keyframes bucket-shake {
+  0%,
+  52%,
+  72%,
+  100% {
+    transform: none;
+  }
+  55%,
+  61%,
+  67% {
+    transform: rotate(-13deg);
+  }
+  58%,
+  64%,
+  70% {
+    transform: rotate(13deg);
+  }
+}
+.typing {
+  animation: typing 1.2s ease-in-out infinite;
+}
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-5px);
+  }
+}
+.act-peek {
+  animation: act-peek 5s ease-in-out infinite;
+}
+@keyframes act-peek {
+  0%,
+  100% {
+    transform: none;
+  }
+  20%,
+  45% {
+    transform: rotate(-14deg);
+  }
+  60%,
+  80% {
+    transform: translateY(-4px) rotate(4deg);
+  }
+}
+.static-noise {
+  stroke-dasharray: 26 9;
+  animation: static-noise 0.6s steps(4) infinite;
+}
+@keyframes static-noise {
+  to {
+    stroke-dashoffset: 70;
+  }
+}
+.key-jingle {
+  transform-origin: 0 50%;
+  animation: key-jingle 3s ease-in-out infinite;
+}
+@keyframes key-jingle {
+  0%,
+  40%,
+  100% {
+    transform: none;
+  }
+  8%,
+  24% {
+    transform: rotate(16deg);
+  }
+  16%,
+  32% {
+    transform: rotate(-16deg);
+  }
+}
+
+/* How it works, played as a story: rows fill like progress bars, then a friend
+   walks the dashed line to the next step. */
+.step-fill {
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.step-fill.is-done {
+  transform: none;
+  opacity: 1;
+  transition: transform 1.1s var(--ease-out-soft);
+}
+.step-dot {
+  outline: 0 solid color-mix(in srgb, var(--color-brand) 22%, transparent);
+  transition:
+    outline-width 0.4s var(--ease-out-soft),
+    scale 0.4s var(--ease-out-soft);
+}
+.step-dot.is-active {
+  outline-width: 7px;
+  scale: 1.06;
+}
+.step-trail {
+  clip-path: inset(0 100% 0 0);
+}
+.step-trail.is-walked {
+  clip-path: inset(0);
+  transition: clip-path 1.15s linear;
+}
+.step-walk {
+  transform: translateX(calc(-100% + 2rem));
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.step-walk.is-walked {
+  transform: none;
+  transition:
+    transform 1.15s linear,
+    opacity 0.3s;
+}
+.step-walk.is-walking {
+  opacity: 1;
+}
+.step-walk.is-walking svg {
+  transform-origin: 50% 100%;
+  animation: step-hop 0.29s ease-in-out infinite alternate;
+}
+@keyframes step-hop {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: translateY(-5px) rotate(7deg);
+  }
+}
+
 /* Showcase tab moments: seek slides the frame, a late arrival zooms in. */
 .showcase-seek {
   animation: showcase-seek 0.9s var(--ease-out-soft) both;

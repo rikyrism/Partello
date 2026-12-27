@@ -26,5 +26,5 @@ export function useSelf() {
 export function useCanControl(): boolean {
   const self = useSelf()
   const mode = useRoom((s) => s.room?.settings.control_mode)
-  return !!self && (self.is_host || mode === 'everyone')
+  return !!self && (self.is_host || !!self.can_control || mode === 'everyone')
 }

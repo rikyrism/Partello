@@ -393,6 +393,12 @@ paths:
                   received: { type: integer }
                   size: { type: integer }
                   done: { type: boolean }
+                  early:
+                    type: object
+                    description: Only while a video that can already be watched is still arriving.
+                    properties:
+                      playable: { type: number, description: Seconds that have arrived. }
+                      duration: { type: number }
         '403': { $ref: '#/components/responses/Error' }
         '409': { description: 'Wrong offset (message `expected offset N`: continue from N) or the upload expired.', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Error' }
@@ -412,6 +418,13 @@ paths:
                   state: { type: string, enum: [working, done, failed] }
                   message: { type: string, description: Only when failed. }
         '422': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Uploads]
+      summary: Cancel an unfinished upload (its owner only)
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Cancelled. }
+        '403': { $ref: '#/components/responses/Error' }
 
   /api/media/{file}:
     get:

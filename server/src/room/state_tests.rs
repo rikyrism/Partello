@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     error::AppError,
-    realtime::protocol::{PlaybackAction, ServerEvent},
+    realtime::protocol::{AskAction, PlaybackAction, ServerEvent},
 };
 
 const GRACE: i64 = 10_000;
@@ -264,7 +264,7 @@ fn chat_validation_and_history_ring() {
     assert!(r.chat(a, "   ", None, None, 0).is_err());
     assert!(r.chat(a, &"x".repeat(501), None, None, 0).is_err());
     let fx = r.chat(a, "hello", Some("n1".into()), None, 0).unwrap();
-    assert_eq!(kinds(&fx), ["chat_message_created", "persist_chat"]);
+    assert_eq!(kinds(&fx), ["chat_message_created", "chat_message_created", "persist_chat"]);
     for n in 0..5 {
         r.chat(a, &format!("m{n}"), None, None, n).unwrap();
     }
@@ -399,7 +399,7 @@ fn replies_quote_the_original() {
     r.chat(a, &"x".repeat(200), None, None, 0).unwrap();
     let original = r.chat_history()[0].id;
     let fx = r.chat(b, "same", None, Some(original), 1).unwrap();
-    let Effect::Broadcast(ServerEvent::ChatMessageCreated { message }) = &fx[0] else {
+    let Effect::BroadcastExcept(_, ServerEvent::ChatMessageCreated { message }) = &fx[0] else {
         panic!("expected a chat message");
     };
     let quote = message.reply_to.as_ref().unwrap();
@@ -407,7 +407,7 @@ fn replies_quote_the_original() {
     assert_eq!(quote.body.chars().count(), 141, "excerpt plus ellipsis");
     // An unknown id just drops the quote.
     let fx = r.chat(b, "hm", None, Some(Uuid::new_v4()), 2).unwrap();
-    let Effect::Broadcast(ServerEvent::ChatMessageCreated { message }) = &fx[0] else {
+    let Effect::BroadcastExcept(_, ServerEvent::ChatMessageCreated { message }) = &fx[0] else {
         panic!("expected a chat message");
     };
     assert!(message.reply_to.is_none());
@@ -526,4 +526,99 @@ fn a_change_during_the_countdown_cancels_it() {
     assert!(r.finish_countdown(version, 8_000).is_empty());
     assert_eq!(r.playback.status, PlayStatus::Paused);
     assert_eq!(r.playback.position, 60.0);
+}
+
+fn upload_item(n: u8, by: Uuid) -> (Uuid, QueueItem) {
+    let id = Uuid::new_v4();
+    let mut i = item(n, by);
+    i.video_id = id.to_string();
+    i.media_url = Some(format!("/api/media/{id}.mp4"));
+    (id, i)
+}
+
+#[test]
+fn room_waits_for_an_upload_and_goes_on_by_itself() {
+    let mut r = room(4);
+    let a = join(&mut r, "A", false);
+    let (_, film) = upload_item(1, a);
+    r.queue_add(a, film, 0).unwrap();
+
+    // 100 s are here: nothing happens until second 92.
+    assert!(r.follow_upload(Some(100.0), 60_000).is_empty());
+    assert_eq!(kinds(&r.follow_upload(Some(100.0), 93_000)), ["playback_changed"]);
+    assert!(r.playback.waiting);
+    assert_eq!(r.playback.status, PlayStatus::Paused);
+    assert_eq!(r.playback.position, 92.0);
+
+    // A little more is not enough to go on; plenty is.
+    assert!(r.follow_upload(Some(110.0), 95_000).is_empty());
+    assert_eq!(kinds(&r.follow_upload(Some(125.0), 99_000)), ["playback_changed"]);
+    assert_eq!(r.playback.status, PlayStatus::Playing);
+    assert_eq!(r.playback.position, 92.0);
+    assert!(!r.playback.waiting);
+
+    // Seeking past what is here comes back to the edge.
+    r.playback_control(a, PlaybackAction::Seek, 5_000.0, 100_000).unwrap();
+    r.follow_upload(Some(130.0), 100_500);
+    assert_eq!((r.playback.position, r.playback.waiting), (122.0, true));
+
+    // Someone who pauses while waiting stays paused, also when it is complete.
+    r.playback_control(a, PlaybackAction::Pause, 122.0, 101_000).unwrap();
+    assert!(r.follow_upload(None, 102_000).is_empty());
+    assert_eq!(r.playback.status, PlayStatus::Paused);
+
+    // A complete file is never held.
+    r.playback_control(a, PlaybackAction::Play, 5_000.0, 103_000).unwrap();
+    assert!(r.follow_upload(None, 104_000).is_empty());
+}
+
+#[test]
+fn a_cancelled_upload_leaves_the_room() {
+    let mut r = room(4);
+    let a = join(&mut r, "A", false);
+    let (first, film) = upload_item(1, a);
+    let (second, other) = upload_item(2, a);
+    r.queue_add(a, film, 0).unwrap();
+    r.queue_add(a, other, 0).unwrap();
+    r.queue_add(a, item(3, a), 0).unwrap();
+    assert!(r.drop_upload(Uuid::new_v4(), 1).is_empty());
+    assert_eq!(kinds(&r.drop_upload(second, 1)), ["queue_updated"]);
+    // The one on screen makes room for the next video.
+    assert_eq!(kinds(&r.drop_upload(first, 2)), ["queue_updated", "playback_changed"]);
+    assert_eq!(r.playback.item.as_ref().unwrap().title, "Video 3");
+    let (last, film) = upload_item(4, a);
+    r.play_now(Some(a), film, 3);
+    r.drop_upload(last, 4);
+    assert_eq!(r.playback.status, PlayStatus::Idle);
+    assert!(r.playback.item.is_none());
+}
+
+#[test]
+fn viewers_ask_the_host_to_pause_or_play() {
+    let mut r = room(4);
+    let host = join(&mut r, "Host", true);
+    let guest = join(&mut r, "Guest", false);
+    r.update_settings(host, None, Some(ControlMode::HostOnly), None, None, None)
+        .unwrap();
+    // Nothing on screen: nothing to ask for.
+    assert!(r.playback_ask(guest, AskAction::Pause).unwrap().is_empty());
+    r.queue_add(host, item(1, host), 0).unwrap();
+    let fx = r.playback_ask(guest, AskAction::Pause).unwrap();
+    assert!(matches!(fx[..], [Effect::To(to, ServerEvent::PlaybackAsked { participant_id, .. })] if to == host && participant_id == guest));
+    // It is playing already, the host needs no permission, strangers get nothing.
+    assert!(r.playback_ask(guest, AskAction::Play).unwrap().is_empty());
+    assert!(r.playback_ask(host, AskAction::Pause).unwrap().is_empty());
+    assert!(r.playback_ask(Uuid::new_v4(), AskAction::Pause).is_err());
+    r.playback_control(host, PlaybackAction::Pause, 5.0, 5_000).unwrap();
+    assert_eq!(r.playback_ask(guest, AskAction::Play).unwrap().len(), 1);
+
+    // Being given control: until it is taken back.
+    assert_eq!(r.playback_ask(guest, AskAction::Control).unwrap().len(), 1);
+    assert!(r.grant_control(guest, guest, true).is_err());
+    assert!(r.playback_control(guest, PlaybackAction::Play, 5.0, 6_000).is_err());
+    assert_eq!(kinds(&r.grant_control(host, guest, true).unwrap()), ["participant_updated"]);
+    r.playback_control(guest, PlaybackAction::Play, 5.0, 6_000).unwrap();
+    assert!(r.playback_ask(guest, AskAction::Control).unwrap().is_empty());
+    r.grant_control(host, guest, false).unwrap();
+    assert!(r.playback_control(guest, PlaybackAction::Pause, 5.0, 7_000).is_err());
 }

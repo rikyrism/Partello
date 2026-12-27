@@ -6,7 +6,7 @@ import { ApiError } from '../../lib/api'
 import { cx } from '../../lib/format'
 import { Wordmark } from '../../components/Wordmark'
 import { Button } from '../../components/Button'
-import { HelloBubble, WavingFriends } from '../../components/Doodles'
+import { FriendFace, HelloBubble, WavingFriends } from '../../components/Doodles'
 import { useCreateRoom } from './useCreateRoom'
 import { reducedMotion, useInView } from './motion'
 import { shortTitle, still } from './genres'
@@ -116,7 +116,11 @@ export function Showcase() {
               {t('Create a room')} <ArrowRight className="size-4" aria-hidden="true" />
             </a>
             <a
-              href="#questions"
+              href={`#${EXACT_ID}`}
+              onClick={(e) => {
+                e.preventDefault()
+                openQuestion(EXACT)
+              }}
               className="inline-flex h-11 items-center rounded-full bg-raised px-5 font-semibold text-ink transition-colors hover:bg-room-line"
             >
               {t('How exact is it?')}
@@ -154,8 +158,28 @@ const ITINERARY: { stage: string; rows: [string, string][] }[] = [
   },
 ]
 
+/** Three beats per step: first row, second row, on to the next step. */
+const BEAT_MS = 1200
+const BEATS = ITINERARY.length * 3
+/** The last beat is held a little: everyone is watching. */
+const HOLD_BEATS = 2
+
+/** Plays the steps in a loop while the section is on screen; -1 stands still. */
+function useBeat() {
+  const [beat, setBeat] = useState(-1)
+  const timer = useRef<ReturnType<typeof setInterval>>(undefined)
+  const ref = useInView<HTMLOListElement>((visible) => {
+    clearInterval(timer.current)
+    if (visible && !reducedMotion()) timer.current = setInterval(() => setBeat((n) => (n + 1 >= BEATS + HOLD_BEATS ? -1 : n + 1)), BEAT_MS)
+  })
+  useEffect(() => () => clearInterval(timer.current), [])
+  return { beat, ref }
+}
+
 export function Itinerary() {
   const t = useT()
+  const { beat, ref } = useBeat()
+  const together = beat >= BEATS - 1
   return (
     <section id="how" className="bg-paper px-5 py-20 sm:px-8 lg:py-28" aria-labelledby="how-title">
       <div className="mx-auto max-w-[1320px]">
@@ -164,35 +188,52 @@ export function Itinerary() {
           title={t('Under a minute to showtime')}
           body={t('No downloads, no accounts, no browser extension. A room is a link; whoever has it can sit down.')}
         />
-        <ol className="mt-12 grid gap-8 lg:grid-cols-3 lg:gap-6">
-          {ITINERARY.map((group, i) => (
-            <li key={group.stage} className="flex flex-col" data-reveal style={delay(i)}>
-              <div className="flex items-center gap-3">
-                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-lead font-extrabold text-white shadow-[0_4px_12px_-2px_rgb(51_85_255/0.45)]">
-                  {i + 1}
-                </span>
-                <h3 className="text-lead font-bold">{t(group.stage)}</h3>
-                {i < ITINERARY.length - 1 && (
-                  <span className="ml-2 hidden h-0 flex-1 border-t-2 border-dashed border-room-line lg:block" aria-hidden="true" />
-                )}
-              </div>
-              <ul className="mt-4 flex-1 divide-y divide-line overflow-hidden rounded-[1.25rem] border border-line bg-surface">
-                {group.rows.map(([what, when]) => (
-                  <li key={what} className="flex items-baseline justify-between gap-4 px-5 py-3.5 text-base">
-                    <span>{t(what)}</span>
-                    <span className="tabular shrink-0 text-small font-semibold text-brand">{t(when)}</span>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
+        <ol ref={ref} className="mt-12 grid gap-8 lg:grid-cols-3 lg:gap-6">
+          {ITINERARY.map((group, i) => {
+            const now = beat - i * 3
+            const active = now >= 0 && now < 2
+            return (
+              <li key={group.stage} className="flex flex-col" data-reveal style={delay(i)}>
+                <div className="flex items-center gap-3">
+                  <span
+                    className={cx(
+                      'step-dot grid size-11 shrink-0 place-items-center rounded-full bg-brand text-lead font-extrabold text-white shadow-[0_4px_12px_-2px_rgb(51_85_255/0.45)]',
+                      (active || together) && 'is-active',
+                    )}
+                  >
+                    {i + 1}
+                  </span>
+                  <h3 className="text-lead font-bold">{t(group.stage)}</h3>
+                  {i < ITINERARY.length - 1 && (
+                    <span className="relative ml-2 hidden h-0 flex-1 border-t-2 border-dashed border-room-line lg:block" aria-hidden="true">
+                      <span className={cx('step-trail absolute inset-x-0 -top-0.5 border-t-2 border-dashed border-brand', now >= 2 && 'is-walked')} />
+                      <span className={cx('step-walk absolute inset-x-0 bottom-0', now >= 2 && 'is-walked', now === 2 && 'is-walking')}>
+                        <FriendFace className="absolute right-0 bottom-0 w-8" />
+                      </span>
+                    </span>
+                  )}
+                </div>
+                <ul className="mt-4 flex-1 divide-y divide-line overflow-hidden rounded-[1.25rem] border border-line bg-surface">
+                  {group.rows.map(([what, when], r) => (
+                    <li key={what} className="relative flex items-baseline justify-between gap-4 px-5 py-3.5 text-base">
+                      <span className={cx('step-fill absolute inset-0 bg-brand-soft', now >= r && 'is-done')} aria-hidden="true" />
+                      <span className="relative">{t(what)}</span>
+                      <span className="tabular relative shrink-0 text-small font-semibold text-brand">{t(when)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            )
+          })}
         </ol>
         <p
           className="tabular mt-8 inline-flex items-center gap-3 rounded-full bg-brand-soft px-5 py-2.5 font-semibold text-brand-ink"
           data-reveal
         >
           {t('Everyone on the same frame')}
-          <span className="rounded-full bg-brand px-2.5 py-0.5 text-small text-white">{t('≈ 30 sec')}</span>
+          <span className={cx('step-dot rounded-full bg-brand px-2.5 py-0.5 text-small text-white', together && 'is-active')}>
+            {t('≈ 30 sec')}
+          </span>
         </p>
       </div>
     </section>
@@ -424,7 +465,7 @@ const FAQ: [string, string][] = [
   [
     msg('Which videos can we watch?'),
     msg(
-      'Any YouTube video whose owner allows playing it on other sites. Paste the normal YouTube link, a youtu.be short link, or a Shorts link.',
+      'Any YouTube video whose owner allows playing it on other sites (paste a normal, youtu.be or Shorts link), and videos you upload yourself, with subtitles if you like.',
     ),
   ],
   [
@@ -461,12 +502,36 @@ const FAQ: [string, string][] = [
     msg('A room keeps its recent messages so late arrivals can catch up. Rooms nobody visits for 30 days are deleted with their chat.'),
   ],
   [msg('Does it work on phones?'), msg('Yes, in a current mobile browser. Some phones ask you to tap once before video plays with sound.')],
-  [msg('Does Partello download videos?'), msg("Never. Videos play in YouTube's own player, straight from YouTube.")],
+  [msg('Does Partello download videos?'), msg("Not from YouTube: those videos play in YouTube's own player, straight from YouTube. Films you upload are stored here for your room and deleted later.")],
 ]
+
+/** The question other parts of the page link to. */
+const EXACT = FAQ.findIndex(([q]) => q === 'How exact is the sync?')
+const EXACT_ID = `faq-q-${EXACT}`
+const OPEN_QUESTION = 'partello:open-question'
+
+/** Opens one question and brings it into view. */
+function openQuestion(index: number) {
+  window.dispatchEvent(new CustomEvent(OPEN_QUESTION, { detail: index }))
+}
 
 export function Questions() {
   const t = useT()
   const [open, setOpen] = useState<number | null>(0)
+
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const index = (e as CustomEvent<number>).detail
+      setOpen(index)
+      const button = document.getElementById(`faq-q-${index}`)
+      button?.focus({ preventScroll: true })
+      // The middle of the screen, so the answers folding and unfolding around
+      // it cannot push it out of view.
+      button?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
+    }
+    window.addEventListener(OPEN_QUESTION, onOpen)
+    return () => window.removeEventListener(OPEN_QUESTION, onOpen)
+  }, [])
   return (
     <section id="questions" className="bg-surface px-5 py-20 sm:px-8 lg:py-28" aria-labelledby="faq-title">
       <div className="mx-auto grid max-w-[1320px] gap-10 lg:grid-cols-12">

@@ -121,6 +121,16 @@ brew install cloudflared   # once
 
 The script starts the database, builds the app, opens the tunnel and prints an address like `https://something.trycloudflare.com`. Create your room there and send the invitation. Your computer has to stay on and the address changes on every run.
 
+**Use your own domain.** If your domain uses Cloudflare DNS, the address can stay the same on every run. Set it up once:
+
+```bash
+cloudflared tunnel login
+cloudflared tunnel create partello
+cloudflared tunnel route dns partello watch.example.com
+```
+
+Then put `PARTELLO_HOSTNAME=watch.example.com` in `.env.tunnel` and run `./scripts/tunnel.sh` as usual.
+
 Friends on mobile data usually need a TURN relay for voice and video. Copy `.env.tunnel.example` to `.env.tunnel` and fill in a free [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/) key (or a Metered.ca account); the same file takes a LiveKit Cloud project for bigger calls and a YouTube API key for search and playlists.
 
 ## Deploy

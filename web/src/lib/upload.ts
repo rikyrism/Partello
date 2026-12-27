@@ -4,6 +4,7 @@
 // server says it stopped instead of starting over.
 
 import { ApiError } from './api'
+import { indexFirst } from './mp4'
 import { translate } from '../i18n'
 
 /** Extensions the server accepts; browsers play these everywhere. */
@@ -34,6 +35,39 @@ export interface MediaInfo {
   kbps?: number | null
   height?: number | null
   duration?: number | null
+}
+
+/** An unfinished video that can be watched up to a point already. */
+export interface EarlyInfo {
+  /** Seconds that have arrived so far. */
+  playable: number
+  duration: number
+  info?: MediaInfo
+}
+
+export interface EarlyProgress extends EarlyInfo {
+  id: string
+  /** Seconds the rest of the upload will take at the speed so far. */
+  secondsLeft: number
+}
+
+/** Start watching once this share of the file has arrived … */
+export const EARLY_SHARE = 0.25
+/** … and at least this many seconds of film are there. */
+export const EARLY_SECONDS = 45
+
+/**
+ * Whether watching can start now without catching up with the upload later:
+ * the rest must arrive (with a little to spare) before the film is over.
+ */
+export function canStartEarly(e: EarlyProgress, share: number): boolean {
+  return share >= EARLY_SHARE && e.playable >= EARLY_SECONDS && e.secondsLeft * 1.15 < e.duration
+}
+
+/** The share of the file at which `canStartEarly` will say yes, as a guess. */
+export function earlyStartShare(e: EarlyProgress, share: number): number {
+  const whole = e.secondsLeft / Math.max(0.01, 1 - share)
+  return Math.min(0.99, Math.max(share, EARLY_SHARE, 1 - e.duration / (1.15 * whole)))
 }
 
 export interface Uploaded {
@@ -123,9 +157,13 @@ export async function uploadVideo(
   onProgress: (p: UploadProgress) => void,
   signal?: AbortSignal,
   kind: UploadKind = 'video',
+  /** Told after every piece of a video that can be watched before it is complete. */
+  onEarly?: (e: EarlyProgress) => void,
 ): Promise<Uploaded> {
   const base = `/api/rooms/${encodeURIComponent(slug)}/uploads`
   const auth = { Authorization: `Bearer ${token}` }
+  // With the index in front, the part that has arrived can be played.
+  const data: Blob = kind === 'video' && /\.(mp4|m4v)$/i.test(file.name) ? await indexFirst(file) : file
   const created = await fetch(base, {
     method: 'POST',
     headers: { ...auth, 'Content-Type': 'application/json' },
@@ -141,6 +179,9 @@ export async function uploadVideo(
   let offset = 0
   let failures = 0
   let info: MediaInfo | undefined
+  const started = Date.now()
+  signal?.addEventListener('abort', () => cancelUpload(slug, token, id), { once: true })
+  if (signal?.aborted) cancelUpload(slug, token, id)
   onProgress({ sent: 0, total: file.size })
   while (offset < file.size) {
     const end = Math.min(offset + piece, file.size)
@@ -150,7 +191,7 @@ export async function uploadVideo(
       res = await sendPiece(
         `${base}/${id}?offset=${offset}`,
         token,
-        file.slice(offset, end),
+        data.slice(offset, end),
         (n) => onProgress({ sent: at + n, total: file.size }),
         signal,
       )
@@ -185,8 +226,25 @@ export async function uploadVideo(
     info = (body as { info?: MediaInfo }).info ?? info
     failures = 0
     onProgress({ sent: offset, total: file.size })
+    const early = (body as { early?: EarlyInfo }).early
+    if (early && offset < file.size) {
+      onEarly?.({ ...early, id, secondsLeft: ((Date.now() - started) / 1000 / offset) * (file.size - offset) })
+    }
   }
   return { id, info }
+}
+
+/**
+ * Tells the server to forget an unfinished upload; a room that is already
+ * watching it moves on. Also works while the page is closing. Finished uploads
+ * are not touched.
+ */
+export function cancelUpload(slug: string, token: string, id: string): void {
+  void fetch(`/api/rooms/${encodeURIComponent(slug)}/uploads/${id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+    keepalive: true,
+  }).catch(() => undefined)
 }
 
 export interface MergeParts {

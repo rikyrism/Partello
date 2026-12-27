@@ -90,18 +90,19 @@ async fn reject(mut socket: WebSocket, err: AppError) {
         .await;
 }
 
-/// Per-connection budgets. Generous for humans, tight for scripts.
-struct Limits {
+/// Per-participant budgets. Generous for humans, tight for scripts.
+pub(super) struct Limits {
     any: TokenBucket,
     chat: TokenBucket,
     queue: TokenBucket,
     playback: TokenBucket,
     signal: TokenBucket,
     react: TokenBucket,
+    ask: TokenBucket,
 }
 
-impl Limits {
-    fn new() -> Self {
+impl Default for Limits {
+    fn default() -> Self {
         Self {
             any: TokenBucket::new(60, 30.0),
             chat: TokenBucket::new(6, 1.0),
@@ -109,9 +110,13 @@ impl Limits {
             playback: TokenBucket::new(12, 4.0),
             signal: TokenBucket::new(300, 60.0),
             react: TokenBucket::new(10, 3.0),
+            // It pops up on the host's screen: two at once, then one in 10 s.
+            ask: TokenBucket::new(2, 0.1),
         }
     }
+}
 
+impl Limits {
     fn allow(&mut self, ev: &ClientEvent) -> bool {
         // Call setup bursts ICE candidates; they have their own budget and
         // must not starve chat, pings and playback.
@@ -125,9 +130,11 @@ impl Limits {
             ClientEvent::ChatSend { .. } => self.chat.try_take(),
             ClientEvent::QueueAdd { .. }
             | ClientEvent::QueueAddPlaylist { .. }
+            | ClientEvent::QueueAddUpload { .. }
             | ClientEvent::QueueRemove { .. }
             | ClientEvent::QueueMove { .. } => self.queue.try_take(),
             ClientEvent::React { .. } => self.react.try_take(),
+            ClientEvent::PlaybackAsk { .. } => self.ask.try_take(),
             ClientEvent::SkipVote { .. } | ClientEvent::StartCountdown => self.playback.try_take(),
             ClientEvent::PlaybackControl { .. } | ClientEvent::QueuePlay { .. } | ClientEvent::QueueSkip => self.playback.try_take(),
             _ => true,
@@ -137,9 +144,10 @@ impl Limits {
 
 fn nonce_of(ev: &ClientEvent) -> Option<String> {
     match ev {
-        ClientEvent::ChatSend { nonce, .. } | ClientEvent::QueueAdd { nonce, .. } | ClientEvent::QueueAddPlaylist { nonce, .. } => {
-            nonce.clone()
-        }
+        ClientEvent::ChatSend { nonce, .. }
+        | ClientEvent::QueueAdd { nonce, .. }
+        | ClientEvent::QueueAddPlaylist { nonce, .. }
+        | ClientEvent::QueueAddUpload { nonce, .. } => nonce.clone(),
         _ => None,
     }
 }
@@ -171,7 +179,7 @@ async fn run(app: AppState, slug: String, mut socket: WebSocket) {
     let (mut sink, mut stream) = socket.split();
 
     // Writer: forwards queued frames and sends protocol-level pings.
-    let writer = tokio::spawn(async move {
+    let mut writer = tokio::spawn(async move {
         let mut heartbeat = tokio::time::interval(HEARTBEAT_EVERY);
         heartbeat.tick().await;
         loop {
@@ -191,7 +199,7 @@ async fn run(app: AppState, slug: String, mut socket: WebSocket) {
         let _ = sink.close().await;
     });
 
-    let mut limits = Limits::new();
+    let limits = room.budget(pid);
     let mut malformed = 0u32;
     let mut last_seen = Instant::now();
     let mut close_with: Option<u16> = None;
@@ -232,7 +240,8 @@ async fn run(app: AppState, slug: String, mut socket: WebSocket) {
                 continue;
             }
         };
-        if !limits.allow(&ev) {
+        let allowed = limits.lock().unwrap().allow(&ev);
+        if !allowed {
             let _ = tx.try_send(error_event(&AppError::RateLimited, nonce_of(&ev)));
             continue;
         }
@@ -270,6 +279,9 @@ async fn run(app: AppState, slug: String, mut socket: WebSocket) {
         app.hub.detach(&room, pid, conn_id);
     }
     // Give the writer a moment to flush the close frame.
-    let _ = timeout(Duration::from_secs(2), writer).await;
+    // One that stopped reading must not keep the task and its queue alive.
+    if timeout(Duration::from_secs(2), &mut writer).await.is_err() {
+        writer.abort();
+    }
     tracing::info!(room = %slug, participant = %pid, conn = conn_id, "disconnected");
 }

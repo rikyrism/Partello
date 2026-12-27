@@ -56,11 +56,19 @@ function assertSupported() {
 
 const BASIC_AUDIO: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
 
-export async function getMicrophone(): Promise<MediaStreamTrack> {
+/**
+ * Some sound devices cannot cancel all playback: the browser accepts the
+ * request and then ends the microphone a moment later. The caller then asks
+ * again with `basic`, which is remembered for this visit.
+ */
+let onlyBasic = false
+
+export async function getMicrophone(basic = false): Promise<MediaStreamTrack> {
+  onlyBasic ||= basic
   assertSupported()
   try {
     const stream = await navigator.mediaDevices
-      .getUserMedia({ audio: AUDIO_CONSTRAINTS, video: false })
+      .getUserMedia({ audio: onlyBasic ? BASIC_AUDIO : AUDIO_CONSTRAINTS, video: false })
       .catch((err: unknown) => {
         // A browser that rejects the newer constraints gets the classic set.
         if (err instanceof TypeError || (err instanceof DOMException && err.name === 'OverconstrainedError')) {

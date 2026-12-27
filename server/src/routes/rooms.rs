@@ -153,10 +153,14 @@ pub async fn join_room(
 pub async fn update_settings(
     State(app): State<AppState>,
     Path(slug): Path<String>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     ApiJson(change): ApiJson<SettingsChange>,
 ) -> AppResult<Json<RoomInfo>> {
     let token = bearer(&headers).ok_or(AppError::Unauthorized)?;
+    if !app.limiters.settings.check(&ip(&app, &headers, peer)) {
+        return Err(AppError::RateLimited);
+    }
     let room = app.hub.update_settings(&slug, token, change).await?;
     Ok(Json(room))
 }

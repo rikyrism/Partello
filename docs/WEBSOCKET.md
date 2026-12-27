@@ -40,7 +40,7 @@ Every frame is a JSON object with a `type` field. The Rust types live in `server
 | `playback_ended` | `item_id` | From a controller, or from anyone if the server agrees the video is nearly over |
 | `queue_add` | `url`, `nonce?` | An embeddable YouTube URL; subject to `queue_mode`; max. 100 items |
 | `queue_add_playlist` | `url`, `nonce?` | A YouTube link with `list=`; needs `YOUTUBE_API_KEY` (`limits.playlist_import`). Adds up to 50 playable videos, as many as fit in the queue; the first one starts if nothing is playing. YouTube mixes (`list=RD…`) are rejected. Subject to `queue_mode`. Errors (`invalid_video`, `unavailable`, …) echo the `nonce` |
-| `queue_add_upload` | `upload_id`, `nonce?` | A finished upload of this room (see [API.md](API.md#uploaded-videos-web-app)); needs `limits.uploads`. Subject to `queue_mode`. Errors echo the `nonce` |
+| `queue_add_upload` | `upload_id`, `nonce?` | An upload of this room that is finished, or far enough to play (`early` in the reply to a piece, see [API.md](API.md#uploaded-videos-web-app)); needs `limits.uploads`. Subject to `queue_mode`. Errors echo the `nonce` |
 | `queue_remove` | `item_id` | Host, or whoever added the item if `queue_mode = everyone` |
 | `queue_play` | `item_id` | Playback controller |
 | `queue_move` | `item_id`, `to_index` | Playback controller |
@@ -48,15 +48,17 @@ Every frame is a JSON object with a `type` field. The Rust types live in `server
 | `skip_vote` | `item_id`, `vote` (bool) | Anyone; `vote: false` takes the vote back. Ignored if `item_id` is no longer the current video. Skips at `floor(n/2)+1` votes from the `n` connected participants |
 | `start_countdown` | – | Playback controller, while a video is playing or paused (otherwise `conflict`). Pauses at the current position, then `countdown`; the video plays for everyone 3 seconds later. See `countdown` below |
 | `react` | `emoji` | Only one of 😂 🔥 😱 ❤️ 👏 😭 🤯 👀; anything else is `validation_failed` |
+| `playback_ask` | `action`: `pause`/`play`/`control` | For people who cannot control playback: asks the host to pause, to play, or for control. The host gets `playback_asked`. Ignored when there is nothing to ask for; `conflict` when the host is away |
 | `voice_join` | `muted`, `camera` | Max. `limits.max_voice_participants` people in the call; when full: "The call is full (N people)" |
 | `voice_update` | `muted`, `camera` | Must already be in the call |
 | `voice_leave` | – | |
 | `voice_signal` | `to`, `data` | Both sides in the call; `data.kind` = `description`/`candidate`; max. 24 KB. Only used in mesh mode |
 | `host_transfer` | `to` | Host only |
+| `grant_control` | `participant_id`, `allowed` (bool) | Host only; lets one person control playback, or takes it back. Everyone gets `participant_updated` with the new `can_control` |
 | `kick` | `participant_id` | Host only; the participant is removed, their session revoked, their tabs closed with `4003` |
 | `leave` | – | Leave immediately; the session is revoked |
 
-Per-connection rate limits (token bucket): general 30/second, playback 4/second (`playback_control`, `queue_play`, `queue_skip`, `skip_vote`, `start_countdown`), queue 0.5/second with burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`, `queue_remove`, `queue_move`), reactions 3/second with burst 10, signaling 60/second (burst 300, separate from the general budget). One session has at most 3 connections. Violations are answered with `error` with `code: "rate_limited"`.
+Per-participant rate limits (they survive a reconnect) (token bucket): general 30/second, playback 4/second (`playback_control`, `queue_play`, `queue_skip`, `skip_vote`, `start_countdown`), queue 0.5/second with burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`, `queue_remove`, `queue_move`), reactions 3/second with burst 10, `playback_ask` one in 10 seconds with burst 2, signaling 60/second (burst 300, separate from the general budget). One session has at most 3 connections. Violations are answered with `error` with `code: "rate_limited"`.
 
 Chat timestamps and the 📌 button need nothing extra from the protocol: "📌 12:45" is an ordinary `chat_send`, and clicking a time in the chat sends an ordinary `playback_control` seek (refused as usual for people who cannot control playback).
 
@@ -72,8 +74,9 @@ A participant who loses all their connections is automatically taken out of the 
 | `participant_updated` | `participant` | Host changed (incl. hand-off), connection status, call/mute/camera status |
 | `playback_changed` | `playback`, `actor_id`, `server_time`, `nonce?` | Every playback change; `nonce` = the `queue_add`/`queue_add_playlist`/`queue_add_upload` nonce it completes. `actor_id` is `null` for changes nobody made directly (e.g. a passed skip vote) |
 | `queue_updated` | `queue`, `actor_id`, `nonce?` | Every queue change; `nonce` and `actor_id` as above |
-| `chat_message_created` | `message` (the sender's `nonce` is included) | New message |
+| `chat_message_created` | `message` (the `nonce` goes only to its sender) | New message |
 | `reaction` | `participant_id`, `emoji` | Someone sent a reaction (to everyone, including the sender) |
+| `playback_asked` | `participant_id`, `action` | Only to the host: this person sent `playback_ask` |
 | `countdown` | `start_at` (server ms), `version`, `actor_id` | Right after the `playback_changed` (paused) caused by `start_countdown`. Show 3-2-1 until `start_at`. At `start_at` the server sends `playback_changed` (playing, same position, `actor_id: null`), unless playback changed first: any `playback_changed` with a `version` above this one cancels the countdown, and then nothing more is sent for it |
 | `skip_votes` | `item_id`, `voters` (uuid[]), `skipped` | A skip vote was added or taken back. With `skipped: true` the video was skipped and `queue_updated`/`playback_changed` with `actor_id: null` follow |
 | `voice_signal` | `from`, `data` | WebRTC signaling, for the recipient only (mesh mode) |
@@ -86,12 +89,13 @@ A participant who loses all their connections is automatically taken out of the 
 
 ```jsonc
 // participant
-{ "id": "uuid", "display_name": "Ana", "is_host": true, "connected": true,
+{ "id": "uuid", "display_name": "Ana", "is_host": true, "can_control": false, "connected": true,
   "joined_at": 1793113547445, "voice": { "muted": false, "camera": true } | null }
 
 // playback
 { "item": QueueItem | null, "status": "idle|playing|paused|ended",
-  "position": 12.5, "updated_at": 1793113547445, "version": 7, "duration": 634 | null }
+  "position": 12.5, "updated_at": 1793113547445, "version": 7, "duration": 634 | null,
+  "waiting": true /* only while the room waits for the rest of an upload; it goes on by itself */ }
 
 // queue item
 { "id": "uuid", "video_id": "aqz-KE-bpKQ", "title": "…", "author": "Blender",

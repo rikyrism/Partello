@@ -9,6 +9,9 @@
 #
 # Optional settings (free TURN so calls work on mobile data, LiveKit Cloud,
 # YouTube search) go in .env.tunnel; see .env.tunnel.example.
+#
+# With PARTELLO_HOSTNAME set there, the address is your own domain and stays the
+# same on every run (needs a named Cloudflare tunnel; see the README).
 
 set -euo pipefail
 
@@ -31,6 +34,22 @@ fi
 for cmd in cloudflared cargo npm docker; do
   command -v "$cmd" >/dev/null || { echo "Missing '$cmd'. Install it first (see README)."; exit 1; }
 done
+
+# A named tunnel needs its one-time setup first: fail before the long build.
+PARTELLO_TUNNEL="${PARTELLO_TUNNEL:-partello}"
+if [ -n "${PARTELLO_HOSTNAME:-}" ]; then
+  if [[ ! "$PARTELLO_HOSTNAME" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; then
+    echo "PARTELLO_HOSTNAME must be a bare host name such as watch.example.com (no https://, no path)."
+    exit 1
+  fi
+  if ! cloudflared tunnel info "$PARTELLO_TUNNEL" >/dev/null 2>&1; then
+    echo "No Cloudflare tunnel named '$PARTELLO_TUNNEL' yet. Set it up once:"
+    echo "  cloudflared tunnel login"
+    echo "  cloudflared tunnel create $PARTELLO_TUNNEL"
+    echo "  cloudflared tunnel route dns $PARTELLO_TUNNEL $PARTELLO_HOSTNAME"
+    exit 1
+  fi
+fi
 
 if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
   echo "Port $PORT is already in use. Stop whatever runs there (or set PORT=…)."
@@ -61,24 +80,42 @@ trap cleanup EXIT INT TERM
 
 echo "› Opening Cloudflare tunnel"
 : > "$LOG_DIR/cloudflared.log"
-cloudflared tunnel --no-autoupdate --protocol "${TUNNEL_PROTOCOL:-http2}" --url "http://localhost:$PORT" > "$LOG_DIR/cloudflared.log" 2>&1 &
-TUNNEL_PID=$!
+if [ -n "${PARTELLO_HOSTNAME:-}" ]; then
+  cloudflared tunnel --no-autoupdate --protocol "${TUNNEL_PROTOCOL:-http2}" run \
+    --url "http://localhost:$PORT" "$PARTELLO_TUNNEL" > "$LOG_DIR/cloudflared.log" 2>&1 &
+  TUNNEL_PID=$!
+  URL="https://$PARTELLO_HOSTNAME"
+  CONNECTED=""
+  for _ in $(seq 1 60); do
+    grep -q "Registered tunnel connection" "$LOG_DIR/cloudflared.log" && { CONNECTED=1; break; }
+    kill -0 "$TUNNEL_PID" 2>/dev/null || break
+    sleep 1
+  done
+  if [ -z "$CONNECTED" ]; then
+    echo "Tunnel '$PARTELLO_TUNNEL' did not connect. Log: $LOG_DIR/cloudflared.log"
+    exit 1
+  fi
+else
+  cloudflared tunnel --no-autoupdate --protocol "${TUNNEL_PROTOCOL:-http2}" --url "http://localhost:$PORT" > "$LOG_DIR/cloudflared.log" 2>&1 &
+  TUNNEL_PID=$!
 
-URL=""
-for _ in $(seq 1 60); do
-  URL="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG_DIR/cloudflared.log" | head -1 || true)"
-  [ -n "$URL" ] && break
-  sleep 1
-done
-if [ -z "$URL" ]; then
-  echo "Could not get a tunnel address. Log: $LOG_DIR/cloudflared.log"
-  exit 1
+  URL=""
+  for _ in $(seq 1 60); do
+    URL="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG_DIR/cloudflared.log" | head -1 || true)"
+    [ -n "$URL" ] && break
+    sleep 1
+  done
+  if [ -z "$URL" ]; then
+    echo "Could not get a tunnel address. Log: $LOG_DIR/cloudflared.log"
+    exit 1
+  fi
 fi
 
 echo "› Starting Partello"
 (
   cd "$ROOT/server"
   DATABASE_URL="postgres://partello:partello@localhost:$PG_PORT/partello" \
+  HOST=127.0.0.1 \
   PORT="$PORT" \
   STATIC_DIR="$ROOT/web/dist" \
   ALLOWED_ORIGINS="$URL,http://localhost:$PORT" \

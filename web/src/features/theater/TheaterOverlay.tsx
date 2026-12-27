@@ -3,16 +3,15 @@ import { MessageSquare, MessageSquareOff, SendHorizontal } from 'lucide-react'
 import { useController, useRoom } from '../../room/context'
 import type { MessageEntry } from '../../room/store'
 import { IconButton } from '../../components/Button'
-import { CallControls } from '../call/CallStage'
-import { ReactionBar } from '../reactions/Reactions'
 import { cx, personStyle } from '../../lib/format'
 import { useT } from '../../i18n'
 
 const SHOWN = 7
 
 /**
- * Chat, reactions and the call over the video in theater mode, like a
- * stream overlay. Everything but the controls lets clicks reach the player.
+ * Chat over the video in theater mode, like a stream overlay; reactions and
+ * the call are in the bar below. Everything but the controls lets clicks
+ * reach the player.
  */
 export function TheaterOverlay() {
   const t = useT()
@@ -42,17 +41,11 @@ export function TheaterOverlay() {
           ))}
         </ol>
       )}
-      <div className="pointer-events-auto flex flex-wrap items-end justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 rounded-full bg-paper/90 p-1 shadow-lift backdrop-blur-md">
-          <ReactionBar />
-          <CallControls compact />
-        </div>
-        <div className="flex items-end gap-2">
-          {chatOn && <TheaterComposer />}
-          <IconButton label={chatOn ? t('Hide chat') : t('Show chat')} onClick={() => setChatOn((v) => !v)} className="shadow-lift">
-            {chatOn ? <MessageSquareOff className="size-[18px]" /> : <MessageSquare className="size-[18px]" />}
-          </IconButton>
-        </div>
+      <div className="pointer-events-auto flex items-end gap-2 self-end">
+        {chatOn && <TheaterComposer />}
+        <IconButton label={chatOn ? t('Hide chat') : t('Show chat')} onClick={() => setChatOn((v) => !v)} className="shadow-lift">
+          {chatOn ? <MessageSquareOff className="size-[18px]" /> : <MessageSquare className="size-[18px]" />}
+        </IconButton>
       </div>
     </div>
   )

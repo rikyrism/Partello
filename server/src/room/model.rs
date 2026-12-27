@@ -114,6 +114,9 @@ pub struct Participant {
     pub id: Uuid,
     pub display_name: String,
     pub is_host: bool,
+    /// The host let this person control playback.
+    #[serde(default)]
+    pub can_control: bool,
     /// False while the participant is inside the reconnect grace window.
     pub connected: bool,
     pub joined_at: i64,

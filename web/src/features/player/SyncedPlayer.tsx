@@ -12,8 +12,8 @@
 //  * the server's echo of our own command is applied idempotently (no seek
 //    when already within tolerance).
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Lock, Maximize, Minimize, Pause, Play, RefreshCw, SkipForward, Timer, Volume2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { CloudUpload, Lock, Maximize, Minimize, Pause, Play, RefreshCw, SkipForward, Timer, Volume2 } from 'lucide-react'
 import type { Playback, QueueItem, SubtitleTrack } from '../../realtime/protocol'
 import { useCanControl, useController, useRoom } from '../../room/context'
 import { useToast } from '../../components/Toast'
@@ -25,8 +25,9 @@ import { cx, formatTime } from '../../lib/format'
 import { DRIFT_TOLERANCE, decideCorrection, detectJump, expectedPosition, playerErrorMessage } from './syncMath'
 import { YTState, loadYouTubeApi, type YTPlayer } from './youtubeApi'
 import { FilePlayer } from './filePlayer'
-import { ReactionOverlay } from '../reactions/Reactions'
+import { ReactionOverlay, ReactionPicker } from '../reactions/Reactions'
 import { SkipVoteButton } from './SkipVote'
+import { AskHostButton, askLabel, useAskHost, useHostAsks } from './AskHost'
 import { CountdownOverlay } from './Countdown'
 import { useWakeLock } from './useWakeLock'
 import { CinemaButton } from '../theater/CinemaOverlay'
@@ -45,6 +46,11 @@ export interface TheaterProps {
   /** Cinema mode: only the film; Partello's own bar is hidden. */
   cinema?: boolean
   onToggleCinema?: () => void
+  /** Call buttons, shown in the control bar. */
+  call?: ReactNode
+  /** Size limits for the picture; the bar below keeps the full width. */
+  videoClassName?: string
+  videoStyle?: CSSProperties
 }
 
 export function SyncedPlayer({
@@ -54,6 +60,9 @@ export function SyncedPlayer({
   onToggleTheater,
   cinema = false,
   onToggleCinema,
+  call: callControls,
+  videoClassName,
+  videoStyle,
 }: TheaterProps = {}) {
   const t = useT()
   const ctrl = useController()
@@ -202,6 +211,13 @@ export function SyncedPlayer({
     lastCorrectionRef.current = Date.now()
   }, [ctrl, checkAutoplay])
 
+  useHostAsks()
+  const ask = useAskHost()
+  const askRef = useRef(ask)
+  useEffect(() => {
+    askRef.current = ask
+  })
+
   // Create the YouTube player once.
   useEffect(() => {
     let cancelled = false
@@ -263,6 +279,17 @@ export function SyncedPlayer({
         onStateChange: (state) => file === playerRef.current && onStateChange(state),
         onError: (message) => file === playerRef.current && setVideoError(translate(message)),
         onPlaybackRateChange: (rate) => keepNormalSpeed(file, rate),
+        onUserSeek: (seconds) => {
+          if (file !== playerRef.current || !playbackRef.current?.item) return
+          if (canControlRef.current) {
+            ctrl.control('seek', seconds)
+            suppress(900)
+            lastCorrectionRef.current = Date.now()
+          } else {
+            toast(translate('Only the host can control playback in this room'))
+            apply()
+          }
+        },
       })
       fileRef.current = file
       setFileReady(true)
@@ -288,7 +315,11 @@ export function SyncedPlayer({
         ctrl.control(wantsPlay ? 'play' : 'pause', p.getCurrentTime())
         suppress(900)
       } else {
-        toast(translate('Only the host can control playback in this room'))
+        const wish = wantsPlay ? 'play' : 'pause'
+        toast(translate('Only the host can control playback in this room'), 'info', {
+          label: askLabel(ctrl, wish),
+          onClick: () => askRef.current(wish),
+        })
         apply()
       }
     }
@@ -400,8 +431,14 @@ export function SyncedPlayer({
   useWakeLock(playback?.status === 'playing')
 
   return (
-    <section aria-label={t('Video player')} className={cx('flex flex-col', fill && 'min-h-0 flex-1')}>
-      <div className={cx('relative w-full overflow-hidden bg-black', fill ? 'min-h-0 flex-1' : 'aspect-video')}>
+    <section
+      aria-label={t('Video player')}
+      className={cx('flex flex-col', fill && 'min-h-0 flex-1', !fill && (idle ? 'bg-brand-soft' : 'bg-black'))}
+    >
+      <div
+        className={cx('relative mx-auto w-full overflow-hidden bg-black', fill ? 'min-h-0 flex-1' : cx('aspect-video', videoClassName))}
+        style={fill ? undefined : videoStyle}
+      >
         <div ref={hostRef} className={cx('absolute inset-0 [&>iframe]:size-full', (idle || isFile) && 'invisible')} />
         <video
           ref={videoRef}
@@ -417,6 +454,15 @@ export function SyncedPlayer({
         {idle && <EmptyStage canAdd />}
         <ReactionOverlay />
         <CountdownOverlay />
+        {playback?.waiting && (
+          <p
+            role="status"
+            className="pointer-events-none absolute top-3 left-1/2 inline-flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-2xl bg-black/75 px-4 py-2 text-small font-semibold text-white"
+          >
+            <CloudUpload className="size-4 shrink-0 animate-pulse" aria-hidden="true" />
+            {t('Waiting for the upload to catch up. It goes on by itself.')}
+          </p>
+        )}
         {overlay}
         {loadError && !isFile && (
           <div className="absolute inset-0 grid place-items-center bg-panel p-6 text-center text-room-ink">
@@ -462,6 +508,7 @@ export function SyncedPlayer({
           theater={theater}
           onToggleTheater={onToggleTheater}
           cinemaButton={onToggleCinema ? <CinemaButton on={cinema} onToggle={onToggleCinema} /> : null}
+          call={callControls}
           booster={isFile && !idle ? <BoostButton player={fileRef} /> : null}
         />
       )}
@@ -558,7 +605,7 @@ function BoostButton({ player }: { player: { current: FilePlayer | null } }) {
       aria-label={label}
       title={label}
       className={cx(
-        'tabular inline-flex h-11 shrink-0 items-center gap-1 rounded-full px-3 text-small font-semibold transition-colors',
+        'tabular inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-small font-semibold transition-colors',
         boost > 1 ? 'bg-brand text-white hover:bg-brand' : 'bg-raised text-room-ink hover:bg-room-line',
       )}
     >
@@ -586,7 +633,10 @@ function EmptyStage({ canAdd }: { canAdd: boolean }) {
   )
 }
 
-/** Partello's own controls, outside the YouTube frame. Shows room time, not local time. */
+/**
+ * Partello's own controls, outside the YouTube frame: one bar for the video,
+ * the call and reactions. Shows room time, not local time.
+ */
 function PlaybackBar({
   playback,
   duration,
@@ -595,6 +645,7 @@ function PlaybackBar({
   onToggleTheater,
   cinemaButton,
   booster,
+  call,
 }: {
   playback: Playback | null
   duration: number | null
@@ -603,6 +654,7 @@ function PlaybackBar({
   onToggleTheater?: () => void
   cinemaButton?: ReactNode
   booster?: ReactNode
+  call?: ReactNode
 }) {
   const t = useT()
   const ctrl = useController()
@@ -633,58 +685,79 @@ function PlaybackBar({
   }
 
   return (
-    <div className="flex items-center gap-2 bg-panel px-2 py-2 sm:gap-3 sm:px-3">
-      <IconButton label={playing ? t('Pause for everyone') : t('Play for everyone')} disabled={!hasItem || !canControl} onClick={toggle}>
-        {playing ? <Pause className="size-5" /> : <Play className="size-5" />}
-      </IconButton>
-      <span className="tabular w-[4.5rem] shrink-0 text-right text-small text-room-muted sm:w-24">
-        {formatTime(shown)}
-        <span className="hidden sm:inline"> / {duration ? formatTime(duration) : '–:––'}</span>
-      </span>
-      <input
-        type="range"
-        aria-label={t('Seek')}
-        min={0}
-        max={max}
-        step={0.5}
-        value={Math.min(shown, max)}
-        disabled={!hasItem || !canControl || !duration}
-        onChange={(e) => setScrub(Number(e.target.value))}
-        onPointerUp={commitScrub}
-        onKeyUp={commitScrub}
-        onBlur={() => setScrub(null)}
-        className="h-2 min-w-0 flex-1 cursor-pointer accent-brand disabled:cursor-default disabled:opacity-40"
-      />
-      {canControl ? (
-        <IconButton label={t('Skip to next video')} disabled={!hasItem} onClick={() => ctrl.queueSkip()}>
-          <SkipForward className="size-5" />
+    <div className="flex flex-col gap-1.5 bg-panel px-3 py-2">
+      <div className="flex items-center gap-3">
+        <span className="tabular shrink-0 text-small text-room-muted">{formatTime(shown)}</span>
+        <input
+          type="range"
+          aria-label={t('Seek')}
+          min={0}
+          max={max}
+          step={0.5}
+          value={Math.min(shown, max)}
+          disabled={!hasItem || !canControl || !duration}
+          onChange={(e) => setScrub(Number(e.target.value))}
+          onPointerUp={commitScrub}
+          onKeyUp={commitScrub}
+          onBlur={() => setScrub(null)}
+          className="h-2 min-w-0 flex-1 cursor-pointer accent-brand disabled:cursor-default disabled:opacity-40"
+        />
+        <span className="tabular shrink-0 text-small text-room-muted">{duration ? formatTime(duration) : '–:––'}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {canControl ? (
+          <IconButton
+            size="sm"
+            label={playing ? t('Pause for everyone') : t('Play for everyone')}
+            disabled={!hasItem}
+            onClick={toggle}
+          >
+            {playing ? <Pause className="size-5" /> : <Play className="size-5" />}
+          </IconButton>
+        ) : (
+          <AskHostButton playing={playing} disabled={!hasItem || !!playback?.waiting} />
+        )}
+        {canControl ? (
+          <IconButton size="sm" label={t('Skip to next video')} disabled={!hasItem} onClick={() => ctrl.queueSkip()}>
+            <SkipForward className="size-[18px]" />
+          </IconButton>
+        ) : (
+          <SkipVoteButton />
+        )}
+        {canControl && (
+          <IconButton
+            size="sm"
+            label={t('Start together: count down 3-2-1 for everyone')}
+            disabled={!hasItem}
+            onClick={() => ctrl.startCountdown()}
+          >
+            <Timer className="size-[18px]" />
+          </IconButton>
+        )}
+        <IconButton size="sm" label={t('Re-sync with the room')} onClick={onResync} disabled={!hasItem}>
+          <RefreshCw className="size-[18px]" />
         </IconButton>
-      ) : (
-        <SkipVoteButton />
-      )}
-      {canControl && (
-        <IconButton label={t('Start together: count down 3-2-1 for everyone')} disabled={!hasItem} onClick={() => ctrl.startCountdown()}>
-          <Timer className="size-[18px]" />
-        </IconButton>
-      )}
-      {booster}
-      <IconButton label={t('Re-sync with the room')} onClick={onResync} disabled={!hasItem}>
-        <RefreshCw className="size-[18px]" />
-      </IconButton>
-      {cinemaButton}
-      {onToggleTheater && (
-        <IconButton label={theater ? t('Exit theater mode') : t('Theater mode: full screen with chat')} onClick={onToggleTheater}>
-          {theater ? <Minimize className="size-[18px]" /> : <Maximize className="size-[18px]" />}
-        </IconButton>
-      )}
-      {!canControl && (
-        <span
-          className="hidden items-center gap-1.5 pr-1 text-small text-room-muted md:inline-flex"
-          title={t('The host controls playback')}
-        >
-          <Lock className="size-3.5" aria-hidden="true" /> {t('Host controls playback')}
-        </span>
-      )}
+        {booster}
+        {!canControl && (
+          <span
+            className="hidden items-center gap-1.5 px-1 text-small text-room-muted xl:inline-flex"
+            title={t('The host controls playback')}
+          >
+            <Lock className="size-3.5" aria-hidden="true" /> {t('Host controls playback')}
+          </span>
+        )}
+        {/* On phones the call gets its own row below. */}
+        {call && <div className="order-last flex basis-full justify-center sm:order-none sm:ml-auto sm:basis-auto">{call}</div>}
+        <div className={cx('ml-auto flex items-center gap-1.5', !!call && 'sm:ml-0')}>
+          <ReactionPicker />
+          {cinemaButton}
+          {onToggleTheater && (
+            <IconButton size="sm" label={theater ? t('Exit theater mode') : t('Theater mode: full screen with chat')} onClick={onToggleTheater}>
+              {theater ? <Minimize className="size-[18px]" /> : <Maximize className="size-[18px]" />}
+            </IconButton>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

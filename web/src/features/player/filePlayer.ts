@@ -11,14 +11,25 @@ export interface FilePlayerEvents {
   onStateChange: (state: number) => void
   onError: (message: string) => void
   onPlaybackRateChange: (rate: number) => void
+  /** The person jumped with the video's own controls (told at once, even before the picture is there). */
+  onUserSeek: (seconds: number) => void
 }
 
 /** How long after a click or key press on the video its events count as the user's. */
 const USER_INTENT_MS = 2000
+const RETRIES = 5
+/** A seek that replaced an unfinished one gets this long. */
+const STUCK_SEEK_MS = 1500
 
 export class FilePlayer implements YTPlayer {
   private audio: { ctx: AudioContext; gain: GainNode; limiter: DynamicsCompressorNode } | null = null
   private lastTouch = 0
+  private retries = 0
+  private retryTimer: ReturnType<typeof setTimeout> | undefined
+  private seekPending = false
+  private lastJump = 0
+  private userSeekTimer: ReturnType<typeof setTimeout> | undefined
+  private stuckTimer: ReturnType<typeof setTimeout> | undefined
   private readonly off: () => void
 
   constructor(
@@ -33,7 +44,10 @@ export class FilePlayer implements YTPlayer {
       this.lastTouch = Date.now()
     }
     const offs = [
-      listen('playing', () => events.onStateChange(YTState.PLAYING)),
+      listen('playing', () => {
+        this.retries = 0
+        events.onStateChange(YTState.PLAYING)
+      }),
       // Reaching the end pauses first; that is not someone pressing pause.
       listen('pause', () => !video.ended && events.onStateChange(YTState.PAUSED)),
       listen('ended', () => events.onStateChange(YTState.ENDED)),
@@ -47,8 +61,30 @@ export class FilePlayer implements YTPlayer {
           )
         }
       }),
+      // Jumping past what has been uploaded leaves the browser waiting for data
+      // that is not there, and a jump back waits behind it. Loading again frees it.
+      listen('seeking', () => {
+        clearTimeout(this.stuckTimer)
+        if (this.seekPending) this.stuckTimer = setTimeout(() => video.seeking && this.reload(), STUCK_SEEK_MS)
+        this.seekPending = true
+        clearTimeout(this.userSeekTimer)
+        // Dragging the bar makes many of these; the last one counts.
+        if (Math.abs(video.currentTime - this.lastJump) > 0.1 && this.hasUserFocus()) {
+          this.userSeekTimer = setTimeout(() => events.onUserSeek(video.currentTime), 250)
+        }
+      }),
+      listen('seeked', () => {
+        this.seekPending = false
+        clearTimeout(this.stuckTimer)
+      }),
+      listen('emptied', () => {
+        this.seekPending = false
+        clearTimeout(this.stuckTimer)
+      }),
       listen('ratechange', () => events.onPlaybackRateChange(video.playbackRate)),
-      listen('error', () => events.onError(errorMessage(video.error))),
+      listen('error', () => {
+        if (!this.retry()) events.onError(errorMessage(video.error))
+      }),
     ]
     for (const type of ['pointerdown', 'keydown'] as const) {
       video.addEventListener(type, touched)
@@ -62,14 +98,41 @@ export class FilePlayer implements YTPlayer {
     return document.activeElement === this.video || Date.now() - this.lastTouch < USER_INTENT_MS
   }
 
+  /** A dropped connection: load again at the same spot instead of giving up. */
+  private retry(): boolean {
+    const v = this.video
+    const url = v.getAttribute('src')
+    if (v.error?.code !== MediaError.MEDIA_ERR_NETWORK || !url || this.retries >= RETRIES) return false
+    clearTimeout(this.retryTimer)
+    this.retryTimer = setTimeout(() => v.getAttribute('src') === url && this.reload(), 1000 * 2 ** this.retries++)
+    return true
+  }
+
+  /** Loads the same file again and goes on where it was. */
+  private reload(): void {
+    const v = this.video
+    const at = v.currentTime
+    const playing = !v.paused
+    v.load()
+    v.addEventListener('loadedmetadata', () => (this.jump(at)), { once: true })
+    if (playing) this.playVideo()
+  }
+
+  private jump(seconds: number): void {
+    this.lastJump = seconds
+    this.video.currentTime = seconds
+  }
+
   private load(url: string, start: number): void {
     const v = this.video
+    clearTimeout(this.retryTimer)
+    this.retries = 0
     if (v.getAttribute('src') !== url) {
       v.src = url
       v.load()
     }
-    if (v.readyState >= HTMLMediaElement.HAVE_METADATA) v.currentTime = start
-    else v.addEventListener('loadedmetadata', () => (v.currentTime = start), { once: true })
+    if (v.readyState >= HTMLMediaElement.HAVE_METADATA) this.jump(start)
+    else v.addEventListener('loadedmetadata', () => (this.jump(start)), { once: true })
   }
 
   loadVideoById({ videoId, startSeconds = 0 }: { videoId: string; startSeconds?: number }): void {
@@ -92,7 +155,7 @@ export class FilePlayer implements YTPlayer {
   }
 
   seekTo(seconds: number): void {
-    if (this.video.readyState >= HTMLMediaElement.HAVE_METADATA) this.video.currentTime = seconds
+    if (this.video.readyState >= HTMLMediaElement.HAVE_METADATA) this.jump(seconds)
   }
 
   getCurrentTime(): number {
@@ -175,6 +238,9 @@ export class FilePlayer implements YTPlayer {
 
   destroy(): void {
     this.off()
+    clearTimeout(this.retryTimer)
+    clearTimeout(this.stuckTimer)
+    clearTimeout(this.userSeekTimer)
     this.video.pause()
     this.video.removeAttribute('src')
     this.video.load()

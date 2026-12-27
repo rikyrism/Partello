@@ -18,6 +18,8 @@ const PING_EVERY_MS = 10_000
 const SILENCE_LIMIT_MS = 35_000
 /** How long to wait for any reply after an important send before reconnecting. */
 const PROBE_TIMEOUT_MS = 5_000
+/** How long connecting and the first sync may take together. */
+const OPEN_TIMEOUT_MS = 15_000
 const MAX_BACKOFF_MS = 10_000
 
 export function wsUrl(slug: string): string {
@@ -36,6 +38,7 @@ export class RoomSocket {
   private burstTimers: ReturnType<typeof setTimeout>[] = []
   private lastFrameAt = 0
   private probeTimer: ReturnType<typeof setTimeout> | undefined
+  private openTimer: ReturnType<typeof setTimeout> | undefined
   private readonly onOnline = () => {
     if (!this.ready && !this.stopped) this.reconnectNow()
   }
@@ -76,12 +79,18 @@ export class RoomSocket {
     this.handlers.onStatus(this.attempts === 0 ? 'connecting' : 'reconnecting')
     const ws = new WebSocket(this.url)
     this.ws = ws
+    // Pings start with the first sync; until then this notices a dead network.
+    clearTimeout(this.openTimer)
+    this.openTimer = setTimeout(() => {
+      if (this.ws === ws && !this.ready && !this.stopped) this.reconnectNow()
+    }, OPEN_TIMEOUT_MS)
 
     ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token: this.token } satisfies ClientEvent))
 
     ws.onmessage = (msg) => {
       this.lastFrameAt = Date.now()
       clearTimeout(this.probeTimer)
+      this.probeTimer = undefined
       let event: ServerEvent
       try {
         event = JSON.parse(msg.data as string) as ServerEvent
@@ -94,6 +103,7 @@ export class RoomSocket {
       }
       if (event.type === 'room_state_sync') {
         this.ready = true
+        clearTimeout(this.openTimer)
         this.attempts = 0
         this.clock.seed(event.server_time)
         this.startPings()
@@ -131,8 +141,10 @@ export class RoomSocket {
 
   private reconnectNow(): void {
     clearTimeout(this.retryTimer)
-    this.ws?.close()
+    const old = this.ws
+    this.attempts += 1
     this.open()
+    old?.close()
   }
 
   /**
@@ -168,6 +180,7 @@ export class RoomSocket {
 
   private clearTimers(): void {
     clearTimeout(this.retryTimer)
+    clearTimeout(this.openTimer)
     clearTimeout(this.probeTimer)
     this.probeTimer = undefined
     clearInterval(this.pingTimer)

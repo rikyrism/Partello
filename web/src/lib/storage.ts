@@ -33,8 +33,21 @@ export const storage = {
   getName: () => safe(() => localStorage.getItem(NAME_KEY) ?? '', ''),
   setName: (name: string) => safe(() => localStorage.setItem(NAME_KEY, name), undefined),
 
-  getHostKey: (slug: string) => safe(() => localStorage.getItem(hostKey(slug)), null),
+  getHostKey: (slug: string) => safe(() => localStorage.getItem(hostKey(slug)) ?? sessionStorage.getItem(hostKey(slug)), null),
   setHostKey: (slug: string, key: string) => safe(() => localStorage.setItem(hostKey(slug), key), undefined),
+  clearHostKey: (slug: string) =>
+    safe(() => {
+      localStorage.removeItem(hostKey(slug))
+      sessionStorage.removeItem(hostKey(slug))
+    }, undefined),
+  /**
+   * A host key from a link. Anyone can write such a link, so it never replaces
+   * the key kept here; it is kept for good once the server accepted it.
+   */
+  offerHostKey: (slug: string, key: string) =>
+    safe(() => {
+      if (!localStorage.getItem(hostKey(slug))) sessionStorage.setItem(hostKey(slug), key)
+    }, undefined),
 
   getSession: (slug: string): StoredSession | null =>
     safe(() => {

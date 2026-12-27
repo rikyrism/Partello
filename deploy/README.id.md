@@ -75,7 +75,7 @@ nano deploy/.env
 Isi `DOMAIN`, `PUBLIC_IP`, lalu buat dua rahasia acak:
 
 ```bash
-openssl rand -base64 32   # untuk POSTGRES_PASSWORD
+openssl rand -hex 32      # untuk POSTGRES_PASSWORD
 openssl rand -base64 32   # untuk TURN_SHARED_SECRET
 ```
 

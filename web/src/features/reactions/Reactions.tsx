@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pin } from 'lucide-react'
+import { Pin, SmilePlus } from 'lucide-react'
+import { IconButton } from '../../components/Button'
+import { usePopover } from '../../components/usePopover'
 import { expectedPosition } from '../player/syncMath'
 import { useController, useRoom } from '../../room/context'
 import { REACTIONS } from '../../realtime/protocol'
@@ -60,43 +62,60 @@ export function ReactionOverlay() {
   )
 }
 
-/** One tap per emoji; everyone in the room sees it float over the video. */
-export function ReactionBar({ className }: { className?: string }) {
+/**
+ * One button that opens the emoji and "mark this moment". It stays open while
+ * tapping, so a burst of reactions is easy; clicking elsewhere or Esc closes it.
+ */
+export function ReactionPicker({ className }: { className?: string }) {
   const t = useT()
   const ctrl = useController()
   const connected = useRoom((s) => s.status === 'open')
   const hasVideo = useRoom((s) => s.playback?.status === 'playing' || s.playback?.status === 'paused')
+  const { open, setOpen, root, button, onKeyDown } = usePopover()
 
   // Posts "📌 12:45" in the chat; anyone who controls playback can click it.
   const mark = () => {
     const playback = ctrl.store.getState().playback
     if (playback) ctrl.sendChat(`📌 ${formatTime(expectedPosition(playback, ctrl.clock.now()))}`)
+    setOpen(false)
   }
 
   return (
-    <div role="group" aria-label={t('React')} className={cx('flex items-center', className)}>
-      {REACTIONS.map((emoji) => (
-        <button
-          key={emoji}
-          type="button"
-          disabled={!connected}
-          onClick={() => ctrl.react(emoji)}
-          aria-label={t('React with {emoji}', { emoji })}
-          className="grid size-9 place-items-center rounded-full text-lg transition-[transform,background-color] hover:scale-125 hover:bg-raised active:scale-95 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
+    <div ref={root} className={cx('relative', className)} onKeyDown={onKeyDown}>
+      <IconButton ref={button} label={t('React')} size="sm" active={open} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <SmilePlus className="size-[18px]" />
+      </IconButton>
+      {open && (
+        <div
+          role="group"
+          aria-label={t('React')}
+          className="pop-in absolute right-0 bottom-full z-40 mb-2 w-52 rounded-2xl border border-room-line bg-panel p-2 text-room-ink shadow-pop"
         >
-          {emoji}
-        </button>
-      ))}
-      <button
-        type="button"
-        disabled={!connected || !hasVideo}
-        onClick={mark}
-        aria-label={t('Mark this moment in the chat')}
-        title={t('Mark this moment in the chat')}
-        className="grid size-9 place-items-center rounded-full text-room-muted transition-colors hover:text-room-ink focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
-      >
-        <Pin className="size-4" aria-hidden="true" />
-      </button>
+          <div className="grid grid-cols-4">
+            {REACTIONS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                disabled={!connected}
+                onClick={() => ctrl.react(emoji)}
+                aria-label={t('React with {emoji}', { emoji })}
+                className="grid h-11 place-items-center rounded-xl text-xl transition-[transform,background-color] hover:bg-raised active:scale-90 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            disabled={!connected || !hasVideo}
+            onClick={mark}
+            className="mt-1 flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-small font-semibold hover:bg-raised focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
+          >
+            <Pin className="size-4 shrink-0 text-room-muted" aria-hidden="true" />
+            {t('Mark this moment in the chat')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

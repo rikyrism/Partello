@@ -1114,3 +1114,292 @@ async fn uploaded_videos_play_and_seek() {
 
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// A real film with its index first, made by ffmpeg; `None` when it is not installed.
+fn film(dir: &std::path::Path) -> Option<Vec<u8>> {
+    std::fs::create_dir_all(dir).unwrap();
+    let out = dir.join("source.mp4");
+    let ok = std::process::Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=24:d=120"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=120",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-c:a",
+            "aac",
+        ])
+        .args(["-movflags", "+faststart"])
+        .arg(&out)
+        .status()
+        .is_ok_and(|s| s.success());
+    ok.then(|| std::fs::read(&out).unwrap())
+}
+
+#[tokio::test]
+async fn videos_play_while_they_are_uploaded() {
+    let dir = std::env::temp_dir().join(format!("partello-early-{}", uuid::Uuid::new_v4()));
+    let Some(video) = film(&dir) else { return };
+    let mut config = Config::for_tests();
+    config.uploads = Some(partello::uploads::UploadConfig {
+        dir: dir.clone(),
+        max_file_bytes: 512 * 1024 * 1024,
+        max_total_bytes: 1024 * 1024 * 1024,
+        ttl: Duration::from_secs(3600),
+        ffmpeg: "ffmpeg".into(),
+    });
+    let s = spawn_with(config).await;
+    let (slug, host_key) = s.create_room("Host").await;
+    let (token, _) = s.join(&slug, "Host", Some(&host_key)).await;
+    let (guest_token, _) = s.join(&slug, "Guest", None).await;
+    let (mut ws, _) = s.socket(&slug, &token).await;
+    let auth = format!("Bearer {token}");
+    let base = s.url(&format!("/api/rooms/{slug}/uploads"));
+    let start = async || {
+        let r = s.http.post(&base).header("authorization", &auth);
+        let r = r.json(&json!({ "name": "Film.mp4", "size": video.len() })).send().await.unwrap();
+        r.json::<Value>().await.unwrap()["id"].as_str().unwrap().to_string()
+    };
+    let put = async |id: &str, from: usize, to: usize| {
+        let r = s.http.put(format!("{base}/{id}?offset={from}")).header("authorization", &auth);
+        let r = r.body(video[from..to].to_vec()).send().await.unwrap();
+        assert_eq!(r.status(), 200);
+        r.json::<Value>().await.unwrap()
+    };
+
+    let id = start().await;
+    let media = s.url(&format!("/api/media/{id}.mp4"));
+    // Too little: not servable, not queueable.
+    assert!(put(&id, 0, 1000).await.get("early").is_none());
+    assert_eq!(s.http.get(&media).send().await.unwrap().status(), 404);
+    send(&mut ws, json!({ "type": "queue_add_upload", "upload_id": id })).await;
+    assert_eq!(next_of(&mut ws, "error").await["code"], "invalid_video");
+
+    let half = video.len() / 2;
+    let p = put(&id, 1000, half).await;
+    let playable = p["early"]["playable"].as_f64().unwrap();
+    assert!(playable > 30.0 && playable < 90.0, "{p}");
+    assert!((p["early"]["duration"].as_f64().unwrap() - 120.0).abs() < 1.0);
+    assert_eq!(p["early"]["info"]["video_ok"], true);
+    send(&mut ws, json!({ "type": "queue_add_upload", "upload_id": id })).await;
+    let changed = next_of(&mut ws, "playback_changed").await;
+    assert_eq!(changed["playback"]["item"]["title"], "Film");
+
+    // What is here comes at once, at the final size.
+    let r = s.http.get(&media).header("range", "bytes=10-1009").send().await.unwrap();
+    assert_eq!(r.status(), 206);
+    assert_eq!(r.headers()["content-range"], format!("bytes 10-1009/{}", video.len()));
+    assert_eq!(r.bytes().await.unwrap().as_ref(), &video[10..1010]);
+
+    // A viewer who gets ahead waits for the rest and then receives it intact.
+    let all = tokio::spawn(s.http.get(&media).send());
+    let late = tokio::spawn(s.http.get(&media).header("range", format!("bytes={}-", half + 5000)).send());
+
+    // Seeking past the end of what is here holds the room there.
+    send(&mut ws, json!({ "type": "playback_control", "action": "seek", "position": 110.0 })).await;
+    let moved = next_of(&mut ws, "playback_changed").await;
+    assert!(moved["playback"]["position"].as_f64().unwrap() < playable, "{moved}");
+    let held = next_of(&mut ws, "playback_changed").await;
+    assert_eq!(held["playback"]["waiting"], true);
+    assert!((held["playback"]["position"].as_f64().unwrap() - (playable - 8.0)).abs() < 0.1);
+
+    // Only its owner can cancel an upload.
+    let r = s.http.delete(format!("{base}/{id}"));
+    let r = r.header("authorization", format!("Bearer {guest_token}")).send().await.unwrap();
+    assert_eq!(r.status(), 403);
+
+    assert_eq!(put(&id, half, video.len()).await["done"], true);
+    assert_eq!(all.await.unwrap().unwrap().bytes().await.unwrap(), video);
+    assert_eq!(late.await.unwrap().unwrap().bytes().await.unwrap(), &video[half + 5000..]);
+    s.app.hub.follow_uploads();
+    let on = next_of(&mut ws, "playback_changed").await;
+    assert_eq!(on["playback"]["status"], "playing");
+    assert!(on["playback"].get("waiting").is_none());
+    assert_eq!(s.http.get(&media).send().await.unwrap().bytes().await.unwrap(), video);
+
+    // Cancelling one that is on screen clears it for everyone and ends downloads.
+    send(&mut ws, json!({ "type": "queue_skip" })).await;
+    next_of(&mut ws, "playback_changed").await;
+    let id = start().await;
+    put(&id, 0, half).await;
+    send(&mut ws, json!({ "type": "queue_add_upload", "upload_id": id })).await;
+    next_of(&mut ws, "playback_changed").await;
+    let open = s.http.get(s.url(&format!("/api/media/{id}.mp4"))).send().await.unwrap();
+    let r = s
+        .http
+        .delete(format!("{base}/{id}"))
+        .header("authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 204);
+    assert_eq!(next_of(&mut ws, "playback_changed").await["playback"]["status"], "idle");
+    assert!(open.bytes().await.is_err());
+    assert_eq!(
+        s.http.get(s.url(&format!("/api/media/{id}.mp4"))).send().await.unwrap().status(),
+        404
+    );
+    assert!(!dir.join(format!("{id}.part")).exists());
+
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn pin_guesses_sent_at_once_and_idle_rooms_do_not_reset_the_lock() {
+    let mut config = Config::for_tests();
+    config.limits.idle_room_ttl = Duration::ZERO;
+    let s = spawn_with(config).await;
+    let (_, body) = s.post("/api/rooms", json!({ "display_name": "Nita", "pin": "0420" })).await;
+    let slug = body["room"]["slug"].as_str().unwrap().to_string();
+    let hub = &s.app.hub;
+    let ip = |n: u8| std::net::IpAddr::from([198, 51, 100, n]);
+    let code = async |pin: &'static str, n: u8| {
+        hub.join(&slug, "G", None, Some(pin), ip(n))
+            .await
+            .err()
+            .map(|e| e.code().to_string())
+    };
+    // The right PIN gives its attempt back.
+    for n in 0..5 {
+        assert_eq!(code("0420", n).await, None);
+    }
+    let guesses = (0..30u8).map(|n| code("1111", 100 + n));
+    let codes = futures_util::future::join_all(guesses).await;
+    let wrong = codes.iter().filter(|c| c.as_deref() == Some("wrong_pin")).count();
+    assert_eq!(wrong, partello::realtime::hub::PIN_LOCK_AFTER as usize, "{codes:?}");
+    // Letting the room go idle and load again keeps it locked.
+    let (idle, _) = s.create_room("Other").await;
+    hub.load(&idle).await.ok().unwrap();
+    hub.maintenance().await;
+    assert!(!hub.is_live(&idle));
+    assert_eq!(code("0420", 200).await.as_deref(), Some("pin_locked"));
+}
+
+#[tokio::test]
+async fn a_kick_also_ends_spare_sessions() {
+    let s = spawn().await;
+    let (slug, host_key) = s.create_room("Host").await;
+    let ip = |n: u8| std::net::IpAddr::from([198, 51, 100, n]);
+    let hub = &s.app.hub;
+    let join = async |name: &'static str, key: Option<&str>, n: u8| hub.join(&slug, name, key, None, ip(n)).await.ok().unwrap();
+    let host = join("Host", Some(&host_key), 1).await;
+    let (mut ws, _) = s.socket(&slug, &host.token).await;
+    let bad = join("Bad", None, 2).await;
+    let spare = join("Spare", None, 2).await;
+    let housemate = join("Housemate", None, 2).await;
+    let _bad = s.socket(&slug, &bad.token).await;
+    let _mate = s.socket(&slug, &housemate.token).await;
+    send(&mut ws, json!({ "type": "kick", "participant_id": bad.participant_id })).await;
+    next_of(&mut ws, "participant_left").await;
+    assert!(hub.authenticate(&slug, &bad.token).is_err());
+    assert!(hub.authenticate(&slug, &spare.token).is_err());
+    // Someone who is in the room from the same address stays and can reconnect.
+    let (_again, sync) = s.socket(&slug, &housemate.token).await;
+    assert_eq!(sync["type"], "room_state_sync");
+}
+
+#[tokio::test]
+async fn reconnecting_does_not_refill_the_chat_budget() {
+    let s = spawn().await;
+    let (slug, _) = s.create_room("Host").await;
+    let (token, _) = s.join(&slug, "Chatty", None).await;
+    let (mut a, _) = s.socket(&slug, &token).await;
+    for n in 0..6 {
+        send(&mut a, json!({ "type": "chat_send", "body": format!("m{n}") })).await;
+        next_of(&mut a, "chat_message_created").await;
+    }
+    drop(a);
+    let (mut b, _) = s.socket(&slug, &token).await;
+    for n in 0..3 {
+        send(&mut b, json!({ "type": "chat_send", "body": format!("x{n}") })).await;
+    }
+    assert_eq!(next_of(&mut b, "error").await["code"], "rate_limited");
+}
+
+#[tokio::test]
+async fn nonces_reach_only_their_sender() {
+    let s = spawn().await;
+    let (_, mut host, mut guest, _, _) = s.pair().await;
+    send(&mut host, json!({ "type": "chat_send", "body": "hi", "nonce": "n1" })).await;
+    assert_eq!(next_of(&mut host, "chat_message_created").await["message"]["nonce"], "n1");
+    let seen = next_of(&mut guest, "chat_message_created").await;
+    assert_eq!(seen["message"]["body"], "hi");
+    assert!(seen["message"].get("nonce").is_none_or(Value::is_null));
+    // A refused upload says which request it answers.
+    let id = uuid::Uuid::new_v4();
+    send(&mut host, json!({ "type": "queue_add_upload", "upload_id": id, "nonce": "n2" })).await;
+    assert_eq!(next_of(&mut host, "error").await["nonce"], "n2");
+}
+
+#[tokio::test]
+async fn missing_build_files_are_not_the_page() {
+    let dir = std::env::temp_dir().join(format!("partello-web-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    std::fs::write(
+        dir.join("index.html"),
+        r#"<meta property="og:title" content="Watch together. Wherever." /><img src="__ORIGIN__/og.png">"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("assets/a-1.js"), "1").unwrap();
+    let mut config = Config::for_tests();
+    config.static_dir = Some(dir.clone());
+    config.public_base_url = "https://watch.example.com".into();
+    let s = spawn_with(config).await;
+    let get = async |path: &str| {
+        let r = s.http.get(s.url(path)).send().await.unwrap();
+        let cache = r.headers().get("cache-control").map(|v| v.to_str().unwrap().to_string());
+        (r.status().as_u16(), cache.unwrap_or_default())
+    };
+    assert_eq!(get("/r/abc").await, (200, "no-cache".into()));
+    let text = async |path: &str| s.http.get(s.url(path)).send().await.unwrap().text().await.unwrap();
+    let home = text("/").await;
+    assert!(home.contains("https://watch.example.com/og.png") && home.contains("Watch together. Wherever."));
+    assert!(text("/r/abc").await.contains("You're invited"));
+    let (status, cache) = get("/assets/a-1.js").await;
+    assert!(status == 200 && cache.contains("immutable"));
+    let (status, cache) = get("/assets/a-2.js").await;
+    assert!(status == 404 && !cache.contains("immutable"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn upload_pieces_need_a_session_before_their_bytes() {
+    let s = spawn().await;
+    let (slug, _) = s.create_room("Host").await;
+    // The body never comes: only a server that answers first sends a reply.
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut tcp = TcpStream::connect(s.addr).await.unwrap();
+    let id = uuid::Uuid::new_v4();
+    let head = format!(
+        "PUT /api/rooms/{slug}/uploads/{id}?offset=0 HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer pts_wrong\r\nContent-Length: 16000000\r\n\r\n"
+    );
+    tcp.write_all(head.as_bytes()).await.unwrap();
+    let mut reply = [0u8; 12];
+    tokio::time::timeout(Duration::from_secs(5), tcp.read_exact(&mut reply))
+        .await
+        .expect("answered")
+        .unwrap();
+    assert_eq!(&reply, b"HTTP/1.1 401");
+}
+
+#[tokio::test]
+async fn stored_chat_is_trimmed() {
+    let store = Store::memory();
+    let s = spawn_on(Config::for_tests(), store.clone()).await;
+    let (slug, _) = s.create_room("Host").await;
+    let room = s.app.hub.load(&slug).await.ok().unwrap().id;
+    let (token, _) = s.join(&slug, "A", None).await;
+    let (mut ws, _) = s.socket(&slug, &token).await;
+    for n in 0..5 {
+        send(&mut ws, json!({ "type": "chat_send", "body": format!("m{n}") })).await;
+        next_of(&mut ws, "chat_message_created").await;
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    store.trim_chat(room, 2).await.unwrap();
+    let left: Vec<String> = store.recent_chat(room, 100).await.unwrap().into_iter().map(|m| m.body).collect();
+    assert_eq!(left, ["m3", "m4"]);
+}

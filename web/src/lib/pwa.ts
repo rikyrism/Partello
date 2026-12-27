@@ -77,7 +77,7 @@ export async function unsubscribeRoom(slug: string, token: string): Promise<void
 /** A system notification while the tab is in the background (mentions). */
 export async function notifyLocally(title: string, body: string, tag: string): Promise<void> {
   if (!('Notification' in window) || Notification.permission !== 'granted') return
-  const options = { body, tag, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png' }
+  const options = { body, tag, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', data: { url: location.pathname } }
   try {
     const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined
     if (reg) await reg.showNotification(title, options)

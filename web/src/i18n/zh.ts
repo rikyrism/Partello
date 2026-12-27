@@ -161,8 +161,8 @@ export const zh: Record<string, string> = {
   'Do my friends need to sign up?': '我的朋友需要注册吗？',
   'No. They open the invite link, type a name, and they are in.': '不需要。打开邀请链接、输入名字，就能进入。',
   'Which videos can we watch?': '可以看哪些视频？',
-  'Any YouTube video whose owner allows playing it on other sites. Paste the normal YouTube link, a youtu.be short link, or a Shorts link.':
-    '任何允许在其他网站播放的 YouTube 视频。粘贴普通 YouTube 链接、youtu.be 短链接或 Shorts 链接都可以。',
+  "Any YouTube video whose owner allows playing it on other sites (paste a normal, youtu.be or Shorts link), and videos you upload yourself, with subtitles if you like.":
+    "任何允许在其他网站播放的 YouTube 视频（粘贴普通、youtu.be 或 Shorts 链接），以及你自己上传的视频，还可以配字幕。",
   'Why does a video refuse to play?': '为什么有些视频无法播放？',
   "Some owners block embedding, and private or removed videos can't play anywhere. Partello checks this when you add a link and tells you straight away.":
     '有些视频所有者禁止嵌入播放，私密或已删除的视频在哪里都无法播放。Partello 会在你添加链接时检查并立即告诉你。',
@@ -187,7 +187,8 @@ export const zh: Record<string, string> = {
   'Yes, in a current mobile browser. Some phones ask you to tap once before video plays with sound.':
     '可以，使用较新的手机浏览器即可。部分手机需要先点一下，视频才能有声播放。',
   'Does Partello download videos?': 'Partello 会下载视频吗？',
-  "Never. Videos play in YouTube's own player, straight from YouTube.": '从不。视频在 YouTube 自己的播放器中直接从 YouTube 播放。',
+  "Not from YouTube: those videos play in YouTube's own player, straight from YouTube. Films you upload are stored here for your room and deleted later.":
+    "不会从 YouTube 下载：这些视频直接在 YouTube 自己的播放器中播放。你上传的影片会存放在这里供房间观看，之后会被删除。",
 
   // ---- landing: closing + footer
   'Start a room': '开个房间',
@@ -240,7 +241,7 @@ export const zh: Record<string, string> = {
   Connecting: '正在连接',
   Reconnecting: '正在重连',
   Offline: '离线',
-  'Connection: {state}': '连接：{state}',
+  'In the room: {names}': '房间里有：{names}',
   'Invite link copied. Send it to your friends.': '邀请链接已复制，发给你的朋友吧。',
   'Copy this link: {link}': '复制此链接：{link}',
   'Room settings saved': '房间设置已保存',
@@ -248,7 +249,6 @@ export const zh: Record<string, string> = {
   'Room name': '房间名称',
   'Who can play, pause and skip': '谁可以播放、暂停和跳过',
   'Who can add videos': '谁可以添加视频',
-  'Join the call to talk while you watch.': '加入通话，边看边聊。',
   "Use headphones so the video doesn't leak into your microphone.": '请使用耳机，以免视频声音传进麦克风。',
 
   // ---- player
@@ -266,6 +266,29 @@ export const zh: Record<string, string> = {
   'Re-sync with the room': '与房间重新同步',
   'The host controls playback': '由房主控制播放',
   'Host controls playback': '房主控制播放',
+  'the host': '房主',
+  'The host': '房主',
+  'Ask {name} to pause': '请 {name} 暂停',
+  'Ask {name} to play': '请 {name} 播放',
+  'Asked. {name} sees it right away.': '已发出请求，{name} 会马上看到。',
+  'Only the host can pause in this room.': '在这个房间里只有房主可以暂停，可以请房主帮忙。',
+  'Only the host can press play in this room.': '在这个房间里只有房主可以播放，可以请房主帮忙。',
+  '{name} asks to pause': '{name} 想暂停一下',
+  '{name} asks to play': '{name} 想继续播放',
+  'Play': '播放',
+  'The host is not here right now': '房主现在不在房间里',
+  'You can control playback now': '你现在可以控制播放了',
+  '{name} can control playback now': '{name} 现在可以控制播放了',
+  'The host controls playback again': '播放控制权已回到房主',
+  '{name} no longer controls playback': '{name} 不再控制播放',
+  'Ask for the controls': '请求控制权',
+  '{name} asks to control playback': '{name} 想控制播放',
+  'Allow': '允许',
+  'Controls playback too': '也可控制播放',
+  'Take the controls back from {name}': '收回 {name} 的控制权',
+  'Let {name} control playback': '允许 {name} 控制播放',
+  'Only the host can decide who controls playback': '只有房主可以决定谁能控制播放',
+  'Make {name} the host': '让 {name} 当房主',
   'Only the host can control playback in this room': '在这个房间里只有房主可以控制播放',
   'Playback speed stays at 1× so everyone keeps watching together': '播放速度保持 1×，以便大家一起观看',
 
@@ -663,4 +686,16 @@ export const zh: Record<string, string> = {
   // ---- cinema mode
   'Leave cinema mode': '退出影院模式',
   'Cinema mode: only the film, chat pops up briefly': '影院模式：只看电影，聊天短暂弹出',
+  'What a room looks like': '房间的样子',
+  // ---- watching while uploading
+  'Waiting for the upload to catch up. It goes on by itself.': '正在等待上传跟上，稍后会自动继续。',
+  'Upload complete: {name}': '上传完成：{name}',
+  'Show the upload': '显示上传进度',
+  'Hide (the upload goes on)': '隐藏（上传会继续）',
+  'In the queue already: watch while the rest uploads. Keep this tab open.': '已加入队列：可以边看边上传其余部分。请不要关闭此标签页。',
+  'Watching starts by itself at about {pct}%, so the film does not catch up with the upload.': '大约到 {pct}% 时会自动开始播放，以免播放赶上上传进度。',
+  'Start now anyway': '现在就开始',
+  'Still receiving the last piece of that upload': '仍在接收该上传的上一个分块',
+  'The connection stalled; send that piece again': '连接停滞，请重新发送该分块',
+  'The server is busy; try again in a moment': '服务器繁忙，请稍后再试',
 }

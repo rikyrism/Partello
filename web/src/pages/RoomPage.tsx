@@ -20,7 +20,7 @@ type Fatal = 'not_found' | 'room_full' | 'kicked' | 'too_many_tabs' | null
 function captureHostKey(slug: string) {
   const match = /(?:^|[#&])host=([A-Za-z0-9_-]+)/.exec(window.location.hash)
   if (match?.[1]) {
-    storage.setHostKey(slug, match[1])
+    storage.offerHostKey(slug, match[1])
     history.replaceState(null, '', window.location.pathname + window.location.search)
   }
 }
@@ -44,7 +44,14 @@ export function RoomPage() {
 
   const joinAs = useCallback(
     async (name: string, pin?: string) => {
-      const res = await api.joinRoom(slug, name, storage.getHostKey(slug), pin)
+      const key = storage.getHostKey(slug)
+      const res = await api.joinRoom(slug, name, key, pin).catch((err) => {
+        // With a valid key no PIN is asked: this one is wrong.
+        if (key && err instanceof ApiError && (err.code === 'pin_required' || err.code === 'wrong_pin')) storage.clearHostKey(slug)
+        throw err
+      })
+      if (key && res.is_creator) storage.setHostKey(slug, key)
+      else if (key) storage.clearHostKey(slug)
       const next = { token: res.session_token, participantId: res.participant_id, displayName: name, pin }
       storage.setName(name)
       storage.setSession(slug, next)

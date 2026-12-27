@@ -29,6 +29,8 @@ export interface Participant {
   id: string
   display_name: string
   is_host: boolean
+  /** The host let this person control playback. */
+  can_control?: boolean
   connected: boolean
   joined_at: number
   voice: VoiceState | null
@@ -68,6 +70,8 @@ export interface Playback {
   updated_at: number
   version: number
   duration: number | null
+  /** Paused by the server until more of an unfinished upload has arrived. */
+  waiting?: boolean
 }
 
 export interface ReplyRef {
@@ -141,12 +145,16 @@ export type ServerEvent =
   | { type: 'chat_message_created'; message: ChatMessage }
   | { type: 'voice_signal'; from: string; data: SignalData }
   | { type: 'room_settings_changed'; room: RoomInfo }
+  | { type: 'playback_asked'; participant_id: string; action: AskAction }
   | { type: 'reaction'; participant_id: string; emoji: string }
   | { type: 'skip_votes'; item_id: string; voters: string[]; skipped: boolean }
   | { type: 'call_token'; url: string; token: string }
   | { type: 'countdown'; start_at: number; version: number; actor_id: string }
   | { type: 'pong'; t: number; server_time: number }
   | { type: 'error'; code: string; message: string; nonce?: string }
+
+/** What a viewer can ask the host for. */
+export type AskAction = 'play' | 'pause' | 'control'
 
 export type PlaybackAction = 'play' | 'pause' | 'seek'
 
@@ -170,6 +178,8 @@ export type ClientEvent =
   | { type: 'voice_signal'; to: string; data: SignalData }
   | { type: 'host_transfer'; to: string }
   | { type: 'kick'; participant_id: string }
+  | { type: 'playback_ask'; action: AskAction }
+  | { type: 'grant_control'; participant_id: string; allowed: boolean }
   | { type: 'react'; emoji: string }
   | { type: 'skip_vote'; item_id: string; vote: boolean }
   | { type: 'start_countdown' }

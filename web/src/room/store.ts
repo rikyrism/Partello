@@ -72,6 +72,7 @@ export type RoomAction =
   | { type: 'status'; status: SocketStatus }
   | { type: 'chat_pending'; message: ChatMessage }
   | { type: 'chat_failed'; nonce: string }
+  | { type: 'chat_discard'; id: string }
 
 let systemSeq = 0
 function system(note: Note, at: number): SystemEntry {
@@ -94,6 +95,8 @@ export function describeChange(before: Participant, after: Participant, isSelf: 
   const name = after.display_name
   const n = (self: string, other: string): Note => (isSelf ? { text: self } : { text: other, vars: { name } })
   const notes: Note[] = []
+  if (!before.can_control && after.can_control) notes.push(n('You can control playback now', '{name} can control playback now'))
+  if (before.can_control && !after.can_control) notes.push(n('The host controls playback again', '{name} no longer controls playback'))
   if (!before.is_host && after.is_host) notes.push(n('You are now the host', '{name} is now the host'))
   const b = before.voice
   const a = after.voice
@@ -123,6 +126,9 @@ export function reduce(state: RoomState, action: RoomAction): RoomState {
           e.kind === 'message' && e.pending && e.message.nonce === action.nonce ? { ...e, pending: false, failed: true } : e,
         ),
       }
+
+    case 'chat_discard':
+      return { ...state, chat: state.chat.filter((e) => e.kind !== 'message' || !e.failed || e.message.id !== action.id) }
 
     case 'server':
       return applyServer(state, action.event, action.at ?? Date.now())

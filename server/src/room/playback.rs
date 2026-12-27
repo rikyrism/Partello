@@ -35,6 +35,10 @@ pub struct Playback {
     pub version: u64,
     /// Reported by the first client whose player loaded the video.
     pub duration: Option<f64>,
+    /// Paused by the server because the video is still being uploaded and the
+    /// room caught up with it; it continues by itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
 }
 
 impl Playback {
@@ -46,6 +50,7 @@ impl Playback {
             updated_at: now,
             version: 0,
             duration: None,
+            waiting: false,
         }
     }
 
@@ -65,6 +70,7 @@ impl Playback {
     fn bump(&mut self, now: i64) {
         self.updated_at = now;
         self.version += 1;
+        self.waiting = false;
     }
 
     pub fn has_item(&self) -> bool {
@@ -109,6 +115,21 @@ impl Playback {
         self.item = Some(item);
         self.duration = None;
         self.status = if autoplay { PlayStatus::Playing } else { PlayStatus::Paused };
+        self.bump(now);
+    }
+
+    /// Pauses at `position` until more of the video has been uploaded.
+    pub fn wait_for_upload(&mut self, position: f64, now: i64) {
+        self.pause(position, now);
+        self.waiting = true;
+    }
+
+    /// Back to an empty screen.
+    pub fn clear(&mut self, now: i64) {
+        self.item = None;
+        self.duration = None;
+        self.position = 0.0;
+        self.status = PlayStatus::Idle;
         self.bump(now);
     }
 

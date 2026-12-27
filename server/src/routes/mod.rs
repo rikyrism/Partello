@@ -7,14 +7,15 @@ pub mod uploads;
 
 use axum::{
     Router,
-    extract::DefaultBodyLimit,
-    http::{HeaderName, HeaderValue, Method, header},
+    extract::{DefaultBodyLimit, State},
+    http::{HeaderName, HeaderValue, Method, StatusCode, Uri, header},
+    response::{Html, IntoResponse, Response},
     routing::{get, patch, post},
 };
 use tower_http::{
     cors::{AllowOrigin, CorsLayer},
     request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer},
-    services::{ServeDir, ServeFile},
+    services::ServeDir,
     set_header::SetResponseHeaderLayer,
     trace::TraceLayer,
 };
@@ -80,6 +81,25 @@ async fn cache_headers(req: axum::extract::Request, next: axum::middleware::Next
     res
 }
 
+/// The web app's page. Link previews need full addresses, which only the
+/// running server knows; a room link is announced as an invitation.
+async fn page(State(app): State<AppState>, uri: Uri) -> Response {
+    let Some(dir) = &app.config.static_dir else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(html) = tokio::fs::read_to_string(dir.join("index.html")).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let mut html = html.replace("__ORIGIN__", &app.config.public_base_url);
+    if uri.path().starts_with("/r/") {
+        html = html.replace(
+            r#"og:title" content="Watch together. Wherever.""#,
+            r#"og:title" content="You're invited to watch together""#,
+        );
+    }
+    Html(html).into_response()
+}
+
 pub fn router(app: AppState) -> Router {
     let x_request_id = HeaderName::from_static("x-request-id");
 
@@ -96,9 +116,7 @@ pub fn router(app: AppState) -> Router {
         .route("/rooms/{slug}/uploads/merge", post(uploads::merge))
         .route(
             "/rooms/{slug}/uploads/{id}",
-            get(uploads::status)
-                .put(uploads::chunk)
-                .layer(DefaultBodyLimit::max(crate::uploads::CHUNK_BYTES + 1024)),
+            get(uploads::status).put(uploads::chunk).delete(uploads::cancel),
         )
         .route("/media/{file}", get(uploads::media))
         .route("/rooms/{slug}/ws", get(ws_handler))
@@ -124,9 +142,16 @@ pub fn router(app: AppState) -> Router {
         .layer(DefaultBodyLimit::max(BODY_LIMIT));
 
     if let Some(dir) = &app.config.static_dir {
-        let index = dir.join("index.html");
         router = router
-            .fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)))
+            // A missing build file is a 404, never the page: under a hashed name
+            // that would be cached for a year.
+            .nest_service("/assets", ServeDir::new(dir.join("assets")))
+            .route("/", get(page))
+            .fallback_service(
+                ServeDir::new(dir)
+                    .append_index_html_on_directories(false)
+                    .fallback(get(page).with_state(app.clone())),
+            )
             .layer(axum::middleware::from_fn(cache_headers));
     }
 

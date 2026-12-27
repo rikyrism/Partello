@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Camera, Crown, Mic, MicOff, UserX, WifiOff } from 'lucide-react'
+import { Camera, CirclePlay, Crown, Mic, MicOff, UserX, WifiOff } from 'lucide-react'
 import { personStyle } from '../../lib/format'
 import { Avatar } from '../../components/Avatar'
 import { Button, IconButton } from '../../components/Button'
@@ -35,7 +35,9 @@ export function PeoplePanel() {
 function PersonRow({ person, isSelf, viewerIsHost }: { person: Participant; isSelf: boolean; viewerIsHost: boolean }) {
   const t = useT()
   const ctrl = useController()
+  const hostOnly = useRoom((s) => s.room?.settings.control_mode === 'host_only')
   const [confirmKick, setConfirmKick] = useState(false)
+  const [confirmHost, setConfirmHost] = useState(false)
   const v = person.voice
   return (
     <li className="group flex min-h-14 items-center gap-3 rounded-2xl px-2 py-1.5 hover:bg-raised">
@@ -51,6 +53,11 @@ function PersonRow({ person, isSelf, viewerIsHost }: { person: Participant; isSe
           {person.is_host && (
             <span className="inline-flex items-center gap-1 rounded-full bg-sun-soft px-2 font-semibold text-sun-ink">
               <Crown className="size-3.5" aria-hidden="true" /> {t('Host')}
+            </span>
+          )}
+          {hostOnly && !person.is_host && person.can_control && (
+            <span className="inline-flex items-center gap-1">
+              <CirclePlay className="size-3.5 shrink-0" aria-hidden="true" /> {t('Controls playback too')}
             </span>
           )}
           {!person.connected && (
@@ -73,13 +80,44 @@ function PersonRow({ person, isSelf, viewerIsHost }: { person: Participant; isSe
       </div>
       {!isSelf && <VolumeControl peerId={person.id} name={person.display_name} />}
       {viewerIsHost && !isSelf && (
-        <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-          {person.connected && !confirmKick && (
-            <Button tone="dark" variant="ghost" size="sm" onClick={() => ctrl.hostTransfer(person.id)}>
-              {t('Make host')}
-            </Button>
+        <div className="flex items-center gap-1 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
+          {hostOnly && !confirmKick && !confirmHost && (
+            <IconButton
+              size="sm"
+              active={!!person.can_control}
+              aria-pressed={!!person.can_control}
+              label={
+                person.can_control
+                  ? t('Take the controls back from {name}', { name: person.display_name })
+                  : t('Let {name} control playback', { name: person.display_name })
+              }
+              onClick={() => ctrl.grantControl(person.id, !person.can_control)}
+            >
+              <CirclePlay className="size-4" />
+            </IconButton>
           )}
-          {confirmKick ? (
+          {person.connected && !confirmKick && !confirmHost && (
+            <IconButton size="sm" label={t('Make {name} the host', { name: person.display_name })} onClick={() => setConfirmHost(true)}>
+              <Crown className="size-4" />
+            </IconButton>
+          )}
+          {confirmHost && (
+            <>
+              <Button
+                size="sm"
+                onClick={() => {
+                  ctrl.hostTransfer(person.id)
+                  setConfirmHost(false)
+                }}
+              >
+                {t('Make host')}
+              </Button>
+              <Button tone="dark" variant="ghost" size="sm" onClick={() => setConfirmHost(false)}>
+                {t('Cancel')}
+              </Button>
+            </>
+          )}
+          {confirmHost ? null : confirmKick ? (
             <>
               <Button tone="dark" variant="danger" size="sm" onClick={() => ctrl.kick(person.id)}>
                 {t('Remove {name}', { name: person.display_name })}

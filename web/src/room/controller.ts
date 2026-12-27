@@ -1,7 +1,7 @@
 // One RoomController per mounted room page: owns the socket and the store and
 // exposes intent-level actions. UI components never touch the WebSocket.
 
-import type { ChatMessage, ClientEvent, PlaybackAction, ReplyRef, ServerEvent, SignalData } from '../realtime/protocol'
+import type { ChatMessage, ClientEvent, AskAction, PlaybackAction, ReplyRef, ServerEvent, SignalData } from '../realtime/protocol'
 import { RoomSocket, wsUrl, type FatalReason } from '../realtime/socket'
 import { createRoomStore, type RoomStore } from './store'
 import { translate } from '../i18n'
@@ -14,6 +14,7 @@ export interface ControllerHandlers {
 
 type SignalListener = (from: string, data: SignalData) => void
 type ErrorListener = (code: string, message: string) => void
+type AskListener = (participantId: string, action: AskAction) => void
 type ReactionListener = (participantId: string, emoji: string) => void
 type CallTokenListener = (url: string, token: string) => void
 type AddEvent = Extract<ClientEvent, { type: 'queue_add' | 'queue_add_playlist' | 'queue_add_upload' }>
@@ -27,6 +28,7 @@ export class RoomController {
   readonly socket: RoomSocket
   private signalListeners = new Set<SignalListener>()
   private errorListeners = new Set<ErrorListener>()
+  private askListeners = new Set<AskListener>()
   private reactionListeners = new Set<ReactionListener>()
   private callTokenListeners = new Set<CallTokenListener>()
   private messageListeners = new Set<MessageListener>()
@@ -92,6 +94,12 @@ export class RoomController {
     return () => this.reactionListeners.delete(listener)
   }
 
+  /** Viewers asking the host (us) to pause or play. */
+  onAsk(listener: AskListener): () => void {
+    this.askListeners.add(listener)
+    return () => this.askListeners.delete(listener)
+  }
+
   /** SFU credentials, sent after the server admitted us to the call. */
   onCallToken(listener: CallTokenListener): () => void {
     this.callTokenListeners.add(listener)
@@ -111,6 +119,9 @@ export class RoomController {
         return
       case 'reaction':
         this.reactionListeners.forEach((l) => l(event.participant_id, event.emoji))
+        return
+      case 'playback_asked':
+        this.askListeners.forEach((l) => l(event.participant_id, event.action))
         return
       case 'call_token':
         this.callTokenListeners.forEach((l) => l(event.url, event.token))
@@ -187,6 +198,11 @@ export class RoomController {
 
   control(action: PlaybackAction, position: number): void {
     this.send({ type: 'playback_control', action, position: Math.max(0, position) })
+  }
+
+  /** For people who cannot control playback. */
+  askHost(action: AskAction): boolean {
+    return this.send({ type: 'playback_ask', action })
   }
 
   reportDuration(itemId: string, duration: number): void {
@@ -274,6 +290,10 @@ export class RoomController {
   }
 
   // ------------------------------------------------------------- people
+
+  grantControl(participantId: string, allowed: boolean): void {
+    this.send({ type: 'grant_control', participant_id: participantId, allowed })
+  }
 
   kick(participantId: string): void {
     this.send({ type: 'kick', participant_id: participantId })

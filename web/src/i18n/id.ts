@@ -164,8 +164,8 @@ export const id: Record<string, string> = {
   'No. They open the invite link, type a name, and they are in.':
     'Tidak. Mereka cukup membuka link undangan, mengetik nama, dan langsung masuk.',
   'Which videos can we watch?': 'Video apa saja yang bisa ditonton?',
-  'Any YouTube video whose owner allows playing it on other sites. Paste the normal YouTube link, a youtu.be short link, or a Shorts link.':
-    'Video YouTube apa pun yang pemiliknya mengizinkan diputar di situs lain. Tempel link YouTube biasa, link pendek youtu.be, atau link Shorts.',
+  "Any YouTube video whose owner allows playing it on other sites (paste a normal, youtu.be or Shorts link), and videos you upload yourself, with subtitles if you like.":
+    "Video YouTube apa pun yang pemiliknya mengizinkan diputar di situs lain (tempel link biasa, youtu.be, atau Shorts), dan video yang kamu upload sendiri, bisa dengan subtitle.",
   'Why does a video refuse to play?': 'Kenapa ada video yang tidak mau diputar?',
   "Some owners block embedding, and private or removed videos can't play anywhere. Partello checks this when you add a link and tells you straight away.":
     'Sebagian pemilik video memblokir pemutaran di situs lain, dan video privat atau yang sudah dihapus tidak bisa diputar di mana pun. Partello mengeceknya saat Anda menambahkan link dan langsung memberi tahu.',
@@ -191,8 +191,8 @@ export const id: Record<string, string> = {
   'Yes, in a current mobile browser. Some phones ask you to tap once before video plays with sound.':
     'Bisa, di browser ponsel versi terbaru. Beberapa ponsel meminta Anda mengetuk sekali sebelum video diputar dengan suara.',
   'Does Partello download videos?': 'Apakah Partello mengunduh video?',
-  "Never. Videos play in YouTube's own player, straight from YouTube.":
-    'Tidak pernah. Video diputar di player milik YouTube, langsung dari YouTube.',
+  "Not from YouTube: those videos play in YouTube's own player, straight from YouTube. Films you upload are stored here for your room and deleted later.":
+    "Tidak dari YouTube: video itu diputar di pemutar YouTube sendiri, langsung dari YouTube. Film yang kamu upload disimpan di sini untuk room-mu, lalu dihapus.",
 
   // ---- landing: closing + footer
   'Start a room': 'Mulai room',
@@ -247,7 +247,7 @@ export const id: Record<string, string> = {
   Connecting: 'Menyambung',
   Reconnecting: 'Menyambung ulang',
   Offline: 'Offline',
-  'Connection: {state}': 'Koneksi: {state}',
+  'In the room: {names}': 'Di room ini: {names}',
   'Invite link copied. Send it to your friends.': 'Link undangan tersalin. Kirim ke teman Anda.',
   'Copy this link: {link}': 'Salin link ini: {link}',
   'Room settings saved': 'Pengaturan room tersimpan',
@@ -255,7 +255,6 @@ export const id: Record<string, string> = {
   'Room name': 'Nama room',
   'Who can play, pause and skip': 'Siapa yang boleh play, pause, dan skip',
   'Who can add videos': 'Siapa yang boleh menambah video',
-  'Join the call to talk while you watch.': 'Gabung call untuk ngobrol sambil menonton.',
   "Use headphones so the video doesn't leak into your microphone.": 'Pakai headset supaya suara video tidak masuk ke mikrofon Anda.',
 
   // ---- player
@@ -274,6 +273,29 @@ export const id: Record<string, string> = {
   'Re-sync with the room': 'Sinkronkan ulang dengan room',
   'The host controls playback': 'Host yang mengontrol pemutaran',
   'Host controls playback': 'Host mengontrol pemutaran',
+  'the host': 'host',
+  'The host': 'Host',
+  'Ask {name} to pause': 'Minta {name} menjeda',
+  'Ask {name} to play': 'Minta {name} memutar',
+  'Asked. {name} sees it right away.': 'Sudah diminta. {name} langsung melihatnya.',
+  'Only the host can pause in this room.': 'Di room ini hanya host yang bisa menjeda. Minta saja ke host.',
+  'Only the host can press play in this room.': 'Di room ini hanya host yang bisa memutar. Minta saja ke host.',
+  '{name} asks to pause': '{name} minta dijeda sebentar',
+  '{name} asks to play': '{name} minta diputar lagi',
+  'Play': 'Putar',
+  'The host is not here right now': 'Host sedang tidak ada di room',
+  'You can control playback now': 'Sekarang kamu bisa mengontrol video',
+  '{name} can control playback now': '{name} sekarang bisa mengontrol video',
+  'The host controls playback again': 'Kontrol video kembali ke host',
+  '{name} no longer controls playback': '{name} tidak lagi mengontrol video',
+  'Ask for the controls': 'Minta akses kontrol',
+  '{name} asks to control playback': '{name} minta akses kontrol video',
+  'Allow': 'Beri akses',
+  'Controls playback too': 'Bisa kontrol',
+  'Take the controls back from {name}': 'Cabut akses kontrol {name}',
+  'Let {name} control playback': 'Beri {name} akses kontrol video',
+  'Only the host can decide who controls playback': 'Hanya host yang bisa mengatur siapa yang mengontrol video',
+  'Make {name} the host': 'Jadikan {name} host',
   'Only the host can control playback in this room': 'Hanya host yang bisa mengontrol pemutaran di room ini',
   'Playback speed stays at 1× so everyone keeps watching together': 'Kecepatan putar tetap 1× supaya semua orang tetap menonton bersama',
 
@@ -549,7 +571,7 @@ export const id: Record<string, string> = {
   "Couldn't connect to the call server. Try again in a moment.": 'Tidak bisa terhubung ke server call. Coba lagi sebentar lagi.',
 
   // ---- theater mode, timestamps, countdown, install and notifications
-  'Theater mode: full screen with chat': 'Mode bioskop: layar penuh dengan chat',
+  'Theater mode: full screen with chat': 'Layar penuh dengan chat',
   'Exit theater mode': 'Keluar dari mode bioskop',
   'Recent messages': 'Pesan terbaru',
   'Hide chat': 'Sembunyikan chat',
@@ -688,4 +710,16 @@ export const id: Record<string, string> = {
   // ---- cinema mode
   'Leave cinema mode': 'Keluar mode bioskop',
   'Cinema mode: only the film, chat pops up briefly': 'Mode bioskop: hanya film, chat muncul sebentar',
+  'What a room looks like': 'Seperti apa isi sebuah room',
+  // ---- watching while uploading
+  'Waiting for the upload to catch up. It goes on by itself.': 'Menunggu upload menyusul. Nanti lanjut sendiri.',
+  'Upload complete: {name}': 'Upload selesai: {name}',
+  'Show the upload': 'Tampilkan upload',
+  'Hide (the upload goes on)': 'Sembunyikan (upload tetap jalan)',
+  'In the queue already: watch while the rest uploads. Keep this tab open.': 'Sudah masuk antrean: tonton sambil sisanya diupload. Jangan tutup tab ini.',
+  'Watching starts by itself at about {pct}%, so the film does not catch up with the upload.': 'Film mulai sendiri di sekitar {pct}%, supaya tidak menyusul upload-nya.',
+  'Start now anyway': 'Mulai sekarang saja',
+  'Still receiving the last piece of that upload': 'Potongan terakhir upload itu masih diterima',
+  'The connection stalled; send that piece again': 'Koneksi macet; kirim lagi potongan itu',
+  'The server is busy; try again in a moment': 'Server sedang sibuk; coba lagi sebentar',
 }

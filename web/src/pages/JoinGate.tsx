@@ -30,7 +30,7 @@ export function JoinGate({
   const [askPin, setAskPin] = useState(false)
   const isHost = !!storage.getHostKey(slug)
   // The host key opens a PIN room without the PIN.
-  const needsPin = !isHost && (askPin || !!summary?.room.has_password)
+  const needsPin = askPin || (!isHost && !!summary?.room.has_password)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()

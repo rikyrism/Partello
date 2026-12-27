@@ -17,3 +17,5 @@ deploy/.env
 # Local design-tool output
 .taste-skill/
 .env.tunnel
+uploads/
+*.tsbuildinfo

@@ -86,6 +86,26 @@ impl Sfu {
         format!("{input}.{sig}")
     }
 
+    /// Who is connected to the room's call. Empty when LiveKit does not answer.
+    pub async fn participants(&self, room_id: Uuid) -> Vec<Uuid> {
+        let url = format!("{}/twirp/livekit.RoomService/ListParticipants", self.config.api_url);
+        let res = self
+            .http
+            .post(url)
+            .bearer_auth(self.admin_token(room_id))
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(json!({ "room": Self::room_name(room_id) }).to_string())
+            .send()
+            .await;
+        let text = match res {
+            Ok(r) if r.status().is_success() => r.text().await.unwrap_or_default(),
+            _ => return Vec::new(),
+        };
+        let list: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+        let people = list["participants"].as_array().cloned().unwrap_or_default();
+        people.iter().filter_map(|p| p["identity"].as_str()?.parse().ok()).collect()
+    }
+
     /// Disconnects someone from the call (kicked, left the room). Best effort:
     /// a participant who is not connected to LiveKit answers "not found".
     pub async fn remove(&self, room_id: Uuid, participant_id: Uuid) {
@@ -148,5 +168,24 @@ mod tests {
         let mut mac = Hmac::<Sha256>::new_from_slice(b"secret-that-is-long-enough-for-hs256").unwrap();
         mac.update(input.as_bytes());
         mac.verify_slice(&URL_SAFE_NO_PAD.decode(sig).unwrap()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn lists_who_is_connected() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let id = Uuid::new_v4();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut sfu = sfu();
+        sfu.config.api_url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut tcp, _) = listener.accept().await.unwrap();
+            let _ = tcp.read(&mut [0u8; 4096]).await;
+            let body = json!({ "participants": [{ "identity": id.to_string() }, { "identity": "someone-else" }] }).to_string();
+            let reply = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+            tcp.write_all(reply.as_bytes()).await.unwrap();
+        });
+        assert_eq!(sfu.participants(Uuid::new_v4()).await, [id]);
+        // Nobody answers any more: nobody is thrown out.
+        assert!(sfu.participants(Uuid::new_v4()).await.is_empty());
     }
 }

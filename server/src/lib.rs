@@ -6,6 +6,7 @@ pub mod database;
 pub mod error;
 pub mod ice;
 pub mod observability;
+pub mod progressive;
 pub mod push;
 pub mod rate_limit;
 pub mod realtime;
@@ -29,6 +30,8 @@ pub struct Limiters {
     pub create_room: KeyedLimiter<IpAddr>,
     pub join: KeyedLimiter<IpAddr>,
     pub create_key: KeyedLimiter<IpAddr>,
+    /// Room settings: every PIN change costs an Argon2 run and a broadcast.
+    pub settings: KeyedLimiter<IpAddr>,
     pub api_calls: KeyedLimiter<Uuid>,
     /// Per participant: searches cost YouTube quota.
     pub search: KeyedLimiter<Uuid>,
@@ -44,6 +47,7 @@ impl Default for Limiters {
             create_room: KeyedLimiter::new(10, Duration::from_secs(60)),
             join: KeyedLimiter::new(30, Duration::from_secs(60)),
             create_key: KeyedLimiter::new(5, Duration::from_secs(3600)),
+            settings: KeyedLimiter::new(30, Duration::from_secs(60)),
             api_calls: KeyedLimiter::new(60, Duration::from_secs(60)),
             search: KeyedLimiter::new(15, Duration::from_secs(60)),
             uploads: KeyedLimiter::new(10, Duration::from_secs(3600)),
@@ -77,7 +81,8 @@ pub fn build_state(config: Config, store: Store) -> AppState {
     })
 }
 
-/// Background housekeeping: room state saved every 5s, presence sweeps every
+/// Background housekeeping: rooms watching an unfinished upload checked every
+/// second, room state saved every 5s, presence sweeps every
 /// 15s, retention purge and expired uploads hourly, the trending list daily.
 pub fn spawn_maintenance(app: &AppState) {
     trending::spawn(
@@ -95,6 +100,15 @@ pub fn spawn_maintenance(app: &AppState) {
             saver.flush().await;
         }
     });
+    let follower = app.hub.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(1));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            follower.follow_uploads();
+        }
+    });
     let hub = app.hub.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(15));
@@ -102,6 +116,7 @@ pub fn spawn_maintenance(app: &AppState) {
         loop {
             tick.tick().await;
             hub.maintenance().await;
+            hub.uploads.expire_pending().await;
             if n % 240 == 0 {
                 if let Err(err) = hub.purge_inactive_rooms().await {
                     tracing::warn!(error = %err, "room purge failed");

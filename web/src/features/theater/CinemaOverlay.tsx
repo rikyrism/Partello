@@ -70,7 +70,7 @@ export function CinemaOverlay({ onExit }: { onExit: () => void }) {
         <button
           type="button"
           onClick={onExit}
-          className="inline-flex h-10 items-center gap-2 rounded-full bg-black/70 px-4 text-small font-semibold text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          className="inline-flex h-10 items-center gap-2 rounded-full bg-black/70 px-4 text-small font-semibold text-white opacity-60 backdrop-blur-sm transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
         >
           <Minimize className="size-4" aria-hidden="true" />
           {t('Leave cinema mode')}
@@ -101,7 +101,7 @@ export function CinemaOverlay({ onExit }: { onExit: () => void }) {
 export function CinemaButton({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   const t = useT()
   return (
-    <IconButton label={on ? t('Leave cinema mode') : t('Cinema mode: only the film, chat pops up briefly')} active={on} onClick={onToggle}>
+    <IconButton size="sm" label={on ? t('Leave cinema mode') : t('Cinema mode: only the film, chat pops up briefly')} active={on} onClick={onToggle}>
       <Popcorn className="size-[18px]" />
     </IconButton>
   )

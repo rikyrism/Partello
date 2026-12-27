@@ -61,6 +61,9 @@ export function useCall(): CallApi {
   return call
 }
 
+/** The headphones tip is shown once per visit. */
+let headphonesTold = false
+
 export function CallProvider({ children }: { children: ReactNode }) {
   const ctrl = useController()
   const toast = useToast()
@@ -157,8 +160,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [ctrl, rebuildLocalStream])
 
   const startCamera = useCallback(async (): Promise<boolean> => {
+    const gen = joinGen.current
     try {
       const track = await getCamera()
+      if (gen !== joinGen.current) {
+        // Left the call while the camera was starting: never leave it on.
+        track.stop()
+        return false
+      }
       track.onended = () => {
         toast(translate('Your camera was disconnected'))
         void stopCamera()
@@ -169,10 +178,42 @@ export function CallProvider({ children }: { children: ReactNode }) {
       rebuildLocalStream()
       return true
     } catch (err) {
-      toast(err instanceof DeviceError ? err.message : translate("Couldn't start your camera."), 'error')
+      if (gen === joinGen.current) {
+        toast(err instanceof DeviceError ? err.message : translate("Couldn't start your camera."), 'error')
+      }
       return false
     }
   }, [toast, rebuildLocalStream, stopCamera])
+
+  const attachMicRef = useRef<(mic: MediaStreamTrack, basic?: boolean) => void>(() => undefined)
+  const attachMic = useCallback(
+    (mic: MediaStreamTrack, basic = false) => {
+      mic.onended = async () => {
+        const gen = joinGen.current
+        // Once more with plain settings, unnoticed when it works.
+        const next = basic ? null : await getMicrophone(true).catch(() => null)
+        if (gen !== joinGen.current || micRef.current !== mic) {
+          next?.stop()
+          return
+        }
+        if (next) {
+          next.enabled = mic.enabled
+          attachMicRef.current(next, true)
+          await meshRef.current?.setMicrophone(next)
+          rebuildLocalStream()
+          return
+        }
+        toast(translate('Your microphone was disconnected'), 'error')
+        setMuted(true)
+        ctrl.voiceUpdate(true, stateRef.current.camera)
+      }
+      micRef.current = mic
+    },
+    [ctrl, toast, rebuildLocalStream],
+  )
+  useEffect(() => {
+    attachMicRef.current = attachMic
+  }, [attachMic])
 
   const join = useCallback(
     async (withCamera: boolean) => {
@@ -194,11 +235,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         mic.stop() // cancelled while the permission prompt was open
         return
       }
-      mic.onended = () => {
-        toast(translate('Your microphone was disconnected'), 'error')
-        setMuted(true)
-      }
-      micRef.current = mic
+      attachMic(mic)
       const events: MeshEvents = {
         sendSignal: (to, data) => ctrl.sendSignal(to, data),
         // A new object each time: the SFU reuses one MediaStream per person.
@@ -264,7 +301,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       // a rejection (call full) tears everything down again.
       awaitingServer.current = true
     },
-    [status, selfId, iceServers, callMode, ctrl, toast, startCamera, rebuildLocalStream, teardown],
+    [status, selfId, iceServers, callMode, ctrl, toast, attachMic, startCamera, rebuildLocalStream, teardown],
   )
 
   // SFU credentials arrive once the server accepted our voice_join.
@@ -290,12 +327,30 @@ export function CallProvider({ children }: { children: ReactNode }) {
     teardown()
   }, [status, ctrl, teardown])
 
-  const toggleMute = useCallback(() => {
+  const toggleMute = useCallback(async () => {
     if (!micRef.current) return
     const next = !muted
+    // The microphone was unplugged: find another one before claiming to talk.
+    if (!next && micRef.current.readyState === 'ended') {
+      const gen = joinGen.current
+      let mic: MediaStreamTrack
+      try {
+        mic = await getMicrophone()
+      } catch (err) {
+        toast(err instanceof DeviceError ? err.message : translate("Couldn't start your microphone."), 'error')
+        return
+      }
+      if (gen !== joinGen.current) {
+        mic.stop()
+        return
+      }
+      attachMic(mic)
+      await meshRef.current?.setMicrophone(mic)
+      rebuildLocalStream()
+    }
     setMuted(next)
-    ctrl.voiceUpdate(next, camera)
-  }, [muted, camera, ctrl])
+    ctrl.voiceUpdate(next, stateRef.current.camera)
+  }, [muted, ctrl, toast, attachMic, rebuildLocalStream])
 
   // The microphone sends only when unmuted and, in push-to-talk, while held.
   useEffect(() => {
@@ -340,11 +395,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setCameraBusy(true)
     try {
       if (camera) await stopCamera()
-      else if (await startCamera()) ctrl.voiceUpdate(muted, true)
+      else if (await startCamera()) ctrl.voiceUpdate(stateRef.current.muted, true)
     } finally {
       setCameraBusy(false)
     }
-  }, [status, cameraBusy, camera, muted, ctrl, startCamera, stopCamera])
+  }, [status, cameraBusy, camera, ctrl, startCamera, stopCamera])
 
   const setVolume = useCallback((peerId: string, volume: number) => {
     setVolumes((v) => ({ ...v, [peerId]: volume }))
@@ -363,8 +418,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (status === 'joining' && awaitingServer.current && selfVoice) {
       awaitingServer.current = false
       setStatus('joined')
+      if (!headphonesTold) {
+        headphonesTold = true
+        toast(translate("Use headphones so the video doesn't leak into your microphone."))
+      }
     }
-  }, [status, selfVoice])
+  }, [status, selfVoice, toast])
 
   // The server refused the join (e.g. the call filled up a moment earlier).
   useEffect(
