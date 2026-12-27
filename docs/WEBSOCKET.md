@@ -77,6 +77,7 @@ A participant who loses all their connections is automatically taken out of the 
 | `chat_message_created` | `message` (the `nonce` goes only to its sender) | New message |
 | `reaction` | `participant_id`, `emoji` | Someone sent a reaction (to everyone, including the sender) |
 | `playback_asked` | `participant_id`, `action` | Only to the host: this person sent `playback_ask` |
+| `upload_progress` | `uploads`: `[{video_id, percent, playable, stalled}]` | Queued videos that are still being uploaded; replaces the previous list (empty: all complete). `playable` is in seconds; `stalled` means nothing has arrived for 90 s. Sent on change and right after `room_state_sync` when there are any |
 | `countdown` | `start_at` (server ms), `version`, `actor_id` | Right after the `playback_changed` (paused) caused by `start_countdown`. Show 3-2-1 until `start_at`. At `start_at` the server sends `playback_changed` (playing, same position, `actor_id: null`), unless playback changed first: any `playback_changed` with a `version` above this one cancels the countdown, and then nothing more is sent for it |
 | `skip_votes` | `item_id`, `voters` (uuid[]), `skipped` | A skip vote was added or taken back. With `skipped: true` the video was skipped and `queue_updated`/`playback_changed` with `actor_id: null` follow |
 | `voice_signal` | `from`, `data` | WebRTC signaling, for the recipient only (mesh mode) |
