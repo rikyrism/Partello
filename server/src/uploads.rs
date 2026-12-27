@@ -39,6 +39,7 @@ use uuid::Uuid;
 use crate::{
     error::AppError,
     progressive::{self, Scan, Timeline},
+    realtime::protocol::UploadView,
 };
 
 /// Largest chunk a client may send in one request.
@@ -226,6 +227,12 @@ pub struct EarlyView {
     pub info: Option<MediaInfo>,
 }
 
+/// Nothing arrived for this long: people are told the upload has stopped.
+/// Longer than one piece takes on a slow link (proxies may hold pieces back).
+const STALLED: Duration = Duration::from_secs(90);
+/// The uploader left the room and no more bytes came for this long.
+const LEFT_IDLE: Duration = Duration::from_secs(5);
+
 /// An unfinished video that can be watched already.
 struct Early {
     timeline: Timeline,
@@ -278,6 +285,7 @@ pub enum Convert {
 /// An upload in progress. Who owns it and how big it is never change, so they
 /// sit outside the lock that is held while a chunk is written.
 struct Slot {
+    slug: String,
     owner: Uuid,
     ip: IpAddr,
     size: u64,
@@ -576,6 +584,7 @@ impl Uploads {
             slots.insert(
                 id,
                 Arc::new(Slot {
+                    slug: slug.to_string(),
                     owner,
                     ip,
                     size,
@@ -721,6 +730,29 @@ impl Uploads {
     /// it is not being uploaded (any more).
     pub fn playable(&self, id: Uuid) -> Option<f64> {
         self.slot(id)?.playable()
+    }
+
+    /// How far an unfinished upload is; `None` when it is not being uploaded.
+    pub fn progress(&self, id: Uuid) -> Option<UploadView> {
+        let slot = self.slot(id)?;
+        let received = *slot.received.borrow();
+        Some(UploadView {
+            video_id: id,
+            percent: (received.saturating_mul(100) / slot.size.max(1)).min(99) as u8,
+            playable: slot.playable().unwrap_or(0.0) as u32,
+            stalled: slot.active.lock().unwrap().elapsed() >= STALLED,
+        })
+    }
+
+    /// Uploads nothing arrives for any more, as (id, room, owner): theirs may
+    /// have left the room, which ends their session and so the upload.
+    pub fn quiet(&self) -> Vec<(Uuid, String, Uuid)> {
+        let slots = self.pending.lock().unwrap();
+        slots
+            .iter()
+            .filter(|(_, s)| s.active.lock().unwrap().elapsed() >= LEFT_IDLE)
+            .map(|(id, s)| (*id, s.slug.clone(), s.owner))
+            .collect()
     }
 
     /// Something to watch exists under this id.
