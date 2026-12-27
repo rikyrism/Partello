@@ -167,7 +167,7 @@ const ChatRow = memo(function ChatRow({
       )}
     >
       <div className="w-9 shrink-0">{!grouped && <Avatar id={m.participant_id} name={m.display_name} />}</div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 [@media(hover:none)]:pr-8">
         {!grouped && (
           <div className="flex items-baseline gap-2">
             <span className="person-ink truncate font-bold" style={personStyle(m.participant_id)}>
@@ -203,7 +203,7 @@ const ChatRow = memo(function ChatRow({
           type="button"
           onClick={() => onReply(m)}
           aria-label={t('Reply to {name}', { name: m.display_name })}
-          className="absolute top-1 right-0 grid size-8 place-items-center rounded-full bg-raised text-room-muted opacity-100 hover:text-room-ink focus-visible:outline-2 focus-visible:outline-brand [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/msg:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+          className="absolute top-1 right-0 grid size-8 place-items-center rounded-full bg-raised text-room-muted opacity-100 [@media(hover:none)]:top-0 [@media(hover:none)]:h-7 [@media(hover:none)]:bg-transparent hover:text-room-ink focus-visible:outline-2 focus-visible:outline-brand [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/msg:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
         >
           <CornerUpLeft className="size-4" aria-hidden="true" />
         </button>
