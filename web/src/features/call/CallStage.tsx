@@ -5,6 +5,7 @@ import { Button, IconButton } from '../../components/Button'
 import type { Participant } from '../../realtime/protocol'
 import { useRoom } from '../../room/context'
 import { cx } from '../../lib/format'
+import { useMedia } from '../../lib/viewport'
 import { useT } from '../../i18n'
 import { useCall } from './CallProvider'
 import { useSpeaking } from './speaking'
@@ -28,6 +29,7 @@ export function CallStage({ className }: { className?: string }) {
   const call = useCall()
   const selfId = useRoom((s) => s.selfId)
   const participants = useRoom((s) => s.participants)
+  const phone = useMedia('(max-width: 639px)')
   const inCall = participants.filter((p) => p.voice)
   if (inCall.length === 0 && call.status === 'idle') return null
 
@@ -36,13 +38,14 @@ export function CallStage({ className }: { className?: string }) {
 
   return (
     <section aria-label={t('Call')} className={cx('shrink-0', className)}>
-      <ul className="scrollbar-thin flex gap-2 overflow-x-auto">
+      <ul className="scrollbar-thin flex items-center gap-2 overflow-x-auto">
         {ordered.map((p) => {
           const isSelf = p.id === selfId
           return (
-            <li key={p.id} className="w-36 shrink-0 sm:w-40">
+            <li key={p.id} className="shrink-0">
               <Tile
                 participant={p}
+                slim={phone}
                 isSelf={isSelf}
                 stream={isSelf ? call.localStream : call.remoteStreams[p.id]}
                 connecting={!isSelf && call.status === 'joined' && call.peerStates[p.id] !== 'connected'}
@@ -59,11 +62,14 @@ export function CallStage({ className }: { className?: string }) {
 
 const Tile = memo(function Tile({
   participant,
+  slim,
   isSelf,
   stream,
   connecting,
   listening,
 }: {
+  /** Phones: a face and a name in one line until there is a picture to show. */
+  slim: boolean
   participant: Participant
   isSelf: boolean
   stream: MediaStream | null | undefined
@@ -83,16 +89,34 @@ const Tile = memo(function Tile({
 
   const label = isSelf ? t('{name} (you)', { name: participant.display_name }) : participant.display_name
   const state = [voice?.muted ? t('muted') : null, speaking ? t('speaking') : null].filter(Boolean).join(', ')
+  if (slim && !showVideo)
+    return (
+      <figure
+        className={cx('m-0 flex h-9 items-center gap-2 rounded-full border border-room-line bg-panel pr-3 pl-1', speaking && 'is-speaking')}
+        aria-label={state ? `${label}, ${state}` : label}
+      >
+        <Avatar id={participant.id} name={participant.display_name} size="sm" />
+        <figcaption className="flex items-center gap-1.5 text-small font-semibold text-room-ink">
+          <span className="max-w-28 truncate">{label}</span>
+          {connecting && <Loader2 className="size-3.5 animate-spin text-room-muted" aria-label={t('Connecting')} />}
+          {voice?.muted ? (
+            <MicOff className="size-3.5 text-danger" aria-label={t('Muted')} />
+          ) : (
+            <Mic className="size-3.5 text-room-muted" aria-hidden="true" />
+          )}
+        </figcaption>
+      </figure>
+    )
   return (
     <figure
-      className={cx('relative m-0 aspect-video overflow-hidden rounded-2xl bg-brand-soft', speaking && 'is-speaking')}
+      className={cx('relative m-0 aspect-video w-28 overflow-hidden rounded-2xl bg-brand-soft sm:w-40', speaking && 'is-speaking')}
       aria-label={state ? `${label}, ${state}` : label}
     >
       {showVideo ? (
         <video ref={videoRef} autoPlay playsInline muted className={cx('size-full object-cover', isSelf && '-scale-x-100')} />
       ) : (
-        <div className="grid size-full place-items-center">
-          <Avatar id={participant.id} name={participant.display_name} size="lg" className="size-12 text-lg sm:size-14" />
+        <div className="grid size-full place-items-center pb-3">
+          <Avatar id={participant.id} name={participant.display_name} size="tile" />
         </div>
       )}
       <figcaption className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/60 to-transparent px-2.5 pt-4 pb-1.5 text-small font-semibold text-white">
@@ -146,11 +170,12 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
 
   if (call.status !== 'joined') {
     return (
-      <div className="flex items-center gap-2">
+      <div className="flex w-full items-center gap-2 sm:w-auto">
         <Button
           tone="dark"
           variant="primary"
           size={size}
+          className="max-sm:flex-1"
           loading={call.status === 'joining'}
           disabled={!connected || full}
           icon={<Phone className="size-4" />}
@@ -173,7 +198,7 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
 
   const talking = call.pushToTalk && call.talkHeld
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('Call controls')}>
+    <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2" role="group" aria-label={t('Call controls')}>
       {call.pushToTalk ? (
         <button
           type="button"
