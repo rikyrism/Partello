@@ -108,3 +108,12 @@ describe('landing picks', () => {
     expect(shortTitle('Plain title')).toBe('Plain title')
   })
 })
+
+describe('upload progress', () => {
+  it('replaces the list and starts empty after a reconnect', () => {
+    const uploads = [{ video_id: 'u1', percent: 40, playable: 90, stalled: false }]
+    const told = reduce(initialRoomState, { type: 'server', event: { type: 'upload_progress', uploads } })
+    expect(told.uploads).toEqual(uploads)
+    expect(reduce(told, { type: 'server', event: { type: 'upload_progress', uploads: [] } }).uploads).toEqual([])
+  })
+})
