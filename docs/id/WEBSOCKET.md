@@ -77,6 +77,7 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
 | `chat_message_created` | `message` (`nonce` hanya dikirim ke pengirimnya) | Pesan baru |
 | `reaction` | `participant_id`, `emoji` | Seseorang mengirim reaksi (ke semua orang, termasuk pengirimnya) |
 | `playback_asked` | `participant_id`, `action` | Hanya ke host: orang ini mengirim `playback_ask` |
+| `upload_progress` | `uploads`: `[{video_id, percent, playable, stalled}]` | Video di antrean yang masih diupload; menggantikan daftar sebelumnya (kosong: semua selesai). `playable` dalam detik; `stalled` berarti tidak ada data masuk selama 90 detik. Dikirim saat berubah dan tepat setelah `room_state_sync` bila ada |
 | `countdown` | `start_at` (ms server), `version`, `actor_id` | Tepat setelah `playback_changed` (pause) yang disebabkan `start_countdown`. Tampilkan 3-2-1 sampai `start_at`. Pada `start_at` server mengirim `playback_changed` (diputar, posisi sama, `actor_id: null`), kecuali playback berubah lebih dulu: `playback_changed` apa pun dengan `version` di atas versi ini membatalkan hitung mundur, dan setelah itu tidak ada lagi yang dikirim untuknya |
 | `skip_votes` | `item_id`, `voters` (uuid[]), `skipped` | Vote skip ditambahkan atau ditarik. Jika `skipped: true`, video sudah dilewati dan disusul `queue_updated`/`playback_changed` dengan `actor_id: null` |
 | `voice_signal` | `from`, `data` | Signaling WebRTC untuk penerima saja (mode mesh) |
