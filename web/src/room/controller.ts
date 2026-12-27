@@ -26,6 +26,8 @@ const newNonce = () => `${Date.now().toString(36)}-${(nonceSeq++).toString(36)}`
 export class RoomController {
   readonly store: RoomStore = createRoomStore()
   readonly socket: RoomSocket
+  /** Stops the upload this tab is sending, while there is one. */
+  stopUpload: (() => void) | null = null
   private signalListeners = new Set<SignalListener>()
   private errorListeners = new Set<ErrorListener>()
   private askListeners = new Set<AskListener>()
@@ -303,7 +305,14 @@ export class RoomController {
     this.send({ type: 'host_transfer', to })
   }
 
+  /** Registers how to stop the upload this tab is sending (null: it is over). */
+  setUpload(stop: (() => void) | null): void {
+    this.stopUpload = stop
+  }
+
   leave(): void {
+    // First: leaving ends the session the server checks for this.
+    this.stopUpload?.()
     this.send({ type: 'leave' })
   }
 }
