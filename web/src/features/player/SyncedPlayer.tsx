@@ -13,15 +13,16 @@
 //    when already within tolerance).
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { CloudUpload, Lock, Maximize, Minimize, Pause, Play, RefreshCw, SkipForward, Timer, Volume2 } from 'lucide-react'
-import type { Playback, QueueItem, SubtitleTrack } from '../../realtime/protocol'
+import { CloudOff, CloudUpload, Lock, Mic, MicOff, Phone, Popcorn, Maximize, Minimize, Pause, Play, RefreshCw, SkipForward, Timer, Volume2 } from 'lucide-react'
+import type { Playback, QueueItem, SubtitleTrack, UploadView } from '../../realtime/protocol'
 import { useCanControl, useController, useRoom } from '../../room/context'
 import { useToast } from '../../components/Toast'
 import { useCall } from '../call/CallProvider'
 import { translate, useI18n, useT } from '../../i18n'
-import { Button, IconButton } from '../../components/Button'
+import { Button, IconButton, Spinner } from '../../components/Button'
 import { CouchFriends } from '../../components/Doodles'
 import { cx, formatTime } from '../../lib/format'
+import { useMedia } from '../../lib/viewport'
 import { DRIFT_TOLERANCE, decideCorrection, detectJump, expectedPosition, playerErrorMessage } from './syncMath'
 import { YTState, loadYouTubeApi, type YTPlayer } from './youtubeApi'
 import { FilePlayer } from './filePlayer'
@@ -30,6 +31,7 @@ import { SkipVoteButton } from './SkipVote'
 import { AskHostButton, askLabel, useAskHost, useHostAsks } from './AskHost'
 import { CountdownOverlay } from './Countdown'
 import { useWakeLock } from './useWakeLock'
+import { MoreMenu, type MenuAction } from './MoreMenu'
 import { CinemaButton } from '../theater/CinemaOverlay'
 
 const POLL_MS = 500
@@ -76,6 +78,7 @@ export function SyncedPlayer({
   const fileRef = useRef<FilePlayer | null>(null)
   /** Whichever of the two players shows the current item. */
   const playerRef = useRef<YTPlayer | null>(null)
+  const touch = useMedia('(hover: none) and (pointer: coarse)')
   const [ytReady, setYtReady] = useState(false)
   const [fileReady, setFileReady] = useState(false)
   const isFile = !!playback?.item?.media_url
@@ -83,6 +86,9 @@ export function SyncedPlayer({
   const [loadError, setLoadError] = useState<string | null>(null)
   const [videoError, setVideoError] = useState<string | null>(null)
   const [blocked, setBlocked] = useState<Blocked>('none')
+  /** Cinema mode on a touch screen: a tap brings our bar back for a moment. */
+  const [peek, setPeek] = useState(0)
+  const [buffering, setBuffering] = useState(false)
   const [localDuration, setLocalDuration] = useState<number | null>(null)
 
   // Latest values for imperative callbacks.
@@ -93,8 +99,13 @@ export function SyncedPlayer({
   const lastCorrectionRef = useRef(0)
   const durationReportedRef = useRef<string | null>(null)
   const sampleRef = useRef<{ time: number; at: number; playing: boolean } | null>(null)
+  const tapTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const autoplayTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const blockedRef = useRef<Blocked>('none')
+  const touchRef = useRef(touch)
+  useEffect(() => {
+    touchRef.current = touch
+  }, [touch])
 
   useEffect(() => {
     playbackRef.current = playback
@@ -305,8 +316,27 @@ export function SyncedPlayer({
         ctrl.reportEnded(pb.item.id)
         return
       }
-      if (Date.now() < suppressUntilRef.current || !iframeFocused()) return
+      if (Date.now() < suppressUntilRef.current) return
+      if (!iframeFocused()) {
+        // Phones do not say that the player was tapped. A film that was running
+        // and stops (or starts in a paused room) while the page stays in view
+        // was the person; switching apps pauses too, but hides the page.
+        const wasPlaying = !!sampleRef.current?.playing
+        if (!touchRef.current || (state === YTState.PAUSED && !wasPlaying)) return
+        clearTimeout(tapTimerRef.current)
+        tapTimerRef.current = setTimeout(() => {
+          const still = playerRef.current === p && p.getPlayerState() === state && Date.now() >= suppressUntilRef.current
+          if (still && document.visibilityState === 'visible') userToggled(state)
+        }, 400)
+        return
+      }
+      userToggled(state)
+    }
 
+    function userToggled(state: number) {
+      const p = playerRef.current
+      const pb = playbackRef.current
+      if (!p || !pb?.item) return
       // The user clicked play/pause on the YouTube controls.
       const wantsPlay = state === YTState.PLAYING && pb.status !== 'playing'
       const wantsPause = state === YTState.PAUSED && pb.status === 'playing'
@@ -327,6 +357,7 @@ export function SyncedPlayer({
     return () => {
       cancelled = true
       clearTimeout(autoplayTimerRef.current)
+      clearTimeout(tapTimerRef.current)
       ytRef.current?.destroy()
       ytRef.current = null
       fileRef.current?.destroy()
@@ -413,6 +444,38 @@ export function SyncedPlayer({
     return () => clearInterval(id)
   }, [ready, ctrl, toast])
 
+  // Back from another app or a locked screen: catch up with the room at once.
+  useEffect(() => {
+    const onShow = () => document.visibilityState === 'visible' && apply()
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
+  }, [apply])
+
+  // Without the browser's controls nothing else shows that an upload is still
+  // loading, or that the phone paused it by itself (a call, unplugged headphones).
+  useEffect(() => {
+    const video = videoRef.current
+    if (!touch || !video) return
+    let quiet = 0
+    const id = setInterval(() => {
+      const playing = playbackRef.current?.status === 'playing'
+      setBuffering(isFile && playing && !video.paused && (video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA))
+      const stopped = playing && playerRef.current?.getPlayerState() === YTState.PAUSED
+      quiet = stopped && document.visibilityState === 'visible' ? quiet + 1 : 0
+      if (quiet === 6 && blockedRef.current === 'none') setBlocked('needs_click')
+    }, 500)
+    return () => {
+      clearInterval(id)
+      setBuffering(false)
+    }
+  }, [touch, isFile])
+
+  useEffect(() => {
+    if (!peek) return
+    const id = setTimeout(() => setPeek(0), 5000)
+    return () => clearTimeout(id)
+  }, [peek])
+
   const startManually = () => {
     const p = playerRef.current
     if (!p) return
@@ -426,6 +489,11 @@ export function SyncedPlayer({
     setBlocked('none')
   }
 
+  const upload = useRoom((s) => {
+    const item = s.playback?.item
+    return item?.media_url ? s.uploads.find((u) => u.video_id === item.video_id) : undefined
+  })
+  const boost = useBoost(fileRef)
   const idle = !playback?.item || playback.status === 'idle'
   // Phones keep the screen on while the room is playing.
   useWakeLock(playback?.status === 'playing')
@@ -442,7 +510,9 @@ export function SyncedPlayer({
         <div ref={hostRef} className={cx('absolute inset-0 [&>iframe]:size-full', (idle || isFile) && 'invisible')} />
         <video
           ref={videoRef}
-          controls
+          // Touch screens have our bar right below; two sets of buttons only confuse.
+          controls={!touch}
+          onClick={() => touch && cinema && setPeek(Date.now())}
           playsInline
           preload="auto"
           aria-label={playback?.item?.title}
@@ -451,6 +521,11 @@ export function SyncedPlayer({
           {/* Each viewer picks a language (or none) with the player's CC button. */}
           {isFile && playback?.item && <SubtitleTracks item={playback.item} />}
         </video>
+        {buffering && !idle && !playback?.waiting && (
+          <span role="status" aria-label={t('Loading the video')} className="pointer-events-none absolute inset-0 grid place-items-center text-white">
+            <Spinner className="size-10" />
+          </span>
+        )}
         {idle && <EmptyStage canAdd />}
         <ReactionOverlay />
         <CountdownOverlay />
@@ -459,8 +534,14 @@ export function SyncedPlayer({
             role="status"
             className="pointer-events-none absolute top-3 left-1/2 inline-flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-2xl bg-black/75 px-4 py-2 text-small font-semibold text-white"
           >
-            <CloudUpload className="size-4 shrink-0 animate-pulse" aria-hidden="true" />
-            {t('Waiting for the upload to catch up. It goes on by itself.')}
+            {upload?.stalled ? (
+              <CloudOff className="size-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <CloudUpload className="size-4 shrink-0 animate-pulse" aria-hidden="true" />
+            )}
+            {upload?.stalled
+              ? t('The upload stopped. Ask {name} to upload it again.', { name: playback.item?.added_by_name ?? '' })
+              : t('Waiting for the upload to catch up. It goes on by itself.')}
           </p>
         )}
         {overlay}
@@ -500,7 +581,7 @@ export function SyncedPlayer({
           )}
         </div>
       )}
-      {!cinema && (
+      {(!cinema || (touch && peek > 0)) && (
         <PlaybackBar
           playback={playback}
           duration={playback?.duration ?? localDuration}
@@ -509,7 +590,11 @@ export function SyncedPlayer({
           onToggleTheater={onToggleTheater}
           cinemaButton={onToggleCinema ? <CinemaButton on={cinema} onToggle={onToggleCinema} /> : null}
           call={callControls}
-          booster={isFile && !idle ? <BoostButton player={fileRef} /> : null}
+          upload={upload}
+          boost={isFile && !idle ? boost : null}
+          onToggleCinema={onToggleCinema}
+          touch={touch}
+          video={isFile && !idle ? videoRef : null}
         />
       )}
     </section>
@@ -580,9 +665,8 @@ function savedBoost(): number {
  * its sound to itself, so this is for uploaded files only). Each press steps
  * through 100–300%; the choice is remembered on this device.
  */
-function BoostButton({ player }: { player: { current: FilePlayer | null } }) {
-  const t = useT()
-  const [boost, setBoost] = useState(() => player.current?.boost ?? 1)
+function useBoost(player: { current: FilePlayer | null }) {
+  const [boost, setBoost] = useState(1)
 
   const step = () => {
     // The first press goes straight to the level chosen last time.
@@ -596,7 +680,11 @@ function BoostButton({ player }: { player: { current: FilePlayer | null } }) {
       // Not remembered; the boost still works for this visit.
     }
   }
+  return { boost, step }
+}
 
+function BoostButton({ boost, step }: { boost: number; step: () => void }) {
+  const t = useT()
   const label = boost > 1 ? t('Volume boost {pct}%: press to change', { pct: boost * 100 }) : t('Boost the volume past 100%')
   return (
     <button
@@ -644,7 +732,11 @@ function PlaybackBar({
   theater,
   onToggleTheater,
   cinemaButton,
-  booster,
+  onToggleCinema,
+  upload,
+  boost,
+  touch,
+  video,
   call,
 }: {
   playback: Playback | null
@@ -653,7 +745,13 @@ function PlaybackBar({
   theater: boolean
   onToggleTheater?: () => void
   cinemaButton?: ReactNode
-  booster?: ReactNode
+  onToggleCinema?: () => void
+  /** The current video is still being uploaded. */
+  upload?: UploadView
+  boost: { boost: number; step: () => void } | null
+  touch: boolean
+  /** The uploaded video, when that is what plays. */
+  video: { current: HTMLVideoElement | null } | null
   call?: ReactNode
 }) {
   const t = useT()
@@ -674,6 +772,45 @@ function PlaybackBar({
   const max = duration && duration > 0 ? duration : Math.max(position, 1)
   const playing = playback?.status === 'playing'
 
+  // A phone on its side: everything in one thin row, so the film stays large.
+  const short = useMedia('(max-height: 500px) and (orientation: landscape)')
+  const thin = short && theater
+  const small = useMedia('(max-width: 639px)')
+  const phone = small || short
+  const { status: callStatus, muted, toggleMute, join } = useCall()
+  const menu: MenuAction[] = !phone
+    ? []
+    : [
+        { icon: <RefreshCw className="size-[18px]" />, label: t('Re-sync with the room'), disabled: !hasItem, onSelect: onResync },
+        ...(canControl
+          ? [{ icon: <Timer className="size-[18px]" />, label: t('Count down 3-2-1 together'), disabled: !hasItem, onSelect: () => ctrl.startCountdown() }]
+          : []),
+        ...(boost
+          ? [
+              {
+                icon: <Volume2 className="size-[18px]" />,
+                label: boost.boost > 1 ? t('Louder: {pct}%', { pct: boost.boost * 100 }) : t('Louder than 100%'),
+                onSelect: boost.step,
+                stay: true,
+              },
+            ]
+          : []),
+        ...(thin && call && callStatus === 'joined'
+          ? [
+              {
+                icon: muted ? <MicOff className="size-[18px]" /> : <Mic className="size-[18px]" />,
+                label: muted ? t('Unmute microphone') : t('Mute microphone'),
+                onSelect: toggleMute,
+              },
+            ]
+          : []),
+        ...(thin && call && callStatus === 'idle'
+          ? [{ icon: <Phone className="size-[18px]" />, label: t('Join call'), onSelect: () => void join(false) }]
+          : []),
+        ...(onToggleCinema ? [{ icon: <Popcorn className="size-[18px]" />, label: t('Cinema mode'), onSelect: onToggleCinema }] : []),
+      ]
+  const share = (seconds: number) => `${Math.min(100, (seconds / max) * 100)}%`
+
   const toggle = () => {
     if (!playback) return
     ctrl.control(playing ? 'pause' : 'play', expectedPosition(playback, ctrl.clock.now()))
@@ -685,8 +822,8 @@ function PlaybackBar({
   }
 
   return (
-    <div className="flex flex-col gap-1.5 bg-panel px-3 py-2">
-      <div className="flex items-center gap-3">
+    <div className={cx('flex bg-panel px-3', thin ? 'items-center gap-3 py-1.5' : 'flex-col gap-1.5 py-2')}>
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <span className="tabular shrink-0 text-small text-room-muted">{formatTime(shown)}</span>
         <input
           type="range"
@@ -700,11 +837,24 @@ function PlaybackBar({
           onPointerUp={commitScrub}
           onKeyUp={commitScrub}
           onBlur={() => setScrub(null)}
-          className="h-2 min-w-0 flex-1 cursor-pointer accent-brand disabled:cursor-default disabled:opacity-40"
+          className="seek min-w-0 flex-1"
+          style={{ '--at': share(hasItem ? shown : 0), '--here': share(upload ? Math.max(upload.playable, shown) : hasItem ? shown : 0) } as CSSProperties}
         />
         <span className="tabular shrink-0 text-small text-room-muted">{duration ? formatTime(duration) : '–:––'}</span>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
+      {upload && (!thin || upload.stalled) && (
+        <p className={cx('tabular flex items-center gap-1.5 text-xs font-semibold', thin && 'max-w-24', upload.stalled ? 'text-danger' : 'text-room-muted')}>
+          {upload.stalled ? (
+            <CloudOff className="size-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <CloudUpload className="size-3.5 shrink-0" aria-hidden="true" />
+          )}
+          {upload.stalled
+            ? t('Upload stopped at {pct}%', { pct: upload.percent })
+            : t('Uploading: {pct}%, ready up to {time}', { pct: upload.percent, time: formatTime(upload.playable) })}
+        </p>
+      )}
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 max-sm:[&_button.h-9]:h-10 max-sm:[&_button.size-9]:size-10 min-[360px]:max-sm:[&_button.h-9]:h-11 min-[360px]:max-sm:[&_button.size-9]:size-11">
         {canControl ? (
           <IconButton
             size="sm"
@@ -724,7 +874,7 @@ function PlaybackBar({
         ) : (
           <SkipVoteButton />
         )}
-        {canControl && (
+        {canControl && !phone && (
           <IconButton
             size="sm"
             label={t('Start together: count down 3-2-1 for everyone')}
@@ -734,10 +884,12 @@ function PlaybackBar({
             <Timer className="size-[18px]" />
           </IconButton>
         )}
-        <IconButton size="sm" label={t('Re-sync with the room')} onClick={onResync} disabled={!hasItem}>
-          <RefreshCw className="size-[18px]" />
-        </IconButton>
-        {booster}
+        {!phone && (
+          <IconButton size="sm" label={t('Re-sync with the room')} onClick={onResync} disabled={!hasItem}>
+            <RefreshCw className="size-[18px]" />
+          </IconButton>
+        )}
+        {!phone && boost && <BoostButton {...boost} />}
         {!canControl && (
           <span
             className="hidden items-center gap-1.5 px-1 text-small text-room-muted xl:inline-flex"
@@ -747,15 +899,16 @@ function PlaybackBar({
           </span>
         )}
         {/* On phones the call gets its own row below. */}
-        {call && <div className="order-last flex basis-full justify-center sm:order-none sm:ml-auto sm:basis-auto">{call}</div>}
+        {call && !thin && <div className="order-last flex basis-full justify-center pb-1 sm:order-none sm:pb-0 sm:ml-auto sm:basis-auto">{call}</div>}
         <div className={cx('ml-auto flex items-center gap-1.5', !!call && 'sm:ml-0')}>
           <ReactionPicker />
-          {cinemaButton}
+          {!phone && cinemaButton}
           {onToggleTheater && (
             <IconButton size="sm" label={theater ? t('Exit theater mode') : t('Theater mode: full screen with chat')} onClick={onToggleTheater}>
               {theater ? <Minimize className="size-[18px]" /> : <Maximize className="size-[18px]" />}
             </IconButton>
           )}
+          {(phone || (touch && video)) && <MoreMenu actions={menu} getVideo={touch ? video : null} />}
         </div>
       </div>
     </div>
