@@ -22,7 +22,7 @@ use tokio::sync::{Notify, mpsc};
 use uuid::Uuid;
 
 use super::{
-    protocol::{CallMode, ClientEvent, ServerEvent},
+    protocol::{CallMode, ClientEvent, ServerEvent, UploadView},
     ws::Limits,
 };
 use crate::{
@@ -114,6 +114,8 @@ struct LiveInner {
     /// Recent queue_add requests by (participant, nonce), so a request the
     /// client re-sends after a dropped connection is not added twice.
     adds: VecDeque<((Uuid, String), AddState)>,
+    /// The upload progress people were last told.
+    uploads_told: Vec<UploadView>,
     /// The video or queue changed since the last save.
     dirty: bool,
     /// When subscribers were last told someone started watching (ms).
@@ -360,6 +362,7 @@ impl Hub {
                 budgets: HashMap::new(),
                 bans: HashMap::new(),
                 adds: VecDeque::new(),
+                uploads_told: Vec::new(),
                 dirty: false,
                 last_push: 0,
                 room_id: record.id,
@@ -575,6 +578,11 @@ impl Hub {
             let snapshot = encode(&inner.state.snapshot(pid, ice, now));
             // The channel is fresh, so this cannot fail for capacity.
             let _ = tx.try_send(snapshot);
+            if !inner.uploads_told.is_empty() {
+                let _ = tx.try_send(encode(&ServerEvent::UploadProgress {
+                    uploads: inner.uploads_told.clone(),
+                }));
+            }
             inner.conns.entry(pid).or_default().push(Conn { id: conn_id, tx, kill });
             inner.dispatch(effects);
             drop(inner);
@@ -1139,6 +1147,16 @@ impl Hub {
         let now = now_ms();
         for room in rooms {
             let mut inner = room.inner.lock().unwrap();
+            let uploads: Vec<UploadView> = inner
+                .state
+                .upload_ids()
+                .into_iter()
+                .filter_map(|id| self.uploads.progress(id))
+                .collect();
+            if uploads != inner.uploads_told {
+                inner.uploads_told = uploads.clone();
+                inner.dispatch(vec![Effect::Broadcast(ServerEvent::UploadProgress { uploads })]);
+            }
             let playback = &inner.state.playback;
             let Some(id) = playback
                 .item
@@ -1156,6 +1174,18 @@ impl Hub {
                 inner.state.follow_upload(playable, now)
             };
             inner.dispatch(effects);
+        }
+    }
+
+    /// Ends uploads whose uploader is no longer in the room, so nobody waits
+    /// for (or watches half of) a film that will never arrive.
+    pub async fn drop_left_uploads(&self) {
+        for (id, slug, owner) in self.uploads.quiet() {
+            let room = self.rooms.lock().unwrap().get(&slug).cloned();
+            let gone = room.is_some_and(|r| !r.inner.lock().unwrap().state.is_member(owner));
+            if gone && self.cancel_upload(&slug, owner, id).await.is_ok() {
+                tracing::info!(%id, "upload ended: its uploader left the room");
+            }
         }
     }
 
