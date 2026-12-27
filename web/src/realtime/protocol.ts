@@ -148,10 +148,22 @@ export type ServerEvent =
   | { type: 'playback_asked'; participant_id: string; action: AskAction }
   | { type: 'reaction'; participant_id: string; emoji: string }
   | { type: 'skip_votes'; item_id: string; voters: string[]; skipped: boolean }
+  | { type: 'upload_progress'; uploads: UploadView[] }
   | { type: 'call_token'; url: string; token: string }
   | { type: 'countdown'; start_at: number; version: number; actor_id: string }
   | { type: 'pong'; t: number; server_time: number }
   | { type: 'error'; code: string; message: string; nonce?: string }
+
+/** How far a queued video that is still being uploaded is. */
+export interface UploadView {
+  video_id: string
+  /** 0-99. */
+  percent: number
+  /** Seconds that can be watched so far. */
+  playable: number
+  /** Nothing has arrived for a while. */
+  stalled: boolean
+}
 
 /** What a viewer can ask the host for. */
 export type AskAction = 'play' | 'pause' | 'control'
