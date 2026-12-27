@@ -11,6 +11,7 @@ import type {
   QueueItem,
   RoomInfo,
   ServerEvent,
+  UploadView,
 } from '../realtime/protocol'
 import type { SocketStatus } from '../realtime/socket'
 
@@ -48,6 +49,8 @@ export interface RoomState {
   skipVotes: string[]
   /** A 3-2-1 in progress: playback starts at `startAt` (server ms) unless it changes first. */
   countdown: { startAt: number; version: number } | null
+  /** Queued videos that are still being uploaded. */
+  uploads: UploadView[]
 }
 
 export const initialRoomState: RoomState = {
@@ -63,6 +66,7 @@ export const initialRoomState: RoomState = {
   limits: null,
   skipVotes: [],
   countdown: null,
+  uploads: [],
 }
 
 const CHAT_KEEP = 300
@@ -160,6 +164,8 @@ function applyServer(state: RoomState, ev: ServerEvent, at: number): RoomState {
         limits: ev.limits,
         skipVotes: ev.skip_votes ?? [],
         countdown: null,
+        // Sent again right after this when there are any.
+        uploads: [],
       }
     }
 
@@ -219,6 +225,9 @@ function applyServer(state: RoomState, ev: ServerEvent, at: number): RoomState {
         chat: appendChat(state.chat, system({ text: 'The room voted to skip {title}', vars: { title: state.playback.item.title } }, at)),
       }
     }
+
+    case 'upload_progress':
+      return { ...state, uploads: ev.uploads }
 
     case 'queue_updated':
       return { ...state, queue: ev.queue }
