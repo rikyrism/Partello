@@ -1189,6 +1189,16 @@ async fn videos_play_while_they_are_uploaded() {
     let changed = next_of(&mut ws, "playback_changed").await;
     assert_eq!(changed["playback"]["item"]["title"], "Film");
 
+    // Everyone sees how far the upload is, people who come in later too.
+    s.app.hub.follow_uploads();
+    let told = next_of(&mut ws, "upload_progress").await["uploads"][0].clone();
+    assert_eq!(told["video_id"], id);
+    assert!(told["percent"] == 49 || told["percent"] == 50, "{told}");
+    assert_eq!(told["playable"].as_u64().unwrap(), playable as u64);
+    assert_eq!(told["stalled"], false);
+    let (mut guest_ws, _) = s.socket(&slug, &guest_token).await;
+    assert_eq!(next_of(&mut guest_ws, "upload_progress").await["uploads"][0], told);
+
     // What is here comes at once, at the final size.
     let r = s.http.get(&media).header("range", "bytes=10-1009").send().await.unwrap();
     assert_eq!(r.status(), 206);
@@ -1216,6 +1226,7 @@ async fn videos_play_while_they_are_uploaded() {
     assert_eq!(all.await.unwrap().unwrap().bytes().await.unwrap(), video);
     assert_eq!(late.await.unwrap().unwrap().bytes().await.unwrap(), &video[half + 5000..]);
     s.app.hub.follow_uploads();
+    assert_eq!(next_of(&mut guest_ws, "upload_progress").await["uploads"], json!([]));
     let on = next_of(&mut ws, "playback_changed").await;
     assert_eq!(on["playback"]["status"], "playing");
     assert!(on["playback"].get("waiting").is_none());
@@ -1243,6 +1254,21 @@ async fn videos_play_while_they_are_uploaded() {
         s.http.get(s.url(&format!("/api/media/{id}.mp4"))).send().await.unwrap().status(),
         404
     );
+    assert!(!dir.join(format!("{id}.part")).exists());
+
+    // Whoever leaves takes their unfinished upload along: the room must not
+    // go on with a film that will never be complete.
+    let id = start().await;
+    put(&id, 0, half).await;
+    send(&mut ws, json!({ "type": "queue_add_upload", "upload_id": id })).await;
+    while next_of(&mut guest_ws, "playback_changed").await["playback"]["item"]["video_id"] != id.as_str() {}
+    s.app.hub.drop_left_uploads().await;
+    assert!(dir.join(format!("{id}.part")).exists(), "the uploader is still here");
+    send(&mut ws, json!({ "type": "leave" })).await;
+    next_of(&mut guest_ws, "participant_left").await;
+    tokio::time::sleep(Duration::from_millis(5200)).await;
+    s.app.hub.drop_left_uploads().await;
+    assert_eq!(next_of(&mut guest_ws, "playback_changed").await["playback"]["status"], "idle");
     assert!(!dir.join(format!("{id}.part")).exists());
 
     std::fs::remove_dir_all(dir).unwrap();
