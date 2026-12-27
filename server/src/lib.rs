@@ -106,6 +106,7 @@ pub fn spawn_maintenance(app: &AppState) {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
+            follower.drop_left_uploads().await;
             follower.follow_uploads();
         }
     });
