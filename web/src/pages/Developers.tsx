@@ -52,7 +52,7 @@ export function Developers() {
           </Link>
           <span className="hidden rounded-full bg-brand-soft px-2.5 py-0.5 text-small font-bold text-brand-ink sm:inline">API</span>
           <nav className="ml-auto flex min-w-0 items-center gap-1 text-base font-semibold sm:gap-2">
-            <a href="#key" className="rounded-full px-3 py-2 whitespace-nowrap text-muted hover:bg-surface hover:text-ink">
+            <a href="#key" className="hidden rounded-full px-3 py-2 whitespace-nowrap min-[400px]:inline text-muted hover:bg-surface hover:text-ink">
               {t('Get a key')}
             </a>
             <a href="/api/openapi.yaml" className="hidden rounded-full px-3 py-2 text-muted hover:bg-surface hover:text-ink sm:inline">
