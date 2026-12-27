@@ -23,6 +23,7 @@ import {
   type MediaInfo,
 } from '../../lib/upload'
 import { translate, useT } from '../../i18n'
+import { useWakeLock } from '../player/useWakeLock'
 
 export function QueuePanel() {
   const t = useT()
@@ -331,6 +332,8 @@ function UploadButton() {
   const [early, setEarly] = useState<{ on: boolean; atPct: number; canStart: boolean } | null>(null)
   const startEarly = useRef<(() => void) | null>(null)
   const working = !!stage
+  // A phone that locks its screen stops sending.
+  useWakeLock(working)
 
   // Closing the tab ends the upload: ask first, then let the room move on.
   useEffect(() => {
@@ -375,6 +378,7 @@ function UploadButton() {
   const run = async (files: { video: File; audio?: File | null; subtitles?: File[] }) => {
     const controller = new AbortController()
     abort.current = controller
+    ctrl.setUpload(() => controller.abort())
     setError(null)
     const subs = files.subtitles ?? []
     const parts = [
@@ -471,12 +475,18 @@ function UploadButton() {
       reset()
       setOpen(false)
     } catch (err) {
-      if (!controller.signal.aborted) setError((err as Error).message || t('Upload failed'))
+      if (!controller.signal.aborted) {
+        const message = (err as Error).message || t('Upload failed')
+        setError(message)
+        // The panel may be closed: say it where it is seen.
+        toast(t('Upload stopped: {reason}', { reason: message }), 'error')
+      }
     } finally {
       setStage(null)
       setEarly(null)
       startEarly.current = null
       abort.current = null
+      ctrl.setUpload(null)
     }
   }
 
@@ -861,6 +871,7 @@ function VideoRow({ item, index, current = false }: { item: QueueItem; index?: n
   const canControl = useCanControl()
   const self = useSelf()
   const queueMode = useRoom((s) => s.room?.settings.queue_mode)
+  const upload = useRoom((s) => (item.media_url ? s.uploads.find((u) => u.video_id === item.video_id) : undefined))
   const canRemove = !current && (!!self?.is_host || (queueMode === 'everyone' && item.added_by === self?.id))
 
   return (
@@ -880,6 +891,19 @@ function VideoRow({ item, index, current = false }: { item: QueueItem; index?: n
           {item.author ? `${item.author} · ` : ''}
           {t('added by {name}', { name: item.added_by_name })}
         </p>
+        {upload && (
+          <div className="pt-1.5">
+            <div className="h-1.5 overflow-hidden rounded-full bg-room-line" aria-hidden="true">
+              <div
+                className={cx('h-full rounded-full', upload.stalled ? 'bg-danger' : 'bg-brand')}
+                style={{ width: `${Math.max(2, upload.percent)}%` }}
+              />
+            </div>
+            <p className={cx('tabular pt-1 text-xs font-semibold', upload.stalled ? 'text-danger' : 'text-room-muted')}>
+              {upload.stalled ? t('Upload stopped at {pct}%', { pct: upload.percent }) : t('Uploading: {pct}%', { pct: upload.percent })}
+            </p>
+          </div>
+        )}
       </div>
       {!current && (
         <div className="flex shrink-0 items-center gap-1 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:transition-opacity [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">
