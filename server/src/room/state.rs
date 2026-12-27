@@ -798,6 +798,20 @@ impl RoomState {
         vec![self.playback_changed(None, now)]
     }
 
+    /// Uploaded videos on screen or in the queue.
+    pub fn upload_ids(&self) -> Vec<Uuid> {
+        let current = self.playback.item.iter().cloned();
+        let mut ids: Vec<Uuid> = Vec::new();
+        for item in current.chain(self.queue.items()).filter(|i| i.media_url.is_some()) {
+            if let Ok(id) = Uuid::parse_str(&item.video_id) {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+        ids
+    }
+
     /// An upload was cancelled: takes it out of the queue and off the screen.
     pub fn drop_upload(&mut self, upload_id: Uuid, now: i64) -> Effects {
         let id = upload_id.to_string();
