@@ -196,6 +196,19 @@ pub enum CallMode {
     Sfu,
 }
 
+/// How far an unfinished upload is.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct UploadView {
+    /// The queue item's `video_id`.
+    pub video_id: Uuid,
+    /// 0-99; complete uploads are not listed.
+    pub percent: u8,
+    /// Seconds of the video that can be watched so far.
+    pub playable: u32,
+    /// Nothing has arrived for a while: the uploader's connection or tab is gone.
+    pub stalled: bool,
+}
+
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LeaveReason {
@@ -276,6 +289,11 @@ pub enum ServerEvent {
         start_at: i64,
         version: u64,
         actor_id: Uuid,
+    },
+    /// Every video of the queue (or on screen) that is still being uploaded;
+    /// replaces the previous list, so an empty one means all are complete.
+    UploadProgress {
+        uploads: Vec<UploadView>,
     },
     /// Credentials for the SFU call, sent to a participant who joined the call.
     CallToken {
