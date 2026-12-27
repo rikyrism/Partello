@@ -19,7 +19,7 @@ import { LogoMark } from '../components/Wordmark'
 import { api, ApiError } from '../lib/api'
 import { cx } from '../lib/format'
 import { storage } from '../lib/storage'
-import { useMedia, useSoftKeyboard } from '../lib/viewport'
+import { useMedia, useSoftKeyboard, useVisibleHeight } from '../lib/viewport'
 import { InviteDialog } from '../features/invite/InviteDialog'
 import type { ControlMode, QueueMode } from '../realtime/protocol'
 import { translate, useT } from '../i18n'
@@ -60,11 +60,16 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
     setCinema(true)
     if (!theaterOn) toggleTheater()
   }, [cinema, theaterOn, toggleTheater])
+  // On its side without a film full screen: the player and the panels share the width.
+  const split = phoneLandscape && !theaterOn && !wide
   const people = useRoom((s) => s.participants.length)
   const stageShown = useCallStageShown()
   const keyboard = useSoftKeyboard()
+  const visible = useVisibleHeight()
+  const ctrl = useController()
+  const [askLeave, setAskLeave] = useState(false)
   // Typing in one column: keep the video in sight, smaller, and drop the rest.
-  const compact = keyboard != null && !wide
+  const compact = keyboard != null && !wide && !split
 
   useEffect(() => {
     document.title = room ? `${room.name} · Partello` : 'Partello'
@@ -81,16 +86,17 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
   return (
     <div
       className="room-scope flex h-dvh flex-col overflow-hidden bg-room text-room-ink"
-      style={keyboard != null ? { height: keyboard } : undefined}
+      style={(keyboard ?? visible) != null ? { height: keyboard ?? visible ?? undefined } : undefined}
     >
-      <RoomHeader onLeave={leave} side={wide ? { open: sideOpen, unread, toggle: () => setSideOpen((o) => !o) } : undefined} />
+      <RoomHeader onLeave={() => (ctrl.stopUpload ? setAskLeave(true) : leave())} side={wide ? { open: sideOpen, unread, toggle: () => setSideOpen((o) => !o) } : undefined} />
       <div
         className={cx(
-          'flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 sm:gap-3 sm:px-3 sm:pb-3 lg:grid lg:overflow-hidden',
+          'min-h-0 flex-1 gap-2 px-2 pb-2 sm:gap-3 sm:px-3 sm:pb-3 lg:grid lg:overflow-hidden',
+          split ? 'grid grid-cols-2 overflow-hidden' : 'flex flex-col overflow-y-auto',
           sideShown && 'lg:grid-cols-[minmax(0,1fr)_370px] xl:grid-cols-[minmax(0,1fr)_400px]',
         )}
       >
-        <main className="flex shrink-0 flex-col gap-2 sm:gap-3 lg:min-h-0 lg:shrink lg:overflow-y-auto lg:scrollbar-thin">
+        <main className={cx('flex shrink-0 flex-col gap-2 sm:gap-3', split && 'min-h-0 overflow-y-auto', 'lg:min-h-0 lg:shrink lg:overflow-y-auto lg:scrollbar-thin')}>
           <div
             ref={theaterRef}
             className={cx(
@@ -110,7 +116,11 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
               onToggleCinema={toggleCinema}
               overlay={cinema ? <CinemaOverlay onExit={toggleCinema} /> : theaterOn ? <TheaterOverlay /> : null}
               call={compact ? null : <CallControls compact />}
-              videoClassName={stageShown ? 'lg:max-w-[calc((100dvh-17rem)*16/9)]' : 'lg:max-w-[calc((100dvh-10.5rem)*16/9)]'}
+              videoClassName={cx(
+                // Short phones (iPhone SE): a smaller picture keeps the chat in reach.
+                !split && '[@media(max-height:600px)_and_(orientation:portrait)]:max-w-[calc(27dvh*16/9)]',
+                stageShown ? 'lg:max-w-[calc((100dvh-17rem)*16/9)]' : 'lg:max-w-[calc((100dvh-10.5rem)*16/9)]',
+              )}
               videoStyle={compact ? { maxWidth: Math.round(keyboard * 0.32 * (16 / 9)) } : undefined}
             />
           </div>
@@ -119,7 +129,8 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
 
         <aside
           className={cx(
-            'flex min-h-48 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-room-line bg-panel lg:min-h-0',
+            'flex flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-room-line bg-panel lg:min-h-0',
+            split ? 'min-h-0' : 'min-h-44 [@media(max-height:660px)]:min-h-36 [@media(max-height:600px)]:min-h-33 sm:min-h-48',
             !sideShown && 'hidden',
           )}
           aria-label={t('Room panels')}
@@ -146,6 +157,7 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
           </TabPanel>
         </aside>
       </div>
+      {askLeave && <LeaveDialog onStay={() => setAskLeave(false)} onLeave={leave} />}
     </div>
   )
 }
@@ -276,18 +288,18 @@ function RoomHeader({ onLeave, side }: { onLeave: () => void; side?: SideToggle 
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-2 px-3 sm:gap-2.5 sm:px-4">
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+    <header className="flex h-14 shrink-0 items-center gap-1 px-2 sm:h-16 sm:gap-2.5 sm:px-4">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-1 sm:gap-2.5 sm:pr-0">
         <Link
           to="/"
-          className="-ml-1 grid size-10 shrink-0 place-items-center rounded-xl transition-colors hover:bg-raised"
+          className="grid size-10 sm:-ml-1 shrink-0 place-items-center rounded-xl transition-colors hover:bg-raised"
           aria-label={t('Partello home')}
           title={t('Partello home')}
         >
           {/* The bubble's tail makes it look high; one pixel down centres it on the name. */}
           <LogoMark className="size-8 translate-y-px" />
         </Link>
-        <h1 className="truncate text-lead leading-8 font-bold tracking-[-0.01em]">{room?.name ?? t('Loading room…')}</h1>
+        <h1 className="truncate text-base leading-8 font-bold tracking-[-0.01em] sm:text-lead">{room?.name ?? t('Loading room…')}</h1>
         {room?.has_password && <Lock className="size-4 shrink-0 text-room-muted" aria-label={t('Protected with a PIN')} />}
         <Faces />
         <ConnectionNotice />
@@ -377,6 +389,38 @@ function InviteButton() {
       </Button>
       {open && <InviteDialog onClose={() => setOpen(false)} />}
     </>
+  )
+}
+
+/** Leaving ends an upload this tab is still sending: say so first. */
+function LeaveDialog({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
+  const t = useT()
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    d?.showModal()
+    return () => d?.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      onClose={onStay}
+      className="m-auto w-[min(92vw,24rem)] rounded-[1.5rem] bg-panel p-6 text-room-ink shadow-pop backdrop:bg-ink/40" /* taste-skill-ignore: a real modal dialog */
+      aria-labelledby="leave-title"
+    >
+      <h2 id="leave-title" className="text-lead font-extrabold">
+        {t('Your video is still uploading')}
+      </h2>
+      <p className="pt-2 text-room-muted">{t('If you leave now, the upload stops and the film ends for everyone.')}</p>
+      <div className="flex flex-wrap justify-end gap-2 pt-5">
+        <Button variant="secondary" onClick={onLeave}>
+          {t('Leave anyway')}
+        </Button>
+        <Button autoFocus onClick={onStay}>
+          {t('Stay')}
+        </Button>
+      </div>
+    </dialog>
   )
 }
 
