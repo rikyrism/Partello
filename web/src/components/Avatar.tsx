@@ -1,7 +1,7 @@
 import { cx, hueFor, initials } from '../lib/format'
 
 /** A round initial badge in a soft colour picked from the person's id. */
-export function Avatar({ id, name, size = 'md', className }: { id: string; name: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
+export function Avatar({ id, name, size = 'md', className }: { id: string; name: string; size?: 'sm' | 'md' | 'lg' | 'tile'; className?: string }) {
   const hue = hueFor(id)
   return (
     <span
@@ -10,6 +10,7 @@ export function Avatar({ id, name, size = 'md', className }: { id: string; name:
         'inline-flex shrink-0 select-none items-center justify-center rounded-full font-bold',
         size === 'sm' && 'size-7 text-xs',
         size === 'md' && 'size-9 text-sm',
+        size === 'tile' && 'size-12 text-lg',
         size === 'lg' && 'size-20 text-2xl',
         className,
       )}
