@@ -123,6 +123,22 @@
     background: var(--color-brand-soft);
     color: var(--color-brand-ink);
   }
+  /* iPhones zoom the page into any smaller field, and stay zoomed. */
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: 1rem !important;
+    }
+  }
+  /* The room fills the window and never scrolls as a page, so the browser's
+     toolbar stays put; what is behind it has the room's colour. */
+  html:has(.room-scope),
+  html:has(.room-scope) body {
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--color-room);
+  }
   a {
     text-underline-offset: 0.2em;
   }
@@ -818,6 +834,58 @@
 /* FAQ accordion: rows animate from 0fr to 1fr so the answer slides open. */
 .faq-panel {
   transition: grid-template-rows 0.35s var(--ease-out-soft);
+}
+
+/* The film's own bar: watched in blue, uploaded so far in light blue. Drawn
+   here because every browser (iOS above all) has its own idea of a slider. */
+.seek {
+  appearance: none;
+  height: 1.5rem;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+  --track: linear-gradient(
+    to right,
+    var(--color-brand) var(--at),
+    color-mix(in srgb, var(--color-brand) 28%, var(--color-room-line)) var(--at) var(--here),
+    var(--color-room-line) var(--here)
+  );
+}
+.seek::-webkit-slider-runnable-track {
+  height: 0.375rem;
+  border-radius: 1rem;
+  background: var(--track);
+}
+.seek::-moz-range-track {
+  height: 0.375rem;
+  border-radius: 1rem;
+  background: var(--track);
+}
+.seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: -0.3125rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-brand);
+}
+.seek::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-brand);
+}
+/* Only shows where the film is. */
+.seek:disabled {
+  cursor: default;
+}
+.seek:disabled::-webkit-slider-thumb {
+  visibility: hidden;
+}
+.seek:disabled::-moz-range-thumb {
+  visibility: hidden;
 }
 
 /* Subtitles of uploaded videos: large enough for a room, readable on any frame. */
