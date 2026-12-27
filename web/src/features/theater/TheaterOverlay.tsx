@@ -24,7 +24,7 @@ export function TheaterOverlay() {
     // Bottom padding keeps YouTube's own progress bar and buttons reachable.
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-end gap-2 px-3 pt-3 pb-16 sm:px-5">
       {chatOn && (
-        <ol className="flex w-[min(100%,24rem)] flex-col gap-1.5 self-end" aria-label={t('Recent messages')} aria-live="polite">
+        <ol className="flex [@media(max-height:500px)]:[&>li:nth-last-child(n+3)]:hidden w-[min(100%,24rem)] flex-col gap-1.5 self-end" aria-label={t('Recent messages')} aria-live="polite">
           {recent.map((e, i) => (
             <li
               key={e.message.nonce ?? e.message.id}
