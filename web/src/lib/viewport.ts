@@ -21,6 +21,50 @@ const typing = () => {
 }
 
 /**
+ * The visible height of the window on touch devices, or null where CSS is
+ * enough. Browsers inside other apps (WhatsApp, Instagram) on iPhone keep an
+ * old `dvh` after their toolbar folds away or the keyboard closes, which left
+ * an empty strip under the room; the window itself reports the right height.
+ */
+export function useVisibleHeight(): number | null {
+  const touch = useMedia('(pointer: coarse)')
+  const [height, setHeight] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!touch) return
+    const vv = window.visualViewport
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const measure = () => {
+      // Zoomed in, the visible part says nothing about the window.
+      if (typing() || (vv && Math.abs(vv.scale - 1) > 0.02)) return
+      setHeight(Math.round(Math.max(window.innerHeight, vv?.height ?? 0)))
+      if (window.scrollY !== 0) window.scrollTo(0, 0)
+    }
+    // Toolbars and the keyboard slide away; the last size counts.
+    const later = () => {
+      measure()
+      clearTimeout(timer)
+      timer = setTimeout(measure, 350)
+    }
+    later()
+    const windowEvents = ['resize', 'orientationchange', 'pageshow'] as const
+    for (const e of windowEvents) window.addEventListener(e, later)
+    vv?.addEventListener('resize', later)
+    document.addEventListener('focusout', later)
+    document.addEventListener('visibilitychange', later)
+    return () => {
+      clearTimeout(timer)
+      for (const e of windowEvents) window.removeEventListener(e, later)
+      vv?.removeEventListener('resize', later)
+      document.removeEventListener('focusout', later)
+      document.removeEventListener('visibilitychange', later)
+    }
+  }, [touch])
+
+  return touch ? height : null
+}
+
+/**
  * The height left above the on-screen keyboard while someone types on a
  * touch device, or null when no keyboard is up. iOS never shrinks the layout
  * viewport for the keyboard (it scrolls the page instead), so the room sizes
