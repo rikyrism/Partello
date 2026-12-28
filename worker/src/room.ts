@@ -21,6 +21,7 @@ import {
   with_pin,
   type Result,
 } from './core'
+import type { Song } from './directory'
 import { directory, type Env } from './env'
 import { Files, type Piece } from './files'
 import { Bucket, EventLimits, Keyed } from './limits'
@@ -224,6 +225,10 @@ export class Room extends DurableObject<Env> {
         this.storeChat(s.frame)
         continue
       }
+      if (s.to === 'song') {
+        this.ctx.waitUntil(directory(this.env).countSong(JSON.parse(s.frame) as Song).catch(() => undefined))
+        continue
+      }
       if (s.frame.startsWith('{"type":"playback_changed"') || s.frame.startsWith('{"type":"queue_updated"')) changed = true
       if (s.to === 'to') for (const c of [...(this.conns.get(s.id!) ?? [])]) this.send(c, s.frame)
       else this.broadcast(s.frame, s.id)
@@ -319,7 +324,7 @@ export class Room extends DurableObject<Env> {
       this.settingsCalls.check(ip)
       const s = await this.auth(token)
       const rules = this.rules!
-      this.apply(rules.update_settings(s.pid, change))
+      this.apply(rules.update_settings(s.pid, change, Date.now()))
       this.put('record', rules.record())
       if (change.includes('"pin"')) this.put('pin_misses', 0)
       await this.plan()
@@ -558,7 +563,16 @@ export class Room extends DurableObject<Env> {
     return guard(async () => {
       const s = await this.auth(token)
       this.searches.check(s.pid)
-      return unwrap(await directory(this.env).search(search_query(q)))
+      const { settings } = JSON.parse((await this.load()).info()) as { settings: { mode?: string } }
+      return unwrap(await directory(this.env).search(search_query(q), settings.mode === 'music'))
+    })
+  }
+
+  /** The songs all rooms choose most. */
+  songs(token: string): Promise<Result<Song[]>> {
+    return guard(async () => {
+      await this.auth(token)
+      return directory(this.env).topSongs()
     })
   }
 
