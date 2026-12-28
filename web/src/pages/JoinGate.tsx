@@ -58,6 +58,7 @@ export function JoinGate({
     }
   }
 
+  const music = summary?.room.settings.mode === 'music'
   const count = summary?.participant_count ?? 0
   return (
     <main className="flex min-h-dvh flex-col bg-surface px-5 py-5 text-ink sm:px-8">
@@ -74,7 +75,7 @@ export function JoinGate({
         <form onSubmit={submit} className="w-full max-w-[30rem] rounded-[1.75rem] bg-paper p-6 shadow-lift sm:p-9" noValidate>
           {needsPin ? <KeyFriend className="mx-auto -mt-2 w-28" /> : <CouchFriends className="mx-auto -mt-2 w-44" />}
           <div className="mt-4 text-center">
-            <p className="text-base font-semibold text-brand">{isHost ? t('Welcome back to your room') : t("You're invited to")}</p>
+            <p className="text-base font-semibold text-brand">{isHost ? t('Welcome back to your room') : music ? t("You're invited to the jam session") : t("You're invited to")}</p>
             <h1 className="display pt-1 text-[clamp(1.75rem,5vw,2.5rem)] break-words">
               {loading ? <span className="inline-block h-[0.9em] w-2/3 animate-pulse rounded-lg bg-raised align-middle" /> : summary?.room.name ?? t('A Partello room')}
             </h1>
@@ -82,6 +83,7 @@ export function JoinGate({
               <span className={count > 0 ? 'size-2 rounded-full bg-mint' : 'size-2 rounded-full bg-room-line'} aria-hidden="true" />
               {loading ? '\u00a0' : count === 0 ? t('Nobody is here yet. You are first.') : count === 1 ? t('1 person is here right now.') : t('{n} people are here right now.', { n: count })}
             </p>
+            {music && <p className="pt-3 text-small text-muted">{t('Add songs from here and follow the lyrics.')}</p>}
           </div>
           <div className="mt-7 flex flex-col gap-2">
             <label htmlFor="display-name" className="text-small font-semibold">
