@@ -8,7 +8,7 @@ import { useT } from '../i18n'
 import { ThemeSwitch } from '../components/ThemeSwitch'
 import { LanguageSwitch } from '../i18n/LanguageSwitch'
 import { Lock } from 'lucide-react'
-import { CouchFriends, KeyFriend } from '../components/Doodles'
+import { CouchFriends, JamFriends, KeyFriend } from '../components/Doodles'
 
 /** Shown to anyone opening an invite link without a session: pick a name, join. */
 export function JoinGate({
@@ -73,7 +73,13 @@ export function JoinGate({
       </div>
       <div className="flex flex-1 items-center justify-center py-10">
         <form onSubmit={submit} className="w-full max-w-[30rem] rounded-[1.75rem] bg-paper p-6 shadow-lift sm:p-9" noValidate>
-          {needsPin ? <KeyFriend className="mx-auto -mt-2 w-28" /> : <CouchFriends className="mx-auto -mt-2 w-44" />}
+          {needsPin ? (
+            <KeyFriend className="mx-auto -mt-2 w-28" />
+          ) : music ? (
+            <JamFriends className="mx-auto -mt-2 w-44" />
+          ) : (
+            <CouchFriends className="mx-auto -mt-2 w-44" />
+          )}
           <div className="mt-4 text-center">
             <p className="text-base font-semibold text-brand">{isHost ? t('Welcome back to your room') : music ? t("You're invited to the jam session") : t("You're invited to")}</p>
             <h1 className="display pt-1 text-[clamp(1.75rem,5vw,2.5rem)] break-words">
