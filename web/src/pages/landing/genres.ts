@@ -297,4 +297,7 @@ export const FEATURED = {
   wildwood: { id: 'dtr5JL1zkiM', title: 'Wildwood – Official Trailer', channel: 'LAIKA Studios' },
   notAlone: { id: 'wtUdmUTNbO4', title: 'Not Alone | Official Teaser Trailer', channel: 'Illumination' },
   forgottenIsland: { id: 'f7mFVeWnVLw', title: 'Forgotten Island | Official New Trailer', channel: 'Universal Pictures' },
+  newlyweds: { id: 'JtswCuEQsEQ', title: 'Newlyweds | Official Trailer | NBC', channel: 'NBC' },
+  manWithTheBag: { id: 'Lyztl-xEeFM', title: 'The Man with the Bag - Official Teaser | Prime Video', channel: 'Prime Video' },
+  seeEverything: { id: 'HvW_N5p1q44', title: 'You Can See Everything | Official Trailer HD | A24', channel: 'A24' },
 } satisfies Record<string, GenreVideo>
