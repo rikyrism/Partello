@@ -319,12 +319,13 @@ pub struct ChartVideo {
     pub duration: Option<u32>,
 }
 
-/// Shorter than this is a Short: not much to watch together.
-const CHART_MIN_SECONDS: u32 = 60;
+/// Shorts are up to 3 minutes (often reported a second longer), and YouTube does
+/// not say which videos are.
+const CHART_MIN_SECONDS: u32 = 200;
 /// A title with this many hashtags is a clip made for the feed, not a video.
 const CHART_MAX_HASHTAGS: usize = 2;
 
-/// Shorts and feed clips (up to 3 minutes, so length alone misses them).
+/// Clips made for the feed that are longer than a Short.
 fn looks_like_a_short(title: &str) -> bool {
     let lower = title.to_lowercase();
     lower.contains("#short") || title.split_whitespace().filter(|w| w.starts_with('#') && w.len() > 1).count() > CHART_MAX_HASHTAGS
@@ -599,7 +600,7 @@ mod tests {
     fn chart_keeps_only_playable_videos() {
         let item = |id: &str, extra: &str| {
             format!(
-                r#"{{"id":"{id}","snippet":{{"title":"T &amp; U","channelTitle":"C","liveBroadcastContent":"none","thumbnails":{{"high":{{"url":"https://i.ytimg.com/vi/{id}/hqdefault.jpg"}},"maxres":{{"url":"https://i.ytimg.com/vi/{id}/maxresdefault.jpg"}}}}}},"contentDetails":{{"duration":"PT3M"{extra}}},"status":{{"embeddable":true,"privacyStatus":"public"}}}}"#
+                r#"{{"id":"{id}","snippet":{{"title":"T &amp; U","channelTitle":"C","liveBroadcastContent":"none","thumbnails":{{"high":{{"url":"https://i.ytimg.com/vi/{id}/hqdefault.jpg"}},"maxres":{{"url":"https://i.ytimg.com/vi/{id}/maxresdefault.jpg"}}}}}},"contentDetails":{{"duration":"PT4M"{extra}}},"status":{{"embeddable":true,"privacyStatus":"public"}}}}"#
             )
         };
         let body = format!(
@@ -607,13 +608,13 @@ mod tests {
             item("aqz-KE-bpKQ", ""),
             item("dQw4w9WgXcQ", r#","contentRating":{"ytRating":"ytAgeRestricted"}"#),
             item("bad id!", ""),
-            item("XdPt8QWTypI", "").replace("PT3M", "PT45S"),
+            item("XdPt8QWTypI", "").replace("PT4M", "PT3M"),
         );
         let v = parse_chart(&body).unwrap();
         assert_eq!(v.len(), 1, "age-restricted, bad ids and Shorts are dropped");
         assert_eq!(v[0].title, "T & U");
         assert_eq!(v[0].thumb, "https://i.ytimg.com/vi/aqz-KE-bpKQ/maxresdefault.jpg");
-        assert_eq!(v[0].duration, Some(180));
+        assert_eq!(v[0].duration, Some(240));
 
         let short = item("aqz-KE-bpKQ", "").replace("T &amp; U", "lol #standup #comedy #funny");
         assert!(
