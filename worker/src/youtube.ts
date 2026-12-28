@@ -79,7 +79,11 @@ export interface SearchResult {
   is_live: boolean
 }
 
-export async function search(key: string, q: string): Promise<SearchResult[]> {
+/** YouTube's category "Music". */
+const MUSIC = '10'
+
+/** `music`: only songs, so a line of the lyrics finds its song and not a game. */
+export async function search(key: string, q: string, music = false): Promise<SearchResult[]> {
   const results = JSON.parse(
     youtube_answer(
       'search',
@@ -89,6 +93,7 @@ export async function search(key: string, q: string): Promise<SearchResult[]> {
         videoEmbeddable: 'true',
         safeSearch: 'moderate',
         maxResults: '12',
+        ...(music ? { videoCategoryId: MUSIC } : {}),
         q,
       }),
     ),
