@@ -233,6 +233,8 @@ export const id: Record<string, string> = {
   'Back to Partello': 'Kembali ke Partello',
 
   // ---- room layout
+  'Connecting to the room…': 'Menyambungkan ke room…',
+  'No connection yet. Trying again…': 'Belum tersambung. Mencoba lagi…',
   'Loading room…': 'Memuat room…',
   'Room panels': 'Panel room',
   Chat: 'Chat',
