@@ -157,7 +157,7 @@ function PeerAudio({ stream, volume }: { stream: MediaStream; volume: number }) 
 }
 
 /** Join/leave, mic, camera, push-to-talk and video ducking. */
-export function CallControls({ compact = false }: { compact?: boolean }) {
+export function CallControls({ compact = false, joinable = true }: { compact?: boolean; joinable?: boolean }) {
   const t = useT()
   const call = useCall()
   const connected = useRoom((s) => s.status === 'open')
@@ -169,6 +169,7 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
   const size = compact ? 'sm' : 'md'
 
   if (call.status !== 'joined') {
+    if (!joinable) return null
     return (
       <div className="flex w-full items-center gap-2 sm:w-auto">
         <Button
