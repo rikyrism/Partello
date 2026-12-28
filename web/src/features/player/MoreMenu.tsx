@@ -4,11 +4,13 @@
 // could do, subtitles and AirPlay, is here too.
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { Airplay, Captions, Ellipsis } from 'lucide-react'
+import { Airplay, Captions, Ellipsis, PictureInPicture2 } from 'lucide-react'
 import { IconButton } from '../../components/Button'
 import { usePopover } from '../../components/usePopover'
 import { cx } from '../../lib/format'
 import { useT } from '../../i18n'
+import { useToast } from '../../components/Toast'
+import { canFloat, float } from './pictureInPicture'
 
 export interface MenuAction {
   icon: ReactNode
@@ -23,11 +25,24 @@ type AirPlayVideo = HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => 
 
 export function MoreMenu({ actions, getVideo }: { actions: MenuAction[]; getVideo: { current: HTMLVideoElement | null } | null }) {
   const t = useT()
+  const toast = useToast()
   const { open, setOpen, root, button, onKeyDown } = usePopover()
   // Read when the menu opens: the element lives as long as the player.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const airplay = (video as AirPlayVideo | null)?.webkitShowPlaybackTargetPicker
+  const openFloating = async (v: HTMLVideoElement) => {
+    if (!(await float(v))) toast(t('The small window did not open. Start the film first, then try again.'), 'error')
+  }
   const all: MenuAction[] = [
+    ...(video && canFloat(video)
+      ? [
+          {
+            icon: <PictureInPicture2 className="size-[18px]" />,
+            label: t('Keep watching in other apps'),
+            onSelect: () => void openFloating(video),
+          },
+        ]
+      : []),
     ...actions,
     ...(video && airplay
       ? [{ icon: <Airplay className="size-[18px]" />, label: t('Play on a TV (AirPlay)'), onSelect: () => airplay.call(video) }]
