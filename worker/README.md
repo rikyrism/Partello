@@ -7,7 +7,8 @@ room rules are the Rust server's own files, compiled to WebAssembly (`core/`);
 | Rust server | Here |
 | --- | --- |
 | rooms in memory, Postgres | one Durable Object per room, with its own SQLite database |
-| videos on disk | R2, deleted 18 hours after they were last used |
+| videos on disk | R2, deleted 18 hours after they were last used, or with their room |
+| rooms kept 30 days | an empty room is deleted after an hour with its chat, queue and films (`ROOM_RETENTION_HOURS`), unless the host keeps it |
 | ffmpeg | not available: MP4 and WebM only, no conversion or separate sound. SRT, VTT and ASS subtitles work |
 | LiveKit calls | direct calls between browsers |
 
