@@ -1,0 +1,6 @@
+node_modules/
+pkg/
+public/
+core/target/
+.wrangler/
+.dev.vars
