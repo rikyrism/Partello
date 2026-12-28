@@ -10,6 +10,13 @@ import * as youtube from './youtube'
 const GB = 1e9
 const DAY = 24 * 3600_000
 
+interface TrendingJob {
+  next: number
+  genres: youtube.Trending['genres']
+  /** Thumbnails looked at: fit for the front page or not. */
+  seen: Record<string, boolean>
+}
+
 export class Directory extends DurableObject<Env> {
   private sql: SqlStorage
   private createRoom = new Keyed(10, 60)
@@ -118,20 +125,54 @@ export class Directory extends DurableObject<Env> {
     })
   }
 
-  /** The stored list as JSON. The first request after setup fetches it. */
+  /** The stored list as JSON; an empty one while the first is being made. */
   async trending(): Promise<string> {
     const raw = this.get('trending')
     const t = raw ? (JSON.parse(raw) as youtube.Trending) : null
-    if (t && t.region === this.env.TRENDING_REGION && Date.now() - t.fetched_at < 2 * DAY) return raw!
-    if (Date.now() - this.trendingTry > 3600_000) await this.refreshTrending()
-    return this.get('trending') ?? JSON.stringify({ region: this.env.TRENDING_REGION, fetched_at: 0, genres: [] })
+    const usable = t?.region === this.env.TRENDING_REGION && t.rules === youtube.TRENDING_RULES
+    if ((!usable || Date.now() - t.fetched_at > 2 * DAY) && Date.now() - this.trendingTry > 3600_000) await this.refreshTrending()
+    return usable ? raw! : JSON.stringify({ region: this.env.TRENDING_REGION, fetched_at: 0, genres: [] })
   }
 
+  /** Starts a new list. Each genre is its own alarm, with its own request limit. */
   private async refreshTrending() {
     if (!this.env.YOUTUBE_API_KEY) return
     this.trendingTry = Date.now()
-    const t = await youtube.trending(this.env.YOUTUBE_API_KEY, this.env.TRENDING_REGION)
-    if (t) this.put('trending', JSON.stringify(t))
+    this.put('trending_job', JSON.stringify({ next: 0, genres: [], seen: {} } satisfies TrendingJob))
+    await this.ctx.storage.setAlarm(Date.now())
+  }
+
+  async alarm() {
+    const raw = this.get('trending_job')
+    if (!raw) return
+    const job = JSON.parse(raw) as TrendingJob
+    const genre = youtube.GENRES[job.next++]
+    if (genre) {
+      // Known before the work: a genre that fails is skipped, not repeated.
+      this.put('trending_job', JSON.stringify(job))
+      try {
+        const videos = await youtube.chart(this.env, genre[1], job.seen)
+        // Start with a picture no earlier genre uses.
+        const covers = job.genres.map((g) => g.videos[0]!.id)
+        const i = videos.findIndex((v) => !covers.includes(v.id))
+        if (i > 0) videos.unshift(...videos.splice(i, 1))
+        if (videos.length) job.genres.push({ name: genre[0], videos })
+      } catch {
+        /* YouTube has no chart for this genre */
+      }
+      this.put('trending_job', JSON.stringify(job))
+      await this.ctx.storage.setAlarm(Date.now())
+      return
+    }
+    this.sql.exec("DELETE FROM settings WHERE key = 'trending_job'")
+    if (!job.genres.length) return
+    const list: youtube.Trending = {
+      region: this.env.TRENDING_REGION,
+      fetched_at: Date.now(),
+      rules: youtube.TRENDING_RULES,
+      genres: job.genres,
+    }
+    this.put('trending', JSON.stringify(list))
   }
 
   /** Once a day: the trending list, and space held for files that are gone. */
