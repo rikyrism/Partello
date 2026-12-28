@@ -22,6 +22,9 @@
   // SQLite-backed objects: the only kind the free plan has.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Directory"] }],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "partello-media" }],
+  // Looks at trending thumbnails, to keep revealing ones off the front page.
+  // Free up to 10,000 neurons a day (a list takes a few hundred).
+  "ai": { "binding": "AI", "remote": true },
   // 15:00 WIB, just after YouTube's daily quota resets.
   "triggers": { "crons": ["0 8 * * *"] },
   "vars": {
