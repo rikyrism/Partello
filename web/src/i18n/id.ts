@@ -378,6 +378,10 @@ export const id: Record<string, string> = {
   'Search results': 'Hasil pencarian',
   'Search': 'Cari',
   'The queue is empty. Add a song above and it plays next.': 'Antreannya kosong. Tambahkan lagu di atas, nanti diputar berikutnya.',
+  'Removed: {title}': 'Dihapus: {title}',
+  Undo: 'Urungkan',
+  'Maybe an ad. Show the video': 'Mungkin ada iklan. Tampilkan video',
+  "It's too late to undo that. Add it again instead.": 'Sudah terlambat untuk mengurungkan. Tambahkan lagi saja.',
   'Added to the queue: {title}': 'Masuk antrean: {title}',
   'added by {name}': 'ditambahkan oleh {name}',
   'Play "{title}" now': 'Putar "{title}" sekarang',
@@ -800,8 +804,10 @@ export const id: Record<string, string> = {
   'Where the music plays': 'Musik diputar di mana',
   "Only on the host's speaker": 'Hanya di speaker host',
   "On everyone's own device": 'Di perangkat masing-masing',
-  'This device plays the music.': 'Perangkat ini memutar musiknya.',
-  "The music plays on the host's speaker. This device is a silent remote.": 'Musik diputar di speaker host. Perangkat ini jadi remote tanpa suara.',
+  'This device plays the music. Turning it off changes nothing for the others.':
+    'Perangkat ini memutar musiknya. Kalau dimatikan, yang lain tidak terpengaruh.',
+  "The music plays on the host's speaker. Want to listen with your own headphones? Turn it on here, just for you.":
+    'Musik diputar di speaker host. Mau dengar pakai headset sendiri? Nyalakan di sini, hanya untuk Anda.',
   'You turned the music off on this device.': 'Anda mematikan musik di perangkat ini.',
   'Turn off on this device': 'Matikan di perangkat ini',
   'Play on this device': 'Bunyikan di perangkat ini',
