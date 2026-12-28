@@ -51,6 +51,8 @@ export interface RoomState {
   countdown: { startAt: number; version: number } | null
   /** Queued videos that are still being uploaded. */
   uploads: UploadView[]
+  /** The item that this browser's player found to be a live stream. */
+  liveItem: string | null
 }
 
 export const initialRoomState: RoomState = {
@@ -67,6 +69,7 @@ export const initialRoomState: RoomState = {
   skipVotes: [],
   countdown: null,
   uploads: [],
+  liveItem: null,
 }
 
 const CHAT_KEEP = 300
@@ -77,6 +80,7 @@ export type RoomAction =
   | { type: 'chat_pending'; message: ChatMessage }
   | { type: 'chat_failed'; nonce: string }
   | { type: 'chat_discard'; id: string }
+  | { type: 'live'; itemId: string }
 
 let systemSeq = 0
 function system(note: Note, at: number): SystemEntry {
@@ -122,6 +126,9 @@ export function reduce(state: RoomState, action: RoomAction): RoomState {
 
     case 'chat_pending':
       return { ...state, chat: appendChat(state.chat, { kind: 'message', message: action.message, pending: true }) }
+
+    case 'live':
+      return { ...state, liveItem: action.itemId }
 
     case 'chat_failed':
       return {
