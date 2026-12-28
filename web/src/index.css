@@ -893,6 +893,19 @@ video::cue {
   color: hsl(var(--person, 230) 90% 80%);
 }
 
+/* The same soft hue as the person's avatar, as large as the text beside it. */
+.added-by-badge {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 50%;
+  background: hsl(var(--person, 230) 85% 92%);
+  color: hsl(var(--person, 230) 60% 30%);
+  font-weight: 700;
+}
+
 /* Cinema mode chat: arrives, stays a moment, then fades (6 s, as SHOW_MS). */
 @keyframes cinema-bubble {
   0% { opacity: 0; transform: translateY(6px); }
@@ -904,4 +917,371 @@ video::cue {
 }
 @media (prefers-reduced-motion: reduce) {
   .cinema-bubble { animation: none; }
+}
+
+/* A queue row picked up by its stripes. */
+.queue-row.is-dragged {
+  position: relative;
+  z-index: 10;
+}
+.queue-row > div {
+  transition: background-color 0.15s, box-shadow 0.15s, scale 0.15s var(--ease-out-soft);
+}
+.queue-row.is-dragged > div {
+  background: var(--color-panel);
+  box-shadow: 0 0 0 1px var(--color-room-line), 0 0.75rem 1.75rem rgb(20 23 43 / 0.22);
+  scale: 1.02;
+}
+.queue-grip {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  align-self: center;
+  width: 2.25rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  color: var(--color-room-muted);
+  cursor: grab;
+  /* The finger moves the row, not the page. */
+  touch-action: none;
+}
+.queue-grip:hover {
+  background: var(--color-room-line);
+  color: var(--color-room-ink);
+}
+.queue-grip:active {
+  cursor: grabbing;
+}
+@media (prefers-reduced-motion: reduce) {
+  .queue-row > div {
+    transition: none;
+  }
+}
+
+/* Jam session. `jam-roomy` fills a laptop or TV and scales with it (container
+   units); `jam-stacked` is one column on phones. */
+.jam {
+  --hl: #ffc93c;
+  border-radius: 1.2rem;
+}
+.jam-stacked {
+  display: grid;
+  grid-template: 'deck song' auto 'video video' auto 'words words' auto 'bar bar' auto / minmax(0, 8.5rem) minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1rem;
+  align-content: start;
+  align-items: center;
+}
+/* The player takes the least room YouTube allows; the lyrics are the picture. */
+.jam-stacked:has(.jam-video) {
+  grid-template: 'deck video' auto 'song song' auto 'words words' auto 'bar bar' auto / minmax(0, 1fr) 200px;
+}
+.jam-stacked:has(.jam-video) .jam-deck {
+  justify-self: center;
+  width: min(100%, 12.5rem);
+}
+.jam-stacked.jam-full {
+  overflow-y: auto;
+}
+/* The sound menu hangs from the row of buttons, so it never leaves the screen;
+   on phones it opens away from YouTube's player. */
+.jam-menu {
+  bottom: calc(100% + 0.5rem);
+}
+.jam-stacked .jam-menu {
+  top: calc(100% + 0.5rem);
+  bottom: auto;
+}
+.jam-roomy {
+  container-type: size;
+  position: relative;
+  display: grid;
+  height: 100%;
+  min-height: 35rem;
+  grid-template: 'deck words' minmax(0, 1fr) 'song add' auto 'bar bar' auto / minmax(0, 37fr) minmax(0, 63fr);
+  column-gap: 2.5rem;
+  row-gap: 1.25rem;
+  padding: 2rem 2.25rem 1.25rem;
+}
+/* Only heard. Not clipped or moved away: browsers slow such players down. */
+.jam {
+  position: relative;
+}
+.jam-unseen {
+  position: absolute;
+  z-index: 10;
+  inset: 1rem 1rem auto;
+}
+.jam-unseen > section {
+  background: none;
+}
+.jam-unseen > section > :not(.jam-picture) {
+  border-radius: 1rem;
+}
+.jam-picture {
+  position: absolute;
+  z-index: -1;
+  width: 200px;
+  opacity: 0;
+  pointer-events: none;
+}
+/* Under the record, where the sound menu never covers it. */
+.jam-roomy:has(.jam-video) {
+  grid-template: 'deck words words' minmax(0, 1fr) 'video song add' auto 'bar bar bar' auto / minmax(0, 37fr) minmax(0, 33fr) minmax(0, 30fr);
+}
+.jam-roomy .jam-video {
+  justify-self: center;
+}
+.jam-deck {
+  grid-area: deck;
+  container: deck / inline-size;
+  position: relative;
+  align-self: center;
+}
+.jam-song {
+  grid-area: song;
+}
+.jam-video {
+  grid-area: video;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.jam-words {
+  grid-area: words;
+  min-width: 0;
+}
+.jam-add {
+  grid-area: add;
+}
+.jam-bar {
+  grid-area: bar;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  transition: opacity 0.4s var(--ease-out-soft);
+}
+.jam-title {
+  font-size: 1.375rem;
+  line-height: 1.1;
+}
+.jam-artist {
+  padding-top: 0.25rem;
+}
+.jam-roomy .jam-title {
+  font-size: clamp(1.75rem, 3cqw, 4.5rem);
+}
+.jam-roomy .jam-artist {
+  font-size: clamp(1.125rem, 1.7cqw, 2.5rem);
+}
+/* YouTube asks for at least 200 x 200 pixels, and sends the smallest video then. */
+.jam-video {
+  align-self: end;
+  width: 200px;
+}
+.jam-roomy .jam-song {
+  align-self: end;
+}
+.jam-roomy .jam-deck {
+  justify-self: center;
+  width: min(100%, 62cqh);
+}
+.jam-roomy .jam-words {
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.jam-roomy .jam-add {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  justify-self: end;
+  gap: 1rem;
+  max-width: max(28rem, 42cqw);
+}
+.jam-roomy .jam-scan {
+  font-size: clamp(1.125rem, 1.6cqw, 2.25rem);
+  line-height: 1.2;
+}
+.jam-roomy .jam-next,
+.jam-roomy .jam-picker {
+  font-size: clamp(1rem, 1.2cqw, 1.75rem);
+  line-height: 1.35;
+}
+.jam-code {
+  width: clamp(5.25rem, min(9cqw, 14cqh), 13rem);
+}
+.jam-roomy .jam-lyrics {
+  /* Of the space beside the record: three rows and both neighbours fit. */
+  --size: max(1.5rem, min(10cqw, 19cqh));
+  gap: calc(var(--size) * 0.36);
+}
+/* Tablets and phones on their side: the player beside the song. */
+@media (min-width: 40rem) {
+  .jam-stacked:has(.jam-video) {
+    grid-template: 'deck song video' auto 'words words words' auto 'bar bar bar' auto / 12.5rem minmax(0, 1fr) 200px;
+  }
+}
+@media (min-width: 40rem) and (max-height: 31rem) {
+  .jam-stacked {
+    grid-template: 'deck song words' auto 'bar bar bar' auto / 8.5rem minmax(0, 1fr) minmax(0, 2fr);
+  }
+  .jam-stacked .jam-lyrics {
+    --size: 1.75rem;
+  }
+  .jam-stacked:has(.jam-video) {
+    grid-template: 'video song' auto 'video words' minmax(0, 1fr) 'bar bar' auto / 200px minmax(0, 1fr);
+  }
+  .jam-stacked:has(.jam-video) .jam-deck {
+    display: none;
+  }
+  .jam-stacked:has(.jam-video) .jam-video {
+    align-self: start;
+  }
+}
+/* A short laptop. */
+@media (max-height: 46rem) {
+  .jam-roomy {
+    row-gap: 0.75rem;
+    padding: 1.25rem 1.5rem 1rem;
+  }
+  .jam-roomy .jam-title {
+    font-size: 1.5rem;
+  }
+}
+/* A small laptop or tablet: the text goes under the code. */
+@media (max-width: 75rem) {
+  .jam-roomy {
+    grid-template-columns: 13rem minmax(0, 1fr);
+    column-gap: 1.5rem;
+    padding: 1.25rem 1.5rem 1rem;
+  }
+  .jam-roomy:has(.jam-video) {
+    grid-template-columns: 200px minmax(0, 1fr) 9rem;
+  }
+  .jam-roomy:has(.jam-video) .jam-add {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+}
+.jam-quiet {
+  cursor: none;
+}
+.jam-quiet .jam-bar:not(:has(:focus-visible, [aria-expanded='true'])) {
+  opacity: 0;
+  /* The tap that brings the buttons back must not press one. */
+  pointer-events: none;
+}
+
+.jam-lyrics {
+  --size: clamp(1.75rem, 8.5vw, 2.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.jam-lyric {
+  min-height: 1.24em;
+  font-size: calc(var(--size) * var(--fit, 1));
+  line-height: 1.24;
+  text-wrap: balance;
+  animation: jam-line 0.3s var(--ease-out-soft);
+}
+.jam-lyric-near {
+  min-height: 1.15em;
+  font-size: max(1rem, calc(var(--size) * 0.46));
+  line-height: 1.15;
+}
+@keyframes jam-line {
+  from {
+    transform: translateY(0.18em);
+    opacity: 0.4;
+  }
+}
+/* A highlighter: each word fills while its share of the line is sung. */
+.jam-lyric {
+  isolation: isolate;
+}
+.jam-word {
+  --done: clamp(0, calc((var(--sung) - var(--from)) / var(--len)), 1);
+  position: relative;
+  /* Runs a little past the word, like a real stroke. */
+  margin-inline: -0.1em;
+  padding-inline: 0.1em;
+}
+.jam-word::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  /* From above the capitals to below the tail of a g. */
+  top: 7%;
+  left: 0;
+  width: calc(var(--done) * 100%);
+  height: 92%;
+  border-radius: 0.14em;
+  background: var(--hl);
+}
+/* Light words turn to ink where the yellow passes under them. */
+:root[data-theme='dark'] .jam-word {
+  color: transparent;
+  background:
+    linear-gradient(#14172b, #14172b) no-repeat 0 87.5% / calc(var(--done) * 100%) 92% text,
+    linear-gradient(var(--color-room-ink), var(--color-room-ink)) text;
+}
+@media (forced-colors: active) {
+  :root .jam-word.jam-word {
+    color: CanvasText;
+    background: none;
+  }
+  .jam-word::before {
+    display: none;
+  }
+}
+
+/* The record. The grooves are drawn once; only the turning layer moves. */
+.jam-record {
+  aspect-ratio: 1;
+  background: #14151f;
+  box-shadow: 0 0.75rem 2rem rgb(20 23 43 / 0.25);
+}
+.jam-grooves {
+  background:
+    var(--fine, radial-gradient(transparent, transparent)),
+    radial-gradient(circle at 50% 50%, transparent 0 41%, rgb(0 0 0 / 0.55) 41.5% 42.2%, transparent 42.7% 55%, rgb(0 0 0 / 0.5) 55.4% 56%, transparent 56.4%);
+}
+/* On a small record they would turn into a shimmering pattern. */
+@container deck (min-width: 17rem) {
+  .jam-grooves {
+    --fine: repeating-radial-gradient(circle at 50% 50%, transparent 0 1.2%, rgb(255 255 255 / 0.045) 1.3% 1.6%, transparent 1.7% 2%);
+  }
+}
+.jam-light {
+  background: conic-gradient(
+    from 18deg,
+    transparent 0 4%,
+    rgb(255 255 255 / 0.16) 10%,
+    transparent 16% 54%,
+    rgb(255 255 255 / 0.12) 60%,
+    transparent 66%
+  );
+  mask: radial-gradient(circle, transparent 28%, #000 28.5%);
+}
+.jam-spin {
+  animation: jam-spin 3.6s linear infinite;
+}
+.jam-spin.is-still {
+  animation-play-state: paused;
+}
+@keyframes jam-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.jam-arm-shadow {
+  transform: translate(-5px, 9px);
+}
+/* Slow enough that the arm visibly lifts over between songs. */
+.jam-arm {
+  transform: rotate(var(--arm));
+  transition: transform 0.9s cubic-bezier(0.65, 0, 0.35, 1);
 }
