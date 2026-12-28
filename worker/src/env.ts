@@ -4,6 +4,7 @@ import type { Room } from './room'
 export interface Env {
   ASSETS: Fetcher
   MEDIA: R2Bucket
+  AI: Ai
   ROOMS: DurableObjectNamespace<Room>
   DIRECTORY: DurableObjectNamespace<Directory>
   UPLOAD_MAX_MB: string
