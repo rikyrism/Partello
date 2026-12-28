@@ -316,6 +316,8 @@ function UploadButton() {
   const toast = useToast()
   const enabled = useRoom((s) => !!s.limits?.uploads)
   const canMerge = useRoom((s) => !!s.limits?.merge)
+  const canSubtitle = useRoom((s) => !!(s.limits?.merge || s.limits?.subtitles))
+  const hours = useRoom((s) => s.limits?.upload_hours ?? 48)
   const connected = useRoom((s) => s.status === 'open')
   const quickInput = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
@@ -392,7 +394,7 @@ function UploadButton() {
     let queued: Promise<boolean> | null = null
     const onEarly = (e: EarlyProgress, share: number) => {
       const { info } = e
-      if (queued || (info && (!info.video_ok || !info.audio_ok || (canMerge && (info.kbps ?? 0) > HEAVY_KBPS)))) return
+      if (queued || (canMerge && info && (!info.video_ok || !info.audio_ok || (info.kbps ?? 0) > HEAVY_KBPS))) return
       const start = () => {
         startEarly.current = null
         if (queued || controller.signal.aborted) return
@@ -437,6 +439,9 @@ function UploadButton() {
         if (part.kind === 'video') info = up.info
       }
       startEarly.current = null
+      if (!canMerge && info && !(info.video_ok && info.audio_ok)) {
+        toast(t('Some browsers may not play this file. MP4 with H.264 and AAC works everywhere.'), 'error')
+      }
       if (queued && (await queued)) {
         toast(t('Upload complete: {name}', { name: files.video.name }))
         reset()
@@ -451,7 +456,7 @@ function UploadButton() {
         if (!choice || controller.signal.aborted) return
         if (choice !== 'as_is') convert = choice
       }
-      const soundNeedsFix = !!info && !info.audio_ok
+      const soundNeedsFix = canMerge && !!info && !info.audio_ok
       if (convert || parts.length > 1 || !playsAsIs(files.video) || soundNeedsFix) {
         setStage({ kind: 'merge', converting: !!convert })
         const subIds = ids.slice(files.audio ? 2 : 1)
@@ -525,7 +530,7 @@ function UploadButton() {
         disabled={!connected && !busy}
         className={busy ? 'tabular text-xs font-bold' : undefined}
         aria-expanded={open}
-        onClick={() => (canMerge || busy ? setOpen((o) => !o) : quickInput.current?.click())}
+        onClick={() => (canSubtitle || busy ? setOpen((o) => !o) : quickInput.current?.click())}
       >
         {stage?.kind === 'upload' ? `${pct}%` : <Upload className={cx('size-4', busy && 'animate-pulse')} />}
       </IconButton>
@@ -542,16 +547,24 @@ function UploadButton() {
               <X className="size-4" />
             </IconButton>
           </div>
-          {canMerge && !busy && (
+          {canSubtitle && !busy && (
             <>
-              <FilePick label={t('Video')} hint={t('MP4, WebM, MKV…')} accept={MERGE_VIDEO_ACCEPT} file={video} onPick={setVideo} />
               <FilePick
-                label={t('Separate sound (optional)')}
-                hint={t('For a silent video: MP3, M4A or sound-only MP4')}
-                accept={MERGE_AUDIO_ACCEPT}
-                file={audio}
-                onPick={setAudio}
+                label={t('Video')}
+                hint={canMerge ? t('MP4, WebM, MKV…') : t('MP4 or WebM')}
+                accept={canMerge ? MERGE_VIDEO_ACCEPT : UPLOAD_ACCEPT}
+                file={video}
+                onPick={setVideo}
               />
+              {canMerge && (
+                <FilePick
+                  label={t('Separate sound (optional)')}
+                  hint={t('For a silent video: MP3, M4A or sound-only MP4')}
+                  accept={MERGE_AUDIO_ACCEPT}
+                  file={audio}
+                  onPick={setAudio}
+                />
+              )}
               <SubtitlePick files={subtitles} onChange={setSubtitles} />
               {(audio || subtitles.length > 0) && (
                 <details className="text-small text-room-muted">
@@ -573,7 +586,7 @@ function UploadButton() {
               >
                 {audio || subtitles.length ? t('Combine and play') : t('Upload and play')}
               </Button>
-              <p className="text-xs text-room-muted">{t('Files stay unlisted and are deleted after 48 hours.')}</p>
+              <p className="text-xs text-room-muted">{t('Files stay unlisted and are deleted after {hours} hours.', { hours })}</p>
             </>
           )}
           {stage?.kind === 'choose' && <ChooseConvert info={stage.info} onChoose={(c) => decide.current?.(c)} />}
