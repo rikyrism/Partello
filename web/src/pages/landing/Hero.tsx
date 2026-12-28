@@ -12,6 +12,10 @@ import { roomSlugFrom, useCreateRoom } from './useCreateRoom'
 
 const delay = (i: number) => ({ '--i': i }) as CSSProperties
 
+/** `flex-1` only in the row: in a column it would override the height. */
+const FIELD =
+  'h-13 min-w-0 rounded-full border border-line bg-paper px-5 text-body shadow-soft transition-[border-color,box-shadow] placeholder:text-muted focus:outline-none aria-invalid:border-danger max-sm:focus:border-brand max-sm:focus:shadow-[0_0_0_4px_var(--color-brand-soft)] sm:h-12 sm:flex-1 sm:border-0 sm:bg-transparent sm:px-4 sm:shadow-none'
+
 export function Hero() {
   const t = useT()
   return (
@@ -84,8 +88,9 @@ function StartForm() {
       </label>
       <div
         className={cx(
-          'flex flex-col gap-2 rounded-[1.5rem] border bg-paper p-2 shadow-soft transition-[border-color,box-shadow] focus-within:border-brand focus-within:shadow-[0_0_0_4px_var(--color-brand-soft)] sm:flex-row sm:rounded-full',
-          shownError ? 'border-danger' : 'border-line',
+          // Two full-size controls on a phone, one pill from `sm` up.
+          'flex flex-col gap-3 transition-[border-color,box-shadow] sm:flex-row sm:gap-2 sm:rounded-full sm:border sm:bg-paper sm:p-2 sm:shadow-soft sm:focus-within:border-brand sm:focus-within:shadow-[0_0_0_4px_var(--color-brand-soft)]',
+          shownError ? 'sm:border-danger' : 'sm:border-line',
         )}
       >
         {mode === 'create' ? (
@@ -102,7 +107,7 @@ function StartForm() {
             placeholder={t('Your name')}
             aria-invalid={!!shownError}
             aria-describedby={shownError ? 'start-error' : 'start-hint'}
-            className="h-12 min-w-0 flex-1 rounded-full bg-transparent px-4 text-body font-medium placeholder:font-normal placeholder:text-muted focus:outline-none"
+            className={cx(FIELD, 'font-medium placeholder:font-normal')}
           />
         ) : (
           <input
@@ -117,10 +122,10 @@ function StartForm() {
             placeholder={t('Link or room code')}
             aria-invalid={!!shownError}
             aria-describedby={shownError ? 'start-error' : undefined}
-            className="h-12 min-w-0 flex-1 rounded-full bg-transparent px-4 text-body placeholder:text-muted focus:outline-none"
+            className={FIELD}
           />
         )}
-        <Button type="submit" size="lg" className="group h-12" loading={create.isPending}>
+        <Button type="submit" size="lg" className="group sm:h-12" loading={create.isPending}>
           {mode === 'create' ? t('Create a room') : t('Join the room')}
           <ArrowRight className="size-5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
         </Button>
