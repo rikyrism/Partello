@@ -19,13 +19,22 @@ export const TRENDING_GENRES = [
   'Science & Technology',
 ] as const
 
-/** Stills the page shows: hero (3), up next, and one per feature section. */
-export const FEATURED_COUNT = 5
+/** Stills the page shows: hero (3), up next, the closing scene, and three rooms in sync. */
+export const FEATURED_COUNT = 8
 
 const BUILT_IN: Picks = {
   live: false,
   genres: GENRES,
-  featured: [FEATURED.spongebob, FEATURED.spongebobTeaser, FEATURED.wildwood, FEATURED.notAlone, FEATURED.forgottenIsland],
+  featured: [
+    FEATURED.spongebob,
+    FEATURED.spongebobTeaser,
+    FEATURED.wildwood,
+    FEATURED.notAlone,
+    FEATURED.forgottenIsland,
+    FEATURED.newlyweds,
+    FEATURED.manWithTheBag,
+    FEATURED.seeEverything,
+  ],
 }
 
 export interface Picks {
