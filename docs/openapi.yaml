@@ -59,7 +59,11 @@ components:
       properties:
         control_mode: { type: string, enum: [host_only, everyone], default: host_only, description: Who may play, pause, seek and skip. }
         queue_mode: { type: string, enum: [everyone, host_only], default: everyone, description: Who may add videos. }
+        order_mode: { type: string, enum: [host_only, everyone], default: host_only, description: Who may change the order of the queue. }
         permanent: { type: boolean, default: false, description: Never deleted for inactivity, so the link keeps working. }
+        mode: { type: string, enum: [watch, music], default: watch, description: "`music` makes the room a jam session: turns in the queue, a record player and timed lyrics." }
+        modes: { type: string, enum: [both, watch, music], default: both, description: "Which modes the host may switch between; with one, the room stays in it." }
+        sound: { type: string, enum: [host, everyone], default: host, description: "In `music` mode, whose devices play the songs." }
     RoomInfo:
       type: object
       required: [slug, name, settings, max_participants, created_at]
@@ -230,7 +234,11 @@ paths:
                 name: { type: string, maxLength: 60 }
                 control_mode: { type: string, enum: [host_only, everyone] }
                 queue_mode: { type: string, enum: [everyone, host_only] }
+                order_mode: { type: string, enum: [host_only, everyone] }
                 permanent: { type: boolean, description: Keep the room (and its link) forever. }
+                mode: { type: string, enum: [watch, music] }
+                modes: { type: string, enum: [both, watch, music] }
+                sound: { type: string, enum: [host, everyone] }
                 pin: { type: string, description: New 4-digit PIN; an empty string removes it. }
       responses:
         '200':
@@ -241,12 +249,41 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
 
+  /api/rooms/{slug}/songs:
+    parameters: [{ $ref: '#/components/parameters/slug' }]
+    get:
+      tags: [Rooms]
+      summary: Songs played most in music mode, over all rooms (room members only)
+      description: At most 200, most played first. A song is forgotten 60 days after it was last heard.
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: The songs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [songs]
+                properties:
+                  songs:
+                    type: array
+                    items:
+                      type: object
+                      required: [video_id, title, author, thumbnail_url, plays, last_at]
+                      properties:
+                        video_id: { type: string }
+                        title: { type: string }
+                        author: { type: [string, 'null'] }
+                        thumbnail_url: { type: string }
+                        plays: { type: integer }
+                        last_at: { type: integer, description: Unix milliseconds }
+        '401': { description: Missing or expired session token }
   /api/rooms/{slug}/search:
     parameters: [{ $ref: '#/components/parameters/slug' }]
     get:
       tags: [Rooms]
       summary: Search embeddable YouTube videos (room members only)
-      description: Requires the server to have YOUTUBE_API_KEY. 15 searches per minute per participant; results cached 10 minutes.
+      description: Requires the server to have YOUTUBE_API_KEY. 15 searches per minute per participant; results cached 7 days. In music mode only songs are returned.
       security: [{ session: [] }]
       parameters:
         - name: q
