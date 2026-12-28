@@ -14,6 +14,7 @@ pub mod room;
 pub mod routes;
 pub mod security;
 pub mod sfu;
+mod subtitles;
 pub mod trending;
 pub mod uploads;
 pub mod validation;
