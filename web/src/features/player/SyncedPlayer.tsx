@@ -23,7 +23,19 @@ import { Button, IconButton, Spinner } from '../../components/Button'
 import { CouchFriends } from '../../components/Doodles'
 import { cx, formatTime } from '../../lib/format'
 import { useMedia } from '../../lib/viewport'
-import { DRIFT_TOLERANCE, decideCorrection, detectJump, expectedPosition, playerErrorMessage } from './syncMath'
+import {
+  CATCH_UP_FROM,
+  DRIFT_TOLERANCE,
+  LIVE_COOLDOWN_MS,
+  LIVE_EDGE,
+  USER_SEEK_THRESHOLD,
+  catchUpRate,
+  decideCorrection,
+  detectJump,
+  expectedPosition,
+  fellBehindLive,
+  playerErrorMessage,
+} from './syncMath'
 import { YTState, loadYouTubeApi, type YTPlayer } from './youtubeApi'
 import { FilePlayer } from './filePlayer'
 import { ReactionOverlay, ReactionPicker } from '../reactions/Reactions'
@@ -31,10 +43,15 @@ import { SkipVoteButton } from './SkipVote'
 import { AskHostButton, askLabel, useAskHost, useHostAsks } from './AskHost'
 import { CountdownOverlay } from './Countdown'
 import { useWakeLock } from './useWakeLock'
+import { canFloat, float, floatOnLeave, isFloating, setHandler } from './pictureInPicture'
 import { MoreMenu, type MenuAction } from './MoreMenu'
 import { CinemaButton } from '../theater/CinemaOverlay'
 
 const POLL_MS = 500
+/** How long after leaving the player a jump made in it may still show. */
+const JUMP_LOAD_MS = 8000
+/** The hint about the small window comes once per visit. */
+let tipShown = false
 const playerLanguage = (navigator.language || 'en').split('-')[0] ?? 'en'
 type Blocked = 'none' | 'muted' | 'needs_click'
 
@@ -98,7 +115,18 @@ export function SyncedPlayer({
   const suppressUntilRef = useRef(0)
   const lastCorrectionRef = useRef(0)
   const durationReportedRef = useRef<string | null>(null)
+  /** Where a live stream's player settled after going to the live moment. */
+  const liveAnchorRef = useRef<{ time: number; at: number } | null>(null)
+  const wentLiveRef = useRef(0)
   const sampleRef = useRef<{ time: number; at: number; playing: boolean } | null>(null)
+  /** Whether the last look at the player found it running. */
+  const wasPlayingRef = useRef(false)
+  /** When the player last had the focus: a jump may load after the person moved on. */
+  const focusedAtRef = useRef(0)
+  /** The speed set to catch up with the room (1: normal), and when it last changed. */
+  const rateRef = useRef({ rate: 1, at: 0 })
+  /** Since when a jump of ours is loading; the room is told again once the picture runs. */
+  const settlingRef = useRef(0)
   const tapTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const autoplayTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const blockedRef = useRef<Blocked>('none')
@@ -120,6 +148,7 @@ export function SyncedPlayer({
   const suppress = (ms: number) => {
     suppressUntilRef.current = Date.now() + ms
     sampleRef.current = null
+    wasPlayingRef.current = false
   }
 
   const iframeFocused = () => {
@@ -128,10 +157,30 @@ export function SyncedPlayer({
     return p instanceof FilePlayer ? p.hasUserFocus() : document.activeElement === p.getIframe()
   }
 
+  /** Is the current item a live stream? Known once the player has loaded it. */
+  const checkLive = useCallback((): boolean => {
+    const item = playbackRef.current?.item
+    if (!item || item.media_url) return false
+    if (ctrl.store.getState().liveItem === item.id) return true
+    const data = ytRef.current?.getVideoData?.()
+    if (!data?.isLive || data.video_id !== item.video_id) return false
+    ctrl.store.dispatch({ type: 'live', itemId: item.id })
+    return true
+  }, [ctrl])
+
+  const goLive = useCallback(() => {
+    const p = playerRef.current
+    if (!p) return
+    suppress(2500)
+    wentLiveRef.current = Date.now()
+    liveAnchorRef.current = null
+    p.seekTo(LIVE_EDGE, true)
+  }, [])
+
   const reportDuration = useCallback(() => {
     const p = playerRef.current
     const item = playbackRef.current?.item
-    if (!p || !item) return
+    if (!p || !item || checkLive()) return
     const d = p.getDuration()
     if (d > 0) {
       setLocalDuration(d)
@@ -140,7 +189,7 @@ export function SyncedPlayer({
         ctrl.reportDuration(item.id, d)
       }
     }
-  }, [ctrl])
+  }, [ctrl, checkLive])
 
   /** If the browser refused to autoplay, fall back to muted, then to a click. */
   const checkAutoplay = useCallback(() => {
@@ -164,6 +213,24 @@ export function SyncedPlayer({
     }, 2000)
   }, [])
 
+  const setRate = (p: YTPlayer, rate: number) => {
+    if (rateRef.current.rate === rate) return
+    rateRef.current = { rate, at: Date.now() }
+    p.setPlaybackRate(rate)
+  }
+
+  /** Our own jump. Without a sample from before, it is never taken for the user's. */
+  const moveTo = (p: YTPlayer, seconds: number) => {
+    p.seekTo(seconds, true)
+    sampleRef.current = null
+  }
+
+  /** The room now follows this player: a next jump is measured from here. */
+  const anchor = useCallback((time: number, playing: boolean) => {
+    suppress(900)
+    sampleRef.current = { time, at: Date.now(), playing }
+  }, [])
+
   /** Make the local player match the room. */
   const apply = useCallback(() => {
     const pb = playbackRef.current
@@ -176,6 +243,7 @@ export function SyncedPlayer({
     }
     const p = playerRef.current
     if (!p) return
+    setRate(p, 1)
     if (!pb.item || pb.status === 'idle') {
       if (loadedItemRef.current) {
         p.pauseVideo()
@@ -189,6 +257,8 @@ export function SyncedPlayer({
       loadedItemRef.current = pb.item.id
       setVideoError(null)
       setLocalDuration(null)
+      liveAnchorRef.current = null
+      wentLiveRef.current = 0
       suppress(2000)
       if (pb.status === 'playing') {
         p.loadVideoById({ videoId: source(pb.item), startSeconds: target })
@@ -200,10 +270,30 @@ export function SyncedPlayer({
     }
 
     const state = p.getPlayerState()
+    if (checkLive()) {
+      const running = state === YTState.PLAYING || state === YTState.BUFFERING
+      suppress(900)
+      if (pb.status !== 'playing') {
+        if (running) p.pauseVideo()
+      } else if (!running) {
+        // The stream went on during the pause.
+        goLive()
+        p.playVideo()
+        checkAutoplay()
+      }
+      return
+    }
     const current = p.getCurrentTime()
-    suppress(900)
+    const last = sampleRef.current
+    if (last && pb.status === 'playing' && canControlRef.current && Date.now() - focusedAtRef.current < JUMP_LOAD_MS) {
+      // Jumped again before the room answered the first jump: the newest one
+      // counts, and the next look at the player shares it.
+      if (detectJump(last.time, last.at, current, Date.now(), last.playing)) return
+    }
+    anchor(current, pb.status === 'playing')
     if (pb.status === 'playing') {
-      if (Math.abs(current - target) > DRIFT_TOLERANCE) p.seekTo(target, true)
+      // While our own jump loads, the room's clock runs ahead of us on purpose.
+      if (Math.abs(current - target) > (settlingRef.current ? USER_SEEK_THRESHOLD : DRIFT_TOLERANCE)) moveTo(p, target)
       if (state !== YTState.PLAYING && state !== YTState.BUFFERING) {
         p.playVideo()
         checkAutoplay()
@@ -215,12 +305,17 @@ export function SyncedPlayer({
         if (state === YTState.CUED || state === YTState.UNSTARTED) {
           p.cueVideoById({ videoId: source(pb.item), startSeconds: target })
         } else {
-          p.seekTo(target, true)
+          moveTo(p, target)
         }
       }
     }
     lastCorrectionRef.current = Date.now()
-  }, [ctrl, checkAutoplay])
+  }, [ctrl, checkAutoplay, checkLive, goLive, anchor])
+
+  const resync = () => {
+    apply()
+    if (playbackRef.current?.status === 'playing' && checkLive()) goLive()
+  }
 
   useHostAsks()
   const ask = useAskHost()
@@ -277,8 +372,10 @@ export function SyncedPlayer({
     // Speed is not shared across the room, so a faster local player would
     // drift away from everyone else. Keep it at 1x and say why.
     function keepNormalSpeed(p: YTPlayer, rate: number) {
-      if (rate !== 1) {
+      const own = rateRef.current
+      if (rate !== 1 && rate !== own.rate && Date.now() - own.at > 2000) {
         p.setPlaybackRate(1)
+        rateRef.current = { rate: 1, at: 0 }
         toast(translate('Playback speed stays at 1× so everyone keeps watching together'))
       }
     }
@@ -294,6 +391,7 @@ export function SyncedPlayer({
           if (file !== playerRef.current || !playbackRef.current?.item) return
           if (canControlRef.current) {
             ctrl.control('seek', seconds)
+            settlingRef.current = Date.now()
             suppress(900)
             lastCorrectionRef.current = Date.now()
           } else {
@@ -317,12 +415,14 @@ export function SyncedPlayer({
         return
       }
       if (Date.now() < suppressUntilRef.current) return
-      if (!iframeFocused()) {
-        // Phones do not say that the player was tapped. A film that was running
-        // and stops (or starts in a paused room) while the page stays in view
-        // was the person; switching apps pauses too, but hides the page.
-        const wasPlaying = !!sampleRef.current?.playing
-        if (!touchRef.current || (state === YTState.PAUSED && !wasPlaying)) return
+      const focused = iframeFocused()
+      if (touchRef.current || !focused) {
+        // Phones do not always say that the player was tapped. A film that was
+        // running and stops (or starts in a paused room) while the page stays in
+        // view was the person. Switching apps pauses too, even with the player
+        // still focused from an earlier tap, but it hides the page.
+        const wasPlaying = wasPlayingRef.current
+        if (!touchRef.current || (!focused && state === YTState.PAUSED && !wasPlaying)) return
         clearTimeout(tapTimerRef.current)
         tapTimerRef.current = setTimeout(() => {
           const still = playerRef.current === p && p.getPlayerState() === state && Date.now() >= suppressUntilRef.current
@@ -342,7 +442,7 @@ export function SyncedPlayer({
       const wantsPause = state === YTState.PAUSED && pb.status === 'playing'
       if (!wantsPlay && !wantsPause) return
       if (canControlRef.current) {
-        ctrl.control(wantsPlay ? 'play' : 'pause', p.getCurrentTime())
+        ctrl.control(wantsPlay ? 'play' : 'pause', checkLive() ? 0 : p.getCurrentTime())
         suppress(900)
       } else {
         const wish = wantsPlay ? 'play' : 'pause'
@@ -416,12 +516,53 @@ export function SyncedPlayer({
       const state = p.getPlayerState()
       const now = Date.now()
       const time = p.getCurrentTime()
+      wasPlayingRef.current = state === YTState.PLAYING
+      if (iframeFocused()) focusedAtRef.current = now
+      const touchedPlayer = now - focusedAtRef.current < JUMP_LOAD_MS
+      if (now < suppressUntilRef.current) return
+      if (state === YTState.BUFFERING && pb.status === 'playing' && canControlRef.current && touchedPlayer && !checkLive()) {
+        // A jump that is still loading: tell the room now, so everyone loads together.
+        const prev = sampleRef.current
+        if (prev && detectJump(prev.time, prev.at, time, now, prev.playing)) {
+          ctrl.control('seek', time)
+          sampleRef.current = { time, at: now, playing: true }
+          settlingRef.current = now
+          lastCorrectionRef.current = now
+        }
+      }
+      if (state !== YTState.PLAYING && state !== YTState.PAUSED) return
+      // Not sampled while it loads or while we move it: a jump shows as soon as
+      // the picture runs again, and our own seeks never look like the user's.
       const prev = sampleRef.current
       sampleRef.current = { time, at: now, playing: state === YTState.PLAYING }
-      if (now < suppressUntilRef.current) return
-      if (state !== YTState.PLAYING && state !== YTState.PAUSED) return
 
-      const userJumped = !!prev && iframeFocused() && detectJump(prev.time, prev.at, time, now, prev.playing)
+      if (checkLive()) {
+        if (state !== YTState.PLAYING || pb.status !== 'playing') return
+        if (!wentLiveRef.current) return goLive()
+        const jumped = !!prev && touchedPlayer && detectJump(prev.time, prev.at, time, now, prev.playing)
+        liveAnchorRef.current ??= { time, at: now }
+        if (now - wentLiveRef.current < LIVE_COOLDOWN_MS) return
+        if (!fellBehindLive(liveAnchorRef.current, time, now)) return
+        if (jumped) toast(translate('This is a live stream, so everyone stays at the live moment'))
+        goLive()
+        return
+      }
+
+      const behind = expectedPosition(pb, ctrl.clock.now()) - time
+      if (settlingRef.current) {
+        // The picture runs again after our jump: everyone goes on from here.
+        const waited = now - settlingRef.current
+        settlingRef.current = 0
+        const follows = state === YTState.PLAYING && pb.status === 'playing' && canControlRef.current
+        if (follows && behind > CATCH_UP_FROM && behind < waited / 1000 + 1) {
+          ctrl.control('seek', time)
+          anchor(time, true)
+          lastCorrectionRef.current = now
+          return
+        }
+      }
+
+      const userJumped = !!prev && touchedPlayer && detectJump(prev.time, prev.at, time, now, prev.playing)
       const decision = decideCorrection({
         playback: pb,
         serverNow: ctrl.clock.now(),
@@ -432,24 +573,81 @@ export function SyncedPlayer({
       })
       if (decision.kind === 'user_seek') {
         ctrl.control('seek', decision.to)
-        suppress(900)
+        anchor(decision.to, state === YTState.PLAYING)
         lastCorrectionRef.current = now
       } else if (decision.kind === 'seek') {
         if (userJumped && !canControlRef.current) toast(translate('Only the host can control playback in this room'))
-        p.seekTo(decision.to, true)
+        setRate(p, 1)
+        moveTo(p, decision.to)
         suppress(900)
         lastCorrectionRef.current = now
+      } else {
+        const running = state === YTState.PLAYING && pb.status === 'playing'
+        // YouTube knows only steps of a quarter; a file can do it less noticeably.
+        setRate(p, running ? catchUpRate(behind, p instanceof FilePlayer ? 0.1 : 0.25, rateRef.current.rate) : 1)
       }
     }, POLL_MS)
     return () => clearInterval(id)
-  }, [ready, ctrl, toast])
+  }, [ready, ctrl, toast, checkLive, goLive, anchor])
 
   // Back from another app or a locked screen: catch up with the room at once.
   useEffect(() => {
-    const onShow = () => document.visibilityState === 'visible' && apply()
-    document.addEventListener('visibilitychange', onShow)
-    return () => document.removeEventListener('visibilitychange', onShow)
+    const onChange = () => {
+      // A pause just before the page went away was the phone, not the person.
+      clearTimeout(tapTimerRef.current)
+      if (document.visibilityState === 'visible') apply()
+    }
+    document.addEventListener('visibilitychange', onChange)
+    return () => document.removeEventListener('visibilitychange', onChange)
   }, [apply])
+
+  // An uploaded film goes on in a small window over other apps, and the lock
+  // screen gets its title and buttons.
+  const title = isFile ? playback?.item?.title : undefined
+  useEffect(() => {
+    const video = videoRef.current
+    if (!title || !video || !('mediaSession' in navigator)) return
+    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: 'Partello' })
+    const press = (wish: 'play' | 'pause') => () => {
+      const pb = playbackRef.current
+      if (!pb?.item) return
+      const matches = (pb.status === 'playing') === (wish === 'play')
+      // The phone stopped only this player: join the room again.
+      if (matches) return apply()
+      if (canControlRef.current) ctrl.control(wish, video.currentTime)
+      else if (wish === 'pause') video.pause()
+    }
+    setHandler('play', press('play'))
+    setHandler('pause', press('pause'))
+    const off = floatOnLeave(video)
+    return () => {
+      off()
+      setHandler('play', null)
+      setHandler('pause', null)
+      navigator.mediaSession.metadata = null
+    }
+  }, [title, ctrl, apply])
+
+  // Back from another app that stopped the film: tell once how to avoid it.
+  useEffect(() => {
+    const video = videoRef.current
+    if (!touch || !isFile || !video) return
+    let left = false
+    const onChange = () => {
+      if (document.visibilityState === 'hidden') {
+        left = playbackRef.current?.status === 'playing' && !isFloating(video)
+        return
+      }
+      if (!left || !canFloat(video) || tipShown) return
+      tipShown = true
+      toast(translate('The film can go on in a small window while you use other apps.'), 'info', {
+        label: translate('Open small window'),
+        onClick: () => void float(video),
+      })
+    }
+    document.addEventListener('visibilitychange', onChange)
+    return () => document.removeEventListener('visibilitychange', onChange)
+  }, [touch, isFile, toast])
 
   // Without the browser's controls nothing else shows that an upload is still
   // loading, or that the phone paused it by itself (a call, unplugged headphones).
@@ -585,7 +783,7 @@ export function SyncedPlayer({
         <PlaybackBar
           playback={playback}
           duration={playback?.duration ?? localDuration}
-          onResync={apply}
+          onResync={resync}
           theater={theater}
           onToggleTheater={onToggleTheater}
           cinemaButton={onToggleCinema ? <CinemaButton on={cinema} onToggle={onToggleCinema} /> : null}
@@ -767,6 +965,7 @@ function PlaybackBar({
   }, [playback?.status, ctrl])
 
   const hasItem = !!playback?.item && playback.status !== 'idle'
+  const live = useRoom((s) => !!s.playback?.item && s.liveItem === s.playback.item.id)
   const position = hasItem ? expectedPosition(playback, playback.status === 'playing' ? now : playback.updated_at) : 0
   const shown = scrub ?? position
   const max = duration && duration > 0 ? duration : Math.max(position, 1)
@@ -823,7 +1022,14 @@ function PlaybackBar({
 
   return (
     <div className={cx('flex bg-panel px-3', thin ? 'items-center gap-3 py-1.5' : 'flex-col gap-1.5 py-2')}>
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+      {live && (
+        <p className="flex min-h-6 min-w-0 flex-1 items-center gap-2 text-small">
+          <span className={cx('size-2 shrink-0 rounded-full', playing ? 'bg-danger' : 'bg-room-muted')} aria-hidden="true" />
+          <span className="font-semibold">{t('Live')}</span>
+          <span className="truncate text-room-muted">{t('Everyone watches the live moment')}</span>
+        </p>
+      )}
+      <div className={cx('flex min-w-0 flex-1 items-center gap-3', live && 'hidden')}>
         <span className="tabular shrink-0 text-small text-room-muted">{formatTime(shown)}</span>
         <input
           type="range"
