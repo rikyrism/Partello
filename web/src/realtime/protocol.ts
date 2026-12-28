@@ -84,6 +84,8 @@ export interface Playback {
   duration: number | null
   /** Paused by the server until more of an unfinished upload has arrived. */
   waiting?: boolean
+  /** Worked out here, not sent: the room's one speaker is stuck, everyone waits with it. */
+  holds?: boolean
 }
 
 export interface ReplyRef {
@@ -207,6 +209,7 @@ export type ClientEvent =
   | { type: 'queue_add_playlist'; url: string; nonce?: string }
   | { type: 'queue_add_upload'; upload_id: string; nonce?: string }
   | { type: 'queue_remove'; item_id: string }
+  | { type: 'queue_restore'; item_id: string }
   | { type: 'queue_play'; item_id: string }
   | { type: 'queue_move'; item_id: string; to_index: number }
   | { type: 'queue_skip' }
