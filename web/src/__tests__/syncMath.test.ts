@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decideCorrection, detectJump, expectedPosition, playerErrorMessage, CORRECTION_COOLDOWN_MS } from '../features/player/syncMath'
+import { decideCorrection, detectJump, expectedPosition, catchUpRate, fellBehindLive, playerErrorMessage, CORRECTION_COOLDOWN_MS } from '../features/player/syncMath'
 import { playback } from './fixtures'
 
 describe('expectedPosition', () => {
@@ -51,4 +51,43 @@ describe('decideCorrection', () => {
 it('explains embed errors in plain words', () => {
   expect(playerErrorMessage(150)).toMatch(/doesn't allow/)
   expect(playerErrorMessage(100)).toMatch(/removed or is private/)
+})
+
+describe('live streams', () => {
+  const anchor = { time: 1_927_938, at: 1_000_000 }
+
+  it('leaves a player alone that keeps pace, however large its time is', () => {
+    expect(fellBehindLive(anchor, 1_927_938 + 3600, 1_000_000 + 3_600_000)).toBe(false)
+    expect(fellBehindLive(anchor, 1_927_938 + 45, 1_000_000 + 60_000)).toBe(false)
+  })
+
+  it('notices a jump back and a long stall', () => {
+    expect(fellBehindLive(anchor, 1_884_761, 1_001_000)).toBe(true)
+    expect(fellBehindLive(anchor, 1_927_938, 1_000_000 + 30_000)).toBe(true)
+  })
+})
+
+describe('detectJump after loading', () => {
+  it('sees a jump that needed a few seconds to load', () => {
+    expect(detectJump(7, 0, 110, 2_000, true)).toBe(true)
+    expect(detectJump(110, 0, 20, 4_000, true)).toBe(true)
+  })
+
+  it('does not take a long stall for a jump', () => {
+    expect(detectJump(50, 0, 50.4, 8_000, true)).toBe(false)
+  })
+})
+
+describe('catching up', () => {
+  it('closes a small gap by speed and then returns to normal', () => {
+    expect(catchUpRate(0.1, 0.25, 1)).toBe(1)
+    expect(catchUpRate(0.8, 0.25, 1)).toBe(1.25)
+    expect(catchUpRate(0.2, 0.25, 1.25)).toBe(1.25)
+    expect(catchUpRate(0.05, 0.25, 1.25)).toBe(1)
+    expect(catchUpRate(-0.6, 0.1, 1)).toBe(0.9)
+  })
+
+  it('stops when it overshot', () => {
+    expect(catchUpRate(-0.2, 0.25, 1.25)).toBe(1)
+  })
 })
