@@ -254,7 +254,7 @@ paths:
     get:
       tags: [Rooms]
       summary: Songs played most in music mode, over all rooms (room members only)
-      description: At most 200, most played first. A song is forgotten 60 days after it was last heard.
+      description: At most 200, most played first. Songs are kept for good.
       security: [{ session: [] }]
       responses:
         '200':
