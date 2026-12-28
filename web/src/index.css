@@ -277,6 +277,125 @@
   }
 }
 
+/* Friends hearing music: everything moves on one beat of 0.6 s, the notes
+   leave every fourth. */
+.cone,
+.note,
+.box-thump {
+  transform-box: fill-box;
+}
+.cone {
+  transform-origin: 50% 50%;
+  animation: cone-beat 0.6s var(--ease-out-soft) infinite;
+}
+@keyframes cone-beat {
+  0% {
+    transform: scale(1.14);
+  }
+  70%,
+  100% {
+    transform: none;
+  }
+}
+.box-thump {
+  transform-origin: 50% 100%;
+  animation: box-thump 0.6s var(--ease-out-soft) infinite;
+}
+@keyframes box-thump {
+  0% {
+    transform: scale(1.03, 0.97);
+  }
+  70%,
+  100% {
+    transform: none;
+  }
+}
+.friend.act-nod {
+  animation: act-nod 1.2s ease-in-out infinite;
+}
+@keyframes act-nod {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: rotate(-5deg) scale(1.03, 0.95);
+  }
+  75% {
+    transform: rotate(5deg) scale(1.03, 0.95);
+  }
+}
+.friend.act-groove {
+  animation: act-groove 1.2s ease-in-out infinite;
+}
+@keyframes act-groove {
+  0%,
+  100% {
+    transform: rotate(-8deg);
+  }
+  25%,
+  75% {
+    transform: translateY(-5px) scale(0.98, 1.04);
+  }
+  50% {
+    transform: rotate(8deg);
+  }
+}
+.friend.act-sing {
+  animation: act-sing 2.4s ease-in-out infinite;
+}
+@keyframes act-sing {
+  0%,
+  100% {
+    transform: rotate(3deg);
+  }
+  25%,
+  75% {
+    transform: scale(0.98, 1.05);
+  }
+  50% {
+    transform: rotate(-3deg);
+  }
+}
+.act-sing .friend-mouth {
+  transform-origin: 50% 50%;
+  animation: sing-mouth 1.2s ease-in-out infinite;
+}
+@keyframes sing-mouth {
+  0%,
+  100% {
+    transform: scale(0.9, 0.5);
+  }
+  30%,
+  60% {
+    transform: scale(1.15, 1.2);
+  }
+}
+.note {
+  animation: note-rise 2.4s ease-out infinite;
+}
+.note-right {
+  animation-delay: -1.2s;
+}
+@keyframes note-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  25%,
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px) rotate(12deg);
+  }
+}
+.doodle-still * {
+  animation-play-state: paused !important;
+}
+
 /* Doodles. Each friend has a habit: yellow cannot sit still and jumps for
    popcorn, blue throws popcorn into their own mouth, green dozes off onto
    blue's shoulder and wakes with a start. One shared 8 s loop keeps the throw,
