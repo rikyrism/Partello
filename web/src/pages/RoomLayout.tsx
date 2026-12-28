@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Link2, Lock, LogOut, MessageSquare, ListVideo, PanelRightClose, PanelRightOpen, Settings, Users, WifiOff } from 'lucide-react'
+import { Link2, Lock, LogOut, MessageSquare, ListVideo, MonitorPlay, Music, PanelRightClose, PanelRightOpen, Settings, Users, WifiOff } from 'lucide-react'
 import { useController, useRoom, useSelf } from '../room/context'
 import { SyncedPlayer } from '../features/player/SyncedPlayer'
+import { MusicStage } from '../features/music/MusicStage'
 import { ChatPanel } from '../features/chat/ChatPanel'
 import { QueuePanel } from '../features/queue/QueuePanel'
 import { PeoplePanel } from '../features/people/PeoplePanel'
@@ -21,7 +22,7 @@ import { cx } from '../lib/format'
 import { storage } from '../lib/storage'
 import { useMedia, useSoftKeyboard, useVisibleHeight } from '../lib/viewport'
 import { InviteDialog } from '../features/invite/InviteDialog'
-import type { ControlMode, QueueMode } from '../realtime/protocol'
+import type { ControlMode, QueueMode, RoomMode, RoomModes } from '../realtime/protocol'
 import { translate, useT } from '../i18n'
 import { ThemeSwitch } from '../components/ThemeSwitch'
 import { LanguageSwitch } from '../i18n/LanguageSwitch'
@@ -44,7 +45,14 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
   const hasVideo = useRoom((s) => !!s.playback?.item && s.playback.status !== 'idle')
   // A phone on its side has no room for anything but the video.
   const phoneLandscape = useMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)')
-  const [theaterRef, theaterOn, toggleTheater] = useTheater(phoneLandscape && hasVideo)
+  const music = useRoom((s) => s.room?.settings.mode === 'music')
+  // Adding songs is what people come for in a jam session.
+  const [wasMusic, setWasMusic] = useState(false)
+  if (wasMusic !== music) {
+    setWasMusic(music)
+    if (music) setTab('queue')
+  }
+  const [theaterRef, theaterOn, toggleTheater] = useTheater(phoneLandscape && hasVideo && !music)
   // Cinema mode is a quieter theater: full screen, only the film.
   const [cinemaWanted, setCinema] = useState(false)
   const cinema = cinemaWanted && theaterOn
@@ -103,11 +111,14 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
               theaterOn
                 ? 'fixed inset-0 z-50 flex flex-col bg-black'
                 : // Never squeezed: on a very short window the column scrolls instead.
-                  'shrink-0 overflow-hidden rounded-[1.25rem] border border-room-line bg-panel',
+                  cx('shrink-0 rounded-[1.25rem] border border-room-line bg-panel', music ? 'lg:flex-1' : 'overflow-hidden'),
             )}
             onKeyDown={(e) => e.key === 'Escape' && theaterOn && toggleTheater()}
           >
             {/* Two columns: the player, its controls and the call strip all fit one screen. */}
+            {music ? (
+              <MusicStage roomy={wide} full={theaterOn} onToggleFull={toggleTheater} call={compact ? null : <CallControls compact joinable={false} />} />
+            ) : (
             <SyncedPlayer
               fill={theaterOn}
               theater={theaterOn}
@@ -123,6 +134,7 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
               )}
               videoStyle={compact ? { maxWidth: Math.round(keyboard * 0.32 * (16 / 9)) } : undefined}
             />
+            )}
           </div>
           <CallStage className={compact ? 'hidden' : undefined} />
         </main>
@@ -304,6 +316,7 @@ function RoomHeader({ onLeave, side }: { onLeave: () => void; side?: SideToggle 
         <Faces />
         <ConnectionNotice />
       </div>
+      {self?.is_host && room && (room.settings.modes ?? 'both') === 'both' && <ModeSwitch mode={room.settings.mode ?? 'watch'} />}
       <LanguageSwitch className="max-sm:hidden" />
       <ThemeSwitch className="max-sm:hidden" />
       <InviteButton />
@@ -331,6 +344,51 @@ function RoomHeader({ onLeave, side }: { onLeave: () => void; side?: SideToggle 
       </IconButton>
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
     </header>
+  )
+}
+
+/** The host turns the room into a jam session and back. What is on stays on. */
+function ModeSwitch({ mode }: { mode: RoomMode }) {
+  const t = useT()
+  const ctrl = useController()
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const change = async (next: RoomMode) => {
+    if (next === mode || busy) return
+    setBusy(true)
+    try {
+      await api.updateSettings(ctrl.slug, ctrl.token, { mode: next })
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : t('Could not save settings'), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const options = [
+    ['watch', t('Watch'), MonitorPlay],
+    ['music', t('Music'), Music],
+  ] as const
+  return (
+    <div role="group" aria-label={t('What the room is for')} className="flex shrink-0 rounded-full bg-raised p-0.5 sm:p-1">
+      {options.map(([v, label, Icon]) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={mode === v}
+          aria-label={label}
+          title={label}
+          aria-busy={busy || undefined}
+          onClick={() => void change(v)}
+          className={cx(
+            'inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-small font-semibold transition-[background-color,color,box-shadow]',
+            mode === v ? 'bg-panel text-room-ink shadow-soft' : 'text-room-muted hover:text-room-ink',
+          )}
+        >
+          <Icon className="size-4" aria-hidden="true" />
+          <span className="hidden xl:inline">{label}</span>
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -433,6 +491,8 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState(room?.name ?? '')
   const [control, setControl] = useState<ControlMode>(room?.settings.control_mode ?? 'host_only')
   const [queue, setQueue] = useState<QueueMode>(room?.settings.queue_mode ?? 'everyone')
+  const [order, setOrder] = useState<ControlMode>(room?.settings.order_mode ?? 'host_only')
+  const [modes, setModes] = useState<RoomModes>(room?.settings.modes ?? 'both')
   const [permanent, setPermanent] = useState(!!room?.settings.permanent)
   const [pin, setPin] = useState('')
   const [removePin, setRemovePin] = useState(false)
@@ -461,6 +521,8 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         name: name.trim(),
         control_mode: control,
         queue_mode: queue,
+        order_mode: order,
+        modes,
         permanent,
         pin: pinPatch,
       })
@@ -495,6 +557,21 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
             className="h-11 rounded-xl border border-room-line px-3 focus:border-brand focus:shadow-[0_0_0_4px_var(--color-brand-soft)] focus:outline-none"
           />
         </label>
+        <div>
+          <Choice
+            legend={t('This room is for')}
+            value={modes}
+            onChange={(v) => setModes(v as RoomModes)}
+            options={[
+              ['both', t('Both')],
+              ['watch', t('Watch only')],
+              ['music', t('Music only')],
+            ]}
+          />
+          <p className="pt-2 text-small text-room-muted">
+            {modes === 'both' ? t('You switch between watching and music at the top of the room.') : t('The room stays in this mode and nobody can switch.')}
+          </p>
+        </div>
         <Choice
           legend={t('Who can play, pause and skip')}
           value={control}
@@ -511,6 +588,15 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           options={[
             ['everyone', t('Everyone')],
             ['host_only', t('Only the host')],
+          ]}
+        />
+        <Choice
+          legend={t('Who can change the order of the queue')}
+          value={order}
+          onChange={(v) => setOrder(v as ControlMode)}
+          options={[
+            ['host_only', t('Only the host')],
+            ['everyone', t('Everyone')],
           ]}
         />
         <div className="flex flex-col gap-1.5">
