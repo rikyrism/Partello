@@ -23,9 +23,9 @@ if (!process.argv.includes('--core')) {
   run('npx', ['vite', 'build', '--outDir', pub, '--emptyOutDir'], join(repo, 'web'))
   for (const f of readdirSync(join(pub, 'assets'))) if (f.endsWith('.map')) rmSync(join(pub, 'assets', f))
   copyFileSync(join(repo, 'docs/openapi.yaml'), join(pub, 'openapi.yaml'))
-  // Files served without the Worker. Hashed names never change.
+  // Files served without the Worker. It serves /assets/ itself: a 404 must not be kept.
   writeFileSync(
     join(pub, '_headers'),
-    '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n',
+    '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n',
   )
 }
