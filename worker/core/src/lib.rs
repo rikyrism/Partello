@@ -299,7 +299,7 @@ impl Room {
         Ok(steps(self.s.kick(uuid(actor)?, uuid(target)?)?))
     }
 
-    pub fn snapshot(&self, id: &str, ice: &str, upload_hours: f64, now: f64) -> Out<String> {
+    pub fn snapshot(&self, id: &str, ice: &str, upload_hours: f64, room_hours: f64, now: f64) -> Out<String> {
         let ice = read::<Vec<Ice>>(ice)?
             .into_iter()
             .map(|i| IceServer { urls: i.urls, username: i.username, credential: i.credential })
@@ -308,6 +308,7 @@ impl Room {
         // Subtitles work here although other merging needs ffmpeg.
         v["limits"]["subtitles"] = Value::Bool(true);
         v["limits"]["upload_hours"] = json!(upload_hours);
+        v["limits"]["room_hours"] = json!(room_hours);
         Ok(v.to_string())
     }
 
