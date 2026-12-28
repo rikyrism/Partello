@@ -45,7 +45,7 @@ Create a room, send the link, press play. Paste a YouTube link or upload a film 
 
 **Jam session**
 - The host switches the room between watching and music. Everyone adds songs from their phone, YouTube Music links included; a QR code on the screen brings people in.
-- "Most played" lists the songs people choose in any room, with how often; one tap adds one again. Songs stay for 60 days after they were last heard, without saying who played them or where.
+- "Most played" lists the songs people choose in any room, with how often; one tap adds one again. The list stays for good and never says who played a song or where.
 - Find a song by its title or by a line of the lyrics. Drag the queue into order, or delete songs from it; the host decides who may reorder it.
 - The host can keep a room to watching only or music only.
 - People take turns in the queue, one song each per round. The music stops when the queue runs dry.
