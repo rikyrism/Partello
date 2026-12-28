@@ -117,6 +117,10 @@ export interface Limits {
   uploads: boolean
   /** Uploads may bring sound and subtitles as separate files (combined on the server). */
   merge: boolean
+  /** Subtitle files can be added even where other merging is off. */
+  subtitles?: boolean
+  /** Hours an unused upload is kept (48 when absent). */
+  upload_hours?: number
 }
 
 export type SignalData =
