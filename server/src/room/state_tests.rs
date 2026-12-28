@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
 use super::{
-    model::{ControlMode, QueueMode, RoomRecord, RoomSettings, VoiceState},
+    model::{ControlMode, QueueMode, RoomMode, RoomModes, RoomRecord, RoomSettings, SoundMode, VoiceState},
     playback::PlayStatus,
     queue::QueueItem,
     state::{Effect, RoomLimits, RoomState},
@@ -68,6 +68,7 @@ fn kinds(fx: &[Effect]) -> Vec<&'static str> {
             let ev = match e {
                 Effect::Broadcast(ev) | Effect::BroadcastExcept(_, ev) | Effect::To(_, ev) => ev,
                 Effect::PersistChat(_) => return "persist_chat",
+                Effect::CountSong(_) => return "count_song",
             };
             match ev {
                 ServerEvent::ParticipantJoined { .. } => "participant_joined",
@@ -246,10 +247,10 @@ fn ended_reports_are_validated() {
 
     // A viewer cannot end a video early, nor fake a short duration.
     assert!(r.playback_ended(guest, current, 5_000).unwrap().is_empty());
-    r.playback_duration(guest, current, 1.0).unwrap();
+    r.playback_duration(guest, current, 1.0, 0).unwrap();
     assert_eq!(r.playback.duration, None, "viewer reports are ignored");
     assert!(r.playback_ended(guest, current, 5_000).unwrap().is_empty());
-    r.playback_duration(host, current, 60.0).unwrap();
+    r.playback_duration(host, current, 60.0, 0).unwrap();
     // ...but can once the server agrees it is over.
     let fx = r.playback_ended(guest, current, 58_000).unwrap();
     assert_eq!(kinds(&fx), ["queue_updated", "playback_changed"]);
@@ -621,4 +622,168 @@ fn viewers_ask_the_host_to_pause_or_play() {
     assert!(r.playback_ask(guest, AskAction::Control).unwrap().is_empty());
     r.grant_control(host, guest, false).unwrap();
     assert!(r.playback_control(guest, PlaybackAction::Pause, 5.0, 7_000).is_err());
+}
+
+#[test]
+fn a_jam_session_takes_turns_and_goes_on() {
+    let mut r = room(8);
+    let host = join(&mut r, "Ana", true);
+    let guest = join(&mut r, "Budi", false);
+    assert!(
+        r.set_mode(guest, Some(RoomMode::Music), None, None, None, 0).is_err(),
+        "only the host"
+    );
+    r.set_mode(host, Some(RoomMode::Music), None, None, None, 0).unwrap();
+
+    for (n, by) in [(1, host), (2, host), (3, host), (4, guest)] {
+        r.queue_add(by, item(n, by), 0).unwrap();
+    }
+    let next = |r: &RoomState| r.queue.items().iter().map(|i| i.title.clone()).collect::<Vec<_>>();
+    assert_eq!(next(&r), ["Video 4", "Video 2", "Video 3"]);
+
+    // Survives a restart, then starts over with the first song.
+    for n in 1..=3 {
+        r.queue_skip(host, n * 60_000).unwrap();
+    }
+    let saved = r.save(180_000);
+    r.restore(saved, 180_000);
+    r.queue_skip(host, 240_000).unwrap();
+    let on = r.playback.item.clone().unwrap();
+    assert_eq!((on.title.as_str(), r.playback.status), ("Video 1", PlayStatus::Playing));
+    assert_ne!(on.id, item(1, host).id, "a new turn, so old votes don't count");
+
+    // Watching a film ends when the queue does.
+    r.set_mode(host, Some(RoomMode::Watch), None, None, None, 300_000).unwrap();
+    r.queue_skip(host, 300_001).unwrap();
+    assert_eq!(r.playback.status, PlayStatus::Ended);
+}
+
+#[test]
+fn a_single_song_does_not_loop_and_its_length_is_shared() {
+    let mut r = room(8);
+    let host = join(&mut r, "Ana", true);
+    r.set_mode(host, Some(RoomMode::Music), None, None, None, 0).unwrap();
+    r.queue_add(host, item(1, host), 0).unwrap();
+    let id = r.playback.item.as_ref().unwrap().id;
+    assert_eq!(r.playback_duration(host, id, 200.0, 1).unwrap().len(), 1);
+    assert!(r.playback_duration(host, id, 201.0, 2).unwrap().is_empty());
+    r.playback_ended(host, id, 3).unwrap();
+    assert_eq!(r.playback.status, PlayStatus::Ended);
+}
+
+#[test]
+fn songs_that_never_played_do_not_come_back() {
+    let mut r = room(8);
+    let host = join(&mut r, "Ana", true);
+    r.set_mode(host, Some(RoomMode::Music), None, None, None, 0).unwrap();
+    for n in 1..=3 {
+        r.queue_add(host, item(n, host), 0).unwrap();
+    }
+    r.queue_skip(host, 60_000).unwrap(); // heard
+    r.queue_skip(host, 65_000).unwrap(); // broken: gone after 5 s
+    r.queue_skip(host, 70_000).unwrap(); // broken
+    assert_eq!(r.playback.item.as_ref().unwrap().title, "Video 1");
+    r.queue_skip(host, 71_000).unwrap();
+    assert_eq!(r.playback.status, PlayStatus::Ended, "no endless round of broken songs");
+}
+
+#[test]
+fn a_guests_speaker_reports_the_length_until_the_host_knows() {
+    let mut r = room(8);
+    let host = join(&mut r, "Ana", true);
+    let guest = join(&mut r, "Budi", false);
+    r.queue_add(host, item(1, host), 0).unwrap();
+    let id = r.playback.item.as_ref().unwrap().id;
+    assert!(r.playback_duration(guest, id, 200.0, 1).unwrap().is_empty(), "not while watching");
+    assert_eq!(r.playback.duration, None);
+    r.set_mode(host, Some(RoomMode::Music), None, None, None, 0).unwrap();
+    r.playback_duration(guest, id, 5.0, 1).unwrap();
+    assert_eq!(r.playback.duration, None, "too short to be true");
+    r.playback_duration(guest, id, 200.0, 1).unwrap();
+    r.playback_duration(guest, id, 40.0, 1).unwrap();
+    assert_eq!(r.playback.duration, Some(200.0));
+    r.playback_duration(host, id, 210.0, 1).unwrap();
+    assert_eq!(r.playback.duration, Some(210.0));
+    assert!(r.is_on(id) && !r.is_on(Uuid::new_v4()));
+}
+
+#[test]
+fn the_host_picks_whose_speakers_play() {
+    let mut r = room(8);
+    let host = join(&mut r, "Ana", true);
+    assert_eq!(r.settings.sound, SoundMode::Host);
+    r.set_mode(host, None, Some(SoundMode::Everyone), None, None, 0).unwrap();
+    assert_eq!((r.settings.sound, r.settings.mode), (SoundMode::Everyone, RoomMode::Watch));
+    assert!(r.set_mode(host, None, Some(SoundMode::Everyone), None, None, 0).unwrap().is_empty());
+}
+
+#[test]
+fn the_host_decides_who_reorders() {
+    let mut r = room(8);
+    let host = join(&mut r, "Host", true);
+    let guest = join(&mut r, "Guest", false);
+    for n in 0..4 {
+        r.enqueue(Some(host), item(n, host), 0);
+    }
+    let last = r.queue.items().last().unwrap().id;
+    assert!(r.queue_move(guest, last, 0).is_err());
+    assert!(r.set_mode(guest, None, None, Some(ControlMode::Everyone), None, 0).is_err());
+    r.set_mode(host, None, None, Some(ControlMode::Everyone), None, 0).unwrap();
+    r.queue_move(guest, last, 0).unwrap();
+    assert_eq!(r.queue.items()[0].id, last);
+    // Playing and skipping is still the host's.
+    assert!(r.queue_skip(guest, 0).is_err());
+}
+
+#[test]
+fn a_room_can_be_for_one_thing_only() {
+    let mut r = room(8);
+    let host = join(&mut r, "Host", true);
+    r.set_mode(host, None, None, None, Some(RoomModes::Music), 0).unwrap();
+    assert_eq!(r.settings.mode, RoomMode::Music, "switches by itself");
+    assert!(r.set_mode(host, Some(RoomMode::Watch), None, None, None, 0).is_err());
+    assert_eq!(r.settings.mode, RoomMode::Music);
+    r.set_mode(host, Some(RoomMode::Watch), None, None, Some(RoomModes::Both), 0)
+        .unwrap();
+    assert_eq!(r.settings.mode, RoomMode::Watch);
+}
+
+#[test]
+fn counts_the_songs_people_choose() {
+    let mut r = room(8);
+    let host = join(&mut r, "Ana", true);
+    let counted = |fx: Vec<Effect>| {
+        let songs = fx.into_iter().filter_map(|e| match e {
+            Effect::CountSong(song) => Some(song.title),
+            _ => None,
+        });
+        songs.collect::<Vec<_>>()
+    };
+    r.queue_add(host, item(9, host), 0).unwrap();
+    assert!(counted(r.queue_skip(host, 60_000).unwrap()).is_empty(), "films are not songs");
+
+    r.set_mode(host, Some(RoomMode::Music), None, None, None, 60_000).unwrap();
+    r.queue_add(host, item(1, host), 100_000).unwrap();
+    r.queue_add(host, item(2, host), 100_000).unwrap();
+    assert_eq!(counted(r.queue_skip(host, 160_000).unwrap()), ["Video 1"]);
+    assert!(
+        counted(r.queue_skip(host, 165_000).unwrap()).is_empty(),
+        "skipped at once: not heard"
+    );
+
+    // Video 1 came back by itself. That is no choice, also after a restart.
+    assert_eq!(r.playback.item.as_ref().unwrap().title, "Video 1");
+    let saved = serde_json::from_str(&serde_json::to_string(&r.save(166_000)).unwrap()).unwrap();
+    r.restore(saved, 166_000);
+    assert!(counted(r.queue_skip(host, 240_000).unwrap()).is_empty());
+
+    // Chosen again: counted once, although it first ends and is then replaced.
+    r.play_now(Some(host), item(1, host), 300_000);
+    let id = r.playback.item.as_ref().unwrap().id;
+    assert_eq!(counted(r.playback_ended(host, id, 400_000).unwrap()), ["Video 1"]);
+    assert!(counted(r.play_now(Some(host), item(3, host), 500_000)).is_empty());
+
+    // Skipping through songs quickly doesn't count each of them.
+    assert_eq!(counted(r.play_now(Some(host), item(4, host), 520_000)), ["Video 3"]);
+    assert!(counted(r.play_now(Some(host), item(5, host), 535_000)).is_empty());
 }
