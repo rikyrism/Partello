@@ -135,6 +135,8 @@ export interface Limits {
   subtitles?: boolean
   /** Hours an unused upload is kept (48 when absent). */
   upload_hours?: number
+  /** Hours an empty room is kept, unless it is permanent (30 days when absent). */
+  room_hours?: number
 }
 
 export type SignalData =
