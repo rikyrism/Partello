@@ -330,9 +330,10 @@ export class Files {
     return [...this.uploads.values()].filter((u) => !u.done && Date.now() - u.active >= LEFT_IDLE).map((u) => [u.id, u.owner])
   }
 
-  async cancel(owner: string, id: string): Promise<boolean> {
+  /** Deletes an upload at once, complete or not, unless the room has it `inUse` as a finished film. */
+  async cancel(owner: string, id: string, inUse: string[]): Promise<boolean> {
     const u = this.uploads.get(id)
-    if (!u || u.done) return false
+    if (!u || (u.done && inUse.includes(id))) return false
     if (u.owner !== owner) throw errors.forbidden('That upload belongs to someone else')
     await this.remove(id)
     return true
@@ -382,6 +383,11 @@ export class Files {
       const [text, lang] = subtitles_vtt(raw, s.ext, s.name, offset) as [string, string | undefined]
       await this.env.MEDIA.put(`u/${video.id}/${n}.vtt`, text)
       tracks.push(lang ? { lang } : {})
+    }
+    if (!this.uploads.has(video.id)) {
+      // Cancelled meanwhile: the subtitles just written must go too.
+      await erase(this.env, video.id)
+      throw errors.conflict('That upload expired; start it again')
     }
     video.tracks = tracks
     this.store(video)
