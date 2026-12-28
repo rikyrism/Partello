@@ -70,7 +70,6 @@ export class EventLimits {
       case 'queue_add_playlist':
       case 'queue_add_upload':
       case 'queue_remove':
-      case 'queue_move':
         return this.queue.take()
       case 'react':
         return this.reactions.take()
@@ -80,6 +79,7 @@ export class EventLimits {
       case 'start_countdown':
       case 'playback_control':
       case 'queue_play':
+      case 'queue_move':
       case 'queue_skip':
         return this.playback.take()
       default:
