@@ -83,6 +83,17 @@ impl Queue {
         true
     }
 
+    /// Puts an item in front of `before`, or at `index` when that one is gone.
+    /// Returns false when the queue is at capacity.
+    pub fn put_back(&mut self, item: QueueItem, before: Option<Uuid>, index: usize, max_len: usize) -> bool {
+        if self.items.len() >= max_len {
+            return false;
+        }
+        let at = before.and_then(|id| self.items.iter().position(|i| i.id == id)).unwrap_or(index);
+        self.items.insert(at.min(self.items.len()), item);
+        true
+    }
+
     pub fn remove(&mut self, id: Uuid) -> Option<QueueItem> {
         let idx = self.items.iter().position(|i| i.id == id)?;
         self.items.remove(idx)
