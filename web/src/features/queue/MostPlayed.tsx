@@ -42,7 +42,7 @@ export function MostPlayed({ songs }: { songs: Song[] | null }) {
       <div>
         <ListeningFriend className="mx-auto mt-8 w-32" />
         <p className="mx-auto max-w-[32ch] pt-3 text-center text-room-muted">
-          {t('Songs people play in music mode show up here for 60 days. Add them again with one tap.')}
+          {t('Songs people play in music mode show up here. Add them again with one tap.')}
         </p>
       </div>
     )
