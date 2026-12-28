@@ -21,6 +21,86 @@ pub enum QueueMode {
     HostOnly,
 }
 
+/// What the room is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomMode {
+    #[default]
+    Watch,
+    /// A jam session: people take turns in the queue, and earlier songs come
+    /// back when it runs out.
+    Music,
+}
+
+impl RoomMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RoomMode::Watch => "watch",
+            RoomMode::Music => "music",
+        }
+    }
+    pub fn parse(s: &str) -> Self {
+        if s == "music" { RoomMode::Music } else { RoomMode::Watch }
+    }
+}
+
+/// Which modes the host allows: with one, nobody can switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomModes {
+    #[default]
+    Both,
+    Watch,
+    Music,
+}
+
+impl RoomModes {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RoomModes::Both => "both",
+            RoomModes::Watch => "watch",
+            RoomModes::Music => "music",
+        }
+    }
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "watch" => RoomModes::Watch,
+            "music" => RoomModes::Music,
+            _ => RoomModes::Both,
+        }
+    }
+    /// The only mode, when there is just one.
+    pub fn only(self) -> Option<RoomMode> {
+        match self {
+            RoomModes::Both => None,
+            RoomModes::Watch => Some(RoomMode::Watch),
+            RoomModes::Music => Some(RoomMode::Music),
+        }
+    }
+}
+
+/// Whose devices play the songs in music mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundMode {
+    /// One speaker for the whole place; other devices are silent remotes.
+    #[default]
+    Host,
+    Everyone,
+}
+
+impl SoundMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SoundMode::Host => "host",
+            SoundMode::Everyone => "everyone",
+        }
+    }
+    pub fn parse(s: &str) -> Self {
+        if s == "everyone" { SoundMode::Everyone } else { SoundMode::Host }
+    }
+}
+
 impl ControlMode {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -59,8 +139,21 @@ impl QueueMode {
 pub struct RoomSettings {
     pub control_mode: ControlMode,
     pub queue_mode: QueueMode,
+    /// Who may change the order of the queue.
+    pub order_mode: ControlMode,
     /// Kept forever (never purged for inactivity), so the link stays valid.
     pub permanent: bool,
+    pub mode: RoomMode,
+    pub modes: RoomModes,
+    pub sound: SoundMode,
+}
+
+impl RoomSettings {
+    /// A room with one mode is in that mode.
+    pub fn settled(mut self) -> Self {
+        self.mode = self.modes.only().unwrap_or(self.mode);
+        self
+    }
 }
 
 /// A room as stored in the database.
@@ -145,4 +238,17 @@ pub struct ReplyRef {
     pub participant_id: Uuid,
     pub display_name: String,
     pub body: String,
+}
+
+/// A song played in music mode in any room, and how often someone chose it.
+/// Says nothing about who or where.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Song {
+    pub video_id: String,
+    pub title: String,
+    pub author: Option<String>,
+    pub thumbnail_url: String,
+    pub plays: u32,
+    /// Unix milliseconds.
+    pub last_at: i64,
 }
