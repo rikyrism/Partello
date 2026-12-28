@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Link2, Lock, LogOut, MessageSquare, ListVideo, MonitorPlay, Music, PanelRightClose, PanelRightOpen, Settings, Users, WifiOff } from 'lucide-react'
+import { Link2, Lock, LogOut, MessageSquare, ListVideo, MonitorPlay, Music, Settings, Users, WifiOff } from 'lucide-react'
 import { useController, useRoom, useSelf } from '../room/context'
 import { SyncedPlayer } from '../features/player/SyncedPlayer'
 import { MusicStage } from '../features/music/MusicStage'
@@ -110,7 +110,11 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
         className={cx(
           'min-h-0 flex-1 gap-2 px-2 pb-2 sm:gap-3 sm:px-3 sm:pb-3 lg:grid lg:overflow-hidden',
           split ? 'grid grid-cols-2 overflow-hidden' : 'flex flex-col overflow-y-auto',
-          sideShown && 'lg:grid-cols-[minmax(0,1fr)_370px] xl:grid-cols-[minmax(0,1fr)_400px]',
+          // The player's column grows and shrinks along with the panel's; leaving is quicker than coming.
+          'lg:transition-[grid-template-columns,column-gap] lg:ease-out-soft',
+          sideShown
+            ? 'lg:grid-cols-[minmax(0,1fr)_370px] lg:duration-300 xl:grid-cols-[minmax(0,1fr)_400px]'
+            : 'lg:grid-cols-[minmax(0,1fr)_0px] lg:gap-0 lg:duration-200',
         )}
       >
         <main className={cx('flex shrink-0 flex-col gap-2 sm:gap-3', split && 'min-h-0 overflow-y-auto', 'lg:min-h-0 lg:shrink lg:overflow-y-auto lg:scrollbar-thin')}>
@@ -151,6 +155,8 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
         <aside
           className={cx(
             'flex flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-room-line bg-panel lg:min-h-0',
+            // As wide as ever while it slides, so its text never re-wraps. Hidden, it takes no focus.
+            'lg:w-[370px] lg:transition-[opacity,translate,visibility] lg:ease-out-soft xl:w-[400px]',
             split
               ? 'min-h-0'
               : music
@@ -160,7 +166,7 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
                   ? 'min-h-80'
                   : 'min-h-[75dvh]'
                 : 'min-h-44 [@media(max-height:660px)]:min-h-36 [@media(max-height:600px)]:min-h-33 sm:min-h-48',
-            !sideShown && 'hidden',
+            sideShown ? 'lg:duration-300' : 'lg:invisible lg:translate-x-3 lg:opacity-0 lg:duration-200',
           )}
           aria-label={t('Room panels')}
         >
@@ -304,6 +310,17 @@ function TabPanel({ id, current, children }: { id: Tab; current: Tab; children: 
   )
 }
 
+/** A window with a side panel; the arrow turns to where the panel goes next. */
+function PanelIcon({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-[18px]" aria-hidden="true">
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M15 3v18" />
+      <path d="m7.5 9 3 3-3 3" className={cx('origin-[9px_12px] transition-transform ease-out-soft', open ? 'duration-300' : 'rotate-180 duration-200')} />
+    </svg>
+  )
+}
+
 interface SideToggle {
   open: boolean
   unread: number
@@ -350,7 +367,7 @@ function RoomHeader({ onLeave, side }: { onLeave: () => void; side?: SideToggle 
           aria-expanded={side.open}
           className="relative"
         >
-          {side.open ? <PanelRightClose className="size-[18px]" /> : <PanelRightOpen className="size-[18px]" />}
+          <PanelIcon open={side.open} />
           {!side.open && side.unread > 0 && (
             <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-brand" aria-label={t('{n} unread', { n: side.unread })} />
           )}
@@ -510,6 +527,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [queue, setQueue] = useState<QueueMode>(room?.settings.queue_mode ?? 'everyone')
   const [order, setOrder] = useState<ControlMode>(room?.settings.order_mode ?? 'host_only')
   const [modes, setModes] = useState<RoomModes>(room?.settings.modes ?? 'both')
+  const roomHours = useRoom((s) => s.limits?.room_hours)
   const [permanent, setPermanent] = useState(!!room?.settings.permanent)
   const [pin, setPin] = useState('')
   const [removePin, setRemovePin] = useState(false)
@@ -624,7 +642,9 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           <p className="pl-6.5 text-small text-room-muted">
             {permanent
               ? t('The link keeps working, so your group can come back to the same room every time.')
-              : t('Rooms nobody visits for 30 days are deleted. Keep it to reuse the same link.')}
+              : roomHours
+                ? t('Empty for {hours} h, the room is deleted with its chat, queue and films. Keep it to reuse the same link.', { hours: roomHours })
+                : t('Rooms nobody visits for 30 days are deleted. Keep it to reuse the same link.')}
           </p>
         </div>
         <div className="flex flex-col gap-2">
