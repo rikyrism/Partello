@@ -146,7 +146,7 @@ async fn rooms_chat_and_keys_round_trip() {
 }
 
 #[tokio::test]
-async fn songs_are_counted_and_forgotten() {
+async fn songs_are_counted_and_kept() {
     let Some(store) = store().await else { return };
     let now = now_ms();
     let id = Uuid::new_v4().to_string();
@@ -158,12 +158,11 @@ async fn songs_are_counted_and_forgotten() {
         plays: 1,
         last_at,
     };
-    store.count_song(&song(now - 1000), 0).await.unwrap();
-    store.count_song(&song(now), 0).await.unwrap();
+    store.count_song(&song(now - 400 * 24 * 3_600_000)).await.unwrap();
+    store.count_song(&song(now)).await.unwrap();
     let mine = |list: Vec<Song>| list.into_iter().find(|s| s.video_id == id);
     assert_eq!(
-        mine(store.top_songs(0, 10_000).await.unwrap()).unwrap(),
+        mine(store.top_songs(10_000).await.unwrap()).unwrap(),
         Song { plays: 2, ..song(now) }
     );
-    assert!(mine(store.top_songs(now + 1, 10_000).await.unwrap()).is_none(), "too long ago");
 }
