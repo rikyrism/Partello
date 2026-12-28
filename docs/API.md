@@ -29,9 +29,13 @@ This API lets other products (websites, Discord/Telegram bots, apps) open a Part
 | --- | --- | --- | --- |
 | `control_mode` | `host_only` / `everyone` | `host_only` | Who may play, pause, seek, and skip |
 | `queue_mode` | `everyone` / `host_only` | `everyone` | Who may add videos |
+| `order_mode` | `host_only` / `everyone` | `host_only` | Who may change the order of the queue (drag and drop); the host and people given control always may |
 | `permanent` | `true` / `false` | `false` | Keep the room forever: it is never deleted for inactivity (`ROOM_RETENTION_DAYS`), so the link keeps working |
+| `mode` | `watch` / `music` | `watch` | `music` turns the room into a jam session: people take turns in the queue, songs come back when it runs dry, and the screen shows a record player with timed lyrics |
+| `modes` | `both` / `watch` / `music` | `both` | Which modes the host may switch between; with one, the room stays in it |
+| `sound` | `host` / `everyone` | `host` | In `music` mode: songs play only on the host's device, or on everyone's |
 
-Later changes are made by the room's host in the app (settings dialog, "Keep this room forever"), which calls `PATCH /api/rooms/{slug}/settings` with the host's session token. Its body takes any of `name`, `control_mode`, `queue_mode`, `permanent`, and `pin` (an empty string removes the PIN); it answers with the updated RoomInfo, and everyone in the room receives `room_settings_changed`.
+Later changes are made by the room's host in the app (settings dialog, "Keep this room forever"), which calls `PATCH /api/rooms/{slug}/settings` with the host's session token. Its body takes any of `name`, `control_mode`, `queue_mode`, `order_mode`, `permanent`, `mode`, `modes`, `sound`, and `pin` (an empty string removes the PIN); it answers with the updated RoomInfo, and everyone in the room receives `room_settings_changed`.
 
 ## Push notifications (web app)
 
