@@ -298,6 +298,7 @@ function Composer({
   const t = useT()
   const ctrl = useController()
   const status = useRoom((s) => s.status)
+  const synced = useRoom((s) => s.synced)
   const max = useRoom((s) => s.limits?.chat_max_chars ?? 500)
   const [text, setText] = useState('')
   const [caret, setCaret] = useState(0)
@@ -379,7 +380,7 @@ function Composer({
 
   return (
     <form onSubmit={submit} className="relative bg-panel p-2">
-      {!connected && (
+      {!connected && (synced || status === 'closed') && (
         <p className="px-1 pb-2 text-small text-room-muted" role="status">
           {status === 'closed' ? t('Disconnected from the room.') : t('Reconnecting… messages will send once you are back.')}
         </p>
