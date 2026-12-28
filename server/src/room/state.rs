@@ -12,7 +12,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    model::{ChatMessage, ControlMode, Participant, QueueMode, ReplyRef, RoomInfo, RoomRecord, RoomSettings, VoiceState},
+    model::{
+        ChatMessage, ControlMode, Participant, QueueMode, ReplyRef, RoomInfo, RoomMode, RoomModes, RoomRecord, RoomSettings, Song,
+        SoundMode, VoiceState,
+    },
     playback::{PlayStatus, Playback},
     queue::{Queue, QueueItem},
 };
@@ -30,6 +33,8 @@ pub enum Effect {
     BroadcastExcept(Uuid, ServerEvent),
     To(Uuid, ServerEvent),
     PersistChat(ChatMessage),
+    /// Someone's song was heard: counts for the list all rooms share.
+    CountSong(Song),
 }
 
 pub type Effects = Vec<Effect>;
@@ -59,6 +64,15 @@ pub const COUNTDOWN_MS: i64 = 3_000;
 pub const UPLOAD_EDGE_SECS: f64 = 8.0;
 /// … and goes on once it is this far from it.
 pub const UPLOAD_RESUME_SECS: f64 = 30.0;
+/// Songs remembered in music mode, to play again when the queue runs out.
+const PLAYED_KEPT: usize = 50;
+/// Two counted songs of one room are at least this far apart: skipping around
+/// doesn't push a song up everyone's list.
+const COUNT_EVERY_MS: i64 = 30_000;
+/// A song counts as played from here on (seconds).
+const PLAYED_MIN_SECS: f64 = 10.0;
+/// The shortest length a guest's device may report for a song (seconds).
+const GUEST_MIN_DURATION: f64 = 30.0;
 /// Longest quoted excerpt in a reply.
 const REPLY_EXCERPT_CHARS: usize = 140;
 
@@ -67,6 +81,10 @@ const REPLY_EXCERPT_CHARS: usize = 140;
 pub struct SavedState {
     pub playback: Playback,
     pub queue: Vec<QueueItem>,
+    #[serde(default)]
+    pub played: Vec<QueueItem>,
+    #[serde(default)]
+    pub repeated: Option<Uuid>,
     pub saved_at: i64,
 }
 
@@ -94,6 +112,12 @@ pub struct RoomState {
     pub password_hash: Option<String>,
     pub playback: Playback,
     pub queue: Queue,
+    /// Songs that were on in music mode, oldest first.
+    played: VecDeque<QueueItem>,
+    /// When a song from here was last counted.
+    counted_at: Option<i64>,
+    /// The item on now came back by itself: nobody chose it, so it doesn't count.
+    repeated: Option<Uuid>,
     members: Vec<Member>,
     chat: VecDeque<ChatMessage>,
     limits: RoomLimits,
@@ -121,6 +145,9 @@ impl RoomState {
             password_hash: record.password_hash.clone(),
             playback: Playback::new(now),
             queue: Queue::default(),
+            played: VecDeque::new(),
+            counted_at: None,
+            repeated: None,
             members: Vec::new(),
             chat: history.into_iter().collect(),
             limits,
@@ -134,6 +161,8 @@ impl RoomState {
         SavedState {
             playback: self.playback.clone(),
             queue: self.queue.items(),
+            played: self.played.iter().cloned().collect(),
+            repeated: self.repeated,
             saved_at: now,
         }
     }
@@ -150,6 +179,8 @@ impl RoomState {
         }
         self.playback = playback;
         self.queue = Queue::from_items(saved.queue);
+        self.played = saved.played.into();
+        self.repeated = saved.repeated;
     }
 
     pub fn info(&self) -> RoomInfo {
@@ -495,6 +526,106 @@ impl RoomState {
         Ok(vec![Effect::Broadcast(ServerEvent::RoomSettingsChanged { room: self.info() })])
     }
 
+    /// Switches between watching and a jam session, who hears it, or who may
+    /// reorder the queue. What is on stays on.
+    pub fn set_mode(
+        &mut self,
+        actor: Uuid,
+        mode: Option<RoomMode>,
+        sound: Option<SoundMode>,
+        order_mode: Option<ControlMode>,
+        modes: Option<RoomModes>,
+        now: i64,
+    ) -> Result<Effects, AppError> {
+        if !self.require(actor)?.info.is_host {
+            return Err(AppError::forbidden("Only the host can change room settings"));
+        }
+        let before = self.settings;
+        let modes = modes.unwrap_or(before.modes);
+        if mode.is_some() && modes.only().is_some_and(|only| mode != Some(only)) {
+            return Err(AppError::forbidden("This room stays in one mode"));
+        }
+        self.settings.modes = modes;
+        self.settings.mode = mode.unwrap_or(before.mode);
+        self.settings = self.settings.settled();
+        self.settings.sound = sound.unwrap_or(before.sound);
+        self.settings.order_mode = order_mode.unwrap_or(before.order_mode);
+        if self.settings == before {
+            return Ok(Vec::new());
+        }
+        let mut fx = vec![Effect::Broadcast(ServerEvent::RoomSettingsChanged { room: self.info() })];
+        if self.settings.mode != before.mode && self.playback.has_item() {
+            // Carries the length, which screens with lyrics need.
+            fx.push(self.playback_changed(None, now));
+        }
+        Ok(fx)
+    }
+
+    fn is_music(&self) -> bool {
+        self.settings.mode == RoomMode::Music
+    }
+
+    /// The song on now makes room for another: it may come back later, unless
+    /// it was skipped at once or never got to play.
+    fn remember_song(&mut self, now: i64) -> Effects {
+        if self.playback.position_at(now) < PLAYED_MIN_SECS {
+            return Vec::new();
+        }
+        // Uploads expire, so only YouTube songs are kept.
+        let Some(item) = self.playback.item.clone().filter(|i| self.is_music() && i.media_url.is_none()) else {
+            return Vec::new();
+        };
+        // A song that ended was counted then.
+        let chosen = self.playback.status != PlayStatus::Ended
+            && self.repeated != Some(item.id)
+            && self.counted_at.is_none_or(|at| now - at >= COUNT_EVERY_MS);
+        let fx = if chosen { vec![self.count_song(&item, now)] } else { Vec::new() };
+        self.played.retain(|i| i.video_id != item.video_id);
+        if self.played.len() >= PLAYED_KEPT {
+            self.played.pop_front();
+        }
+        self.played.push_back(item);
+        fx
+    }
+
+    fn count_song(&mut self, item: &QueueItem, now: i64) -> Effect {
+        self.counted_at = Some(now);
+        Effect::CountSong(Song {
+            video_id: item.video_id.clone(),
+            title: item.title.clone(),
+            author: item.author.clone(),
+            thumbnail_url: item.thumbnail_url.clone(),
+            plays: 1,
+            last_at: now,
+        })
+    }
+
+    /// Music goes on when the queue is empty: the song heard longest ago.
+    fn song_again(&mut self) -> Option<QueueItem> {
+        let current = self.playback.item.as_ref()?.video_id.clone();
+        if !self.is_music() || self.played.front()?.video_id == current {
+            return None;
+        }
+        let again = self.played.pop_front().map(|i| QueueItem {
+            id: Uuid::new_v4(),
+            start: None,
+            ..i
+        });
+        self.repeated = again.as_ref().map(|i| i.id);
+        again
+    }
+
+    /// Puts an item in the queue; in music mode people take turns.
+    fn push(&mut self, item: QueueItem) -> bool {
+        let max = self.limits.max_queue;
+        if self.is_music() {
+            let playing = self.playback.item.as_ref().map(|i| i.added_by);
+            self.queue.push_in_turn(item, playing, max)
+        } else {
+            self.queue.push(item, max)
+        }
+    }
+
     // ---------------------------------------------------------------- chat
 
     pub fn chat(&mut self, actor: Uuid, body: &str, nonce: Option<String>, reply_to: Option<Uuid>, now: i64) -> Result<Effects, AppError> {
@@ -663,6 +794,11 @@ impl RoomState {
         })
     }
 
+    /// Whether a command meant for this item still applies.
+    pub fn is_on(&self, item_id: Uuid) -> bool {
+        self.playback.item.as_ref().map(|i| i.id) == Some(item_id)
+    }
+
     pub fn playback_control(&mut self, actor: Uuid, action: PlaybackAction, position: f64, now: i64) -> Result<Effects, AppError> {
         self.require_control(actor)?;
         if !position.is_finite() || position < 0.0 {
@@ -737,11 +873,26 @@ impl RoomState {
     }
 
     /// Only people who may control playback report the duration: it bounds every
-    /// position and decides when a viewer's "ended" report is believed.
-    pub fn playback_duration(&mut self, actor: Uuid, item_id: Uuid, duration: f64) -> Result<Effects, AppError> {
+    /// position and decides when a viewer's "ended" report is believed. In a jam
+    /// session the only device that plays may be a guest's; its word counts until
+    /// somebody in control knows better.
+    pub fn playback_duration(&mut self, actor: Uuid, item_id: Uuid, duration: f64, now: i64) -> Result<Effects, AppError> {
         self.require(actor)?;
-        if self.can_control(actor) && self.playback.item.as_ref().map(|i| i.id) == Some(item_id) {
-            self.playback.set_duration(duration);
+        let known = self.playback.duration;
+        if self.is_music()
+            && self.can_control(actor)
+            && duration >= 1.0
+            && self.is_on(item_id)
+            && known.is_some_and(|d| (d - duration).abs() > 2.0)
+        {
+            self.playback.duration = None;
+        }
+        let trusted = self.can_control(actor) || (self.is_music() && self.playback.duration.is_none() && duration >= GUEST_MIN_DURATION);
+        if trusted && self.playback.item.as_ref().map(|i| i.id) == Some(item_id) {
+            // Lyrics screens that don't play the song themselves need its length.
+            if self.playback.set_duration(duration) && self.is_music() {
+                return Ok(vec![self.playback_changed(None, now)]);
+            }
         }
         Ok(Vec::new())
     }
@@ -761,17 +912,20 @@ impl RoomState {
     }
 
     fn advance(&mut self, actor: Option<Uuid>, now: i64) -> Effects {
-        match self.queue.pop_next() {
+        let mut fx = self.remember_song(now);
+        match self.queue.pop_next().or_else(|| self.song_again()) {
             Some(next) => {
                 self.playback.load(next, true, now);
-                vec![self.queue_updated(actor), self.playback_changed(actor, now)]
+                fx.push(self.queue_updated(actor));
+                fx.push(self.playback_changed(actor, now));
             }
             None if self.playback.has_item() => {
                 self.playback.finish(now);
-                vec![self.playback_changed(actor, now)]
+                fx.push(self.playback_changed(actor, now));
             }
-            None => Vec::new(),
+            None => {}
         }
+        fx
     }
 
     /// The current video is an upload; `playable` says how many seconds of it
@@ -856,7 +1010,7 @@ impl RoomState {
             self.playback.load(item, true, now);
             return vec![self.playback_changed(actor, now)];
         }
-        if !self.queue.push(item, self.limits.max_queue) {
+        if !self.push(item) {
             return Vec::new();
         }
         vec![self.queue_updated(actor)]
@@ -877,7 +1031,7 @@ impl RoomState {
             }
         }
         for item in items {
-            if !self.queue.push(item, self.limits.max_queue) {
+            if !self.push(item) {
                 break;
             }
             added += 1;
@@ -890,8 +1044,10 @@ impl RoomState {
 
     /// Replaces the current video immediately.
     pub fn play_now(&mut self, actor: Option<Uuid>, item: QueueItem, now: i64) -> Effects {
+        let mut fx = self.remember_song(now);
         self.playback.load(item, true, now);
-        vec![self.playback_changed(actor, now)]
+        fx.push(self.playback_changed(actor, now));
+        fx
     }
 
     pub fn queue_remove(&mut self, actor: Uuid, item_id: Uuid) -> Result<Effects, AppError> {
@@ -914,12 +1070,18 @@ impl RoomState {
             .queue
             .remove(item_id)
             .ok_or_else(|| AppError::Conflict("That video is no longer in the queue".into()))?;
+        let mut fx = self.remember_song(now);
         self.playback.load(item, true, now);
-        Ok(vec![self.queue_updated(Some(actor)), self.playback_changed(Some(actor), now)])
+        fx.push(self.queue_updated(Some(actor)));
+        fx.push(self.playback_changed(Some(actor), now));
+        Ok(fx)
     }
 
     pub fn queue_move(&mut self, actor: Uuid, item_id: Uuid, to_index: usize) -> Result<Effects, AppError> {
-        self.require_control(actor)?;
+        let m = &self.require(actor)?.info;
+        if !(m.is_host || m.can_control || self.settings.order_mode == ControlMode::Everyone) {
+            return Err(AppError::forbidden("Only the host can change the order in this room"));
+        }
         if !self.queue.move_to(item_id, to_index) {
             return Err(AppError::Conflict("That video is no longer in the queue".into()));
         }
