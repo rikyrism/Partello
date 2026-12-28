@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { Maximize, Minimize, Minus, Pause, Play, Plus, SkipForward, Volume2, VolumeX } from 'lucide-react'
 import { AddedBy } from '../../components/AddedBy'
 import { Button, IconButton, Spinner } from '../../components/Button'
-import { CouchFriends } from '../../components/Doodles'
+import { JamFriends } from '../../components/Doodles'
 import { useToast } from '../../components/Toast'
 import { usePopover } from '../../components/usePopover'
 import { useT } from '../../i18n'
@@ -183,7 +183,7 @@ export function MusicStage({ roomy, full, onToggleFull, call }: { roomy: boolean
       <div className="jam-words">
         {idle || playback?.status === 'ended' ? (
           <div className="flex flex-col items-start gap-4">
-            <CouchFriends className="w-44" />
+            <JamFriends className="w-52" />
             <p className="max-w-md text-lead text-room-muted">
               {canSearch
                 ? t('Search for a song or paste a YouTube Music link in the queue. It starts right away.')
@@ -197,7 +197,10 @@ export function MusicStage({ roomy, full, onToggleFull, call }: { roomy: boolean
             <Spinner /> {t('Looking for the lyrics')}
           </p>
         ) : (
-          <p className="text-lead text-room-muted">{t('No timed lyrics for this song.')}</p>
+          <div className="flex flex-col items-start gap-4">
+            <JamFriends className="w-52" still={!playing} />
+            <p className="text-lead text-room-muted">{t('No timed lyrics for this song.')}</p>
+          </div>
         )}
       </div>
       {roomy && <AddCode />}
