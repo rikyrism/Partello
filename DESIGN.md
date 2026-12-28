@@ -163,7 +163,7 @@ Elevation:
 - pop: 0 4px 8px rgb(20 23 43 / 0.08), 0 24px 48px rgb(20 23 43 / 0.14)
 - brand glow: 0 1px 2px rgb(35 64 224 / 0.3), 0 6px 16px -4px rgb(51 85 255 / 0.45)
 Don't:
-- Don't use yellow or mint to mark an action; yellow is illustration, host and mention-of-you, mint is live and presence.
+- Don't use yellow or mint to mark an action; yellow is illustration, host, mention-of-you and the highlighter over sung lyrics (#ffc93c in both themes, with ink text), mint is live and presence.
 - Don't add gradients, glow backdrops or a dark cinema mood to the light theme; dark is the user's opt-in theme, never pure black.
 - Don't put small labels or kickers above headlines; the headline speaks first.
 - Don't use hard offset shadows or heavy borders.
@@ -175,6 +175,8 @@ Do:
 - Do set headlines in Figtree 800 at -0.03em with the `.display` utility, and route every string through `t()` so Chinese falls back to PingFang SC / Noto Sans SC.
 - (+2 more)
 Components (16): Buttons, Fields, Chips, Avatars, Toasts and dialogs, Doodles (signature), Motion, Primary Button, Secondary Button, Icon Button, Start Field, Room Tabs, Status Chips, Toast, Avatar, Couch Friend
+Jam session (music mode): the lyrics lead, a yellow highlighter fills each word while it is sung; a black record with the song's cover and a moving tonearm; everything else is the incumbent panel, pill and blue
+Map: web/src/features/music
 Map: web/src/index.css
 Map: web/src/lib/theme.ts
 Map: web/src/components/Doodles.tsx
