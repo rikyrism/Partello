@@ -253,6 +253,11 @@ export class RoomController {
     this.send({ type: 'queue_remove', item_id: itemId })
   }
 
+  /** Undoes this person's own removal. */
+  queueRestore(itemId: string): void {
+    this.send({ type: 'queue_restore', item_id: itemId })
+  }
+
   queuePlay(itemId: string): void {
     this.send({ type: 'queue_play', item_id: itemId })
   }
