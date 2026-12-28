@@ -377,6 +377,7 @@ export const id: Record<string, string> = {
   'From YouTube': 'Dari YouTube',
   'Search results': 'Hasil pencarian',
   'Search': 'Cari',
+  'The queue is empty. Add a song above and it plays next.': 'Antreannya kosong. Tambahkan lagu di atas, nanti diputar berikutnya.',
   'Added to the queue: {title}': 'Masuk antrean: {title}',
   'added by {name}': 'ditambahkan oleh {name}',
   'Play "{title}" now': 'Putar "{title}" sekarang',
