@@ -42,6 +42,7 @@ Setiap frame adalah objek JSON dengan field `type`. Tipe Rust ada di `server/src
 | `queue_add_playlist` | `url`, `nonce?` | Link YouTube dengan `list=`; butuh `YOUTUBE_API_KEY` (`limits.playlist_import`). Menambah hingga 50 video yang bisa diputar, sebanyak yang muat di antrean; video pertama langsung diputar jika belum ada yang diputar. Mix YouTube (`list=RD…`) ditolak. Sesuai `queue_mode`. Error (`invalid_video`, `unavailable`, …) menyertakan `nonce` |
 | `queue_add_upload` | `upload_id`, `nonce?` | Upload room ini yang sudah selesai, atau sudah cukup untuk diputar (`early` di balasan potongan, lihat [API.md](API.md#video-upload-aplikasi-web)); butuh `limits.uploads`. Sesuai `queue_mode`. Error menyertakan `nonce` |
 | `queue_remove` | `item_id` | Host, atau penambah item jika `queue_mode = everyone` |
+| `queue_restore` | `item_id` | Orang yang menghapus item itu, dalam satu menit; item kembali ke tempatnya |
 | `queue_play` | `item_id` | Pengontrol playback |
 | `queue_move` | `item_id`, `to_index` | Host, orang yang diberi kontrol, atau semua orang jika `order_mode = everyone` |
 | `queue_skip` | – | Pengontrol playback |
@@ -58,7 +59,7 @@ Setiap frame adalah objek JSON dengan field `type`. Tipe Rust ada di `server/src
 | `kick` | `participant_id` | Hanya host; peserta dikeluarkan, sesinya dicabut, tab-nya ditutup dengan `4003` |
 | `leave` | – | Keluar segera; sesi dicabut |
 
-Rate limit per peserta (tetap berlaku setelah reconnect) (token bucket): umum 30/detik, playback 4/detik (`playback_control`, `queue_play`, `queue_skip`, `queue_move`, `skip_vote`, `start_countdown`), antrean 0,5/detik dengan burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`, `queue_remove`), reaksi 3/detik dengan burst 10, `playback_ask` sekali per 10 detik dengan burst 2, signaling 60/detik (burst 300, terpisah dari anggaran umum). Satu sesi maksimal 3 koneksi. Pelanggaran dibalas `error` dengan `code: "rate_limited"`.
+Rate limit per peserta (tetap berlaku setelah reconnect) (token bucket): umum 30/detik, playback 4/detik (`playback_control`, `queue_play`, `queue_skip`, `queue_move`, `skip_vote`, `start_countdown`, `queue_remove`, `queue_restore`), antrean 0,5/detik dengan burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`), reaksi 3/detik dengan burst 10, `playback_ask` sekali per 10 detik dengan burst 2, signaling 60/detik (burst 300, terpisah dari anggaran umum). Satu sesi maksimal 3 koneksi. Pelanggaran dibalas `error` dengan `code: "rate_limited"`.
 
 Timestamp di chat dan tombol 📌 tidak butuh apa pun dari protokol: "📌 12:45" adalah `chat_send` biasa, dan mengklik waktu di chat mengirim seek `playback_control` biasa (ditolak seperti biasa untuk orang yang tidak boleh mengontrol playback).
 
@@ -128,7 +129,7 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
 
 Posisi saat ini dihitung klien: `position + (status == "playing" ? (server_now - updated_at)/1000 : 0)`, dengan `server_now = Date.now() + offset` dari ping/pong.
 
-Dengan `settings.mode` = `music`, lagu baru masuk antrean secara bergiliran (satu per orang, putaran demi putaran), dan lagu yang selesai saat antrean kosong dilanjutkan dengan lagu yang pernah diputar. `playback_changed` juga dikirim, dengan `version` yang sama, ketika durasi lagu mulai diketahui. Dengan `sound` = `host` hanya satu perangkat yang berbunyi; selama masih memuat, perangkat itu menahan room dengan `playback_control` `seek`. Perintah otomatis seperti ini membawa `item_id`, sehingga diabaikan kalau lagunya sudah berganti.
+Dengan `settings.mode` = `music`, lagu baru masuk antrean secara bergiliran (satu per orang, putaran demi putaran). `playback_changed` juga dikirim, dengan `version` yang sama, ketika durasi lagu mulai diketahui. Dengan `sound` = `host` hanya satu perangkat yang berbunyi; selama masih memuat, perangkat itu menahan room dengan `playback_control` `seek`. Perintah otomatis seperti ini membawa `item_id`, sehingga diabaikan kalau lagunya sudah berganti.
 
 `limits.call_mode` memberi tahu klien cara menjalankan call: `mesh` (peer-to-peer, signaling lewat `voice_signal`) atau `sfu` (LiveKit, kredensial lewat `call_token`). `limits.playlist_import` dan `limits.search_enabled` bernilai true jika server punya `YOUTUBE_API_KEY`. `limits.uploads` bernilai true jika server menerima video upload, `limits.merge` jika server juga bisa menggabungkan suara dan subtitle terpisah (ffmpeg).
 
