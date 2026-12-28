@@ -3,6 +3,7 @@
 // mint fills, so they read as one family wherever they appear (empty states,
 // the join gate, the 404, the landing page). Decorative: always aria-hidden.
 
+import type { ReactNode } from 'react'
 import { cx } from '../lib/format'
 
 // Fixed outline colour: the doodles read the same on light and dark grounds.
@@ -10,7 +11,7 @@ const INK = '#14172b'
 const S = { stroke: INK, strokeWidth: 2.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
 /** How a friend moves (see "Doodles" in index.css); without one they only breathe and blink. */
-type Act = 'fidget' | 'munch' | 'doze' | 'wave' | 'peek' | 'sad'
+type Act = 'fidget' | 'munch' | 'doze' | 'wave' | 'peek' | 'sad' | 'nod' | 'groove' | 'sing'
 
 function Friend({
   x,
@@ -19,13 +20,16 @@ function Friend({
   mood = 'smile',
   s = 1,
   act,
+  children,
 }: {
   x: number
   y: number
   fill: string
-  mood?: 'smile' | 'wow' | 'sleepy'
+  mood?: 'smile' | 'wow' | 'sleepy' | 'happy'
   s?: number
   act?: Act
+  /** Worn, so it moves along. */
+  children?: ReactNode
 }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${s})`}>
@@ -37,13 +41,18 @@ function Friend({
             <path d="M3-4q3 3 6 0" fill="none" {...S} />
           </g>
         )}
-        <g className={mood === 'sleepy' ? 'friend-startled' : 'friend-eyes'}>
-          <circle cx="-6" cy="-5" r="2.4" fill={INK} />
-          <circle cx="6" cy="-5" r="2.4" fill={INK} />
-        </g>
+        {mood === 'happy' ? (
+          <path d="M-9-3q3-4 6 0M3-3q3-4 6 0" fill="none" {...S} />
+        ) : (
+          <g className={mood === 'sleepy' ? 'friend-startled' : 'friend-eyes'}>
+            <circle cx="-6" cy="-5" r="2.4" fill={INK} />
+            <circle cx="6" cy="-5" r="2.4" fill={INK} />
+          </g>
+        )}
         {mood === 'wow' ? <ellipse className="friend-mouth" cx="0" cy="5" rx="3.2" ry="4" fill={INK} /> : <path d="M-5 3q5 5 10 0" fill="none" {...S} />}
         <circle cx="-12" cy="2" r="2.6" fill="#ff9db0" opacity="0.7" />
         <circle cx="12" cy="2" r="2.6" fill="#ff9db0" opacity="0.7" />
+        {children}
       </g>
     </g>
   )
@@ -97,6 +106,87 @@ export function EmptyBucket({ className }: { className?: string }) {
         <path d="M-15-8h30l-5 22h-20Z" fill="#fff" {...S} />
         <path d="M-8-8l2 22M0-8v22M8-8l-2 22" stroke="#ff7a7a" strokeWidth="2.5" />
         </g>
+      </g>
+    </svg>
+  )
+}
+
+/** The band is coloured, not only outlined, so it shows on dark grounds too. */
+function Headphones() {
+  return (
+    <g>
+      <path d="M-20-4C-21-32 21-32 20-4" fill="none" {...S} strokeWidth={7} />
+      <path d="M-20-4C-21-32 21-32 20-4" fill="none" stroke="#ff7a7a" strokeWidth="2.6" strokeLinecap="round" />
+      <rect x="-25.5" y="-9" width="9" height="16" rx="4" fill="#ff7a7a" {...S} />
+      <rect x="16.5" y="-9" width="9" height="16" rx="4" fill="#ff7a7a" {...S} />
+    </g>
+  )
+}
+
+/** Notes rising from a loudspeaker, one after the other. */
+function Notes({ x, y }: { x: number; y: number }) {
+  const s = { stroke: 'var(--color-room-ink)', strokeWidth: 2.2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <g className="note note-left">
+        <path d="M-9 0v-11l8-2v11" fill="none" {...s} />
+        <circle cx="-11" cy="0" r="2.4" fill="var(--color-room-ink)" />
+        <circle cx="-3" cy="-2" r="2.4" fill="var(--color-room-ink)" />
+      </g>
+      <g className="note note-right">
+        <path d="M11 0v-12q1 4 5 5" fill="none" {...s} />
+        <circle cx="9" cy="0" r="2.4" fill="var(--color-room-ink)" />
+      </g>
+    </g>
+  )
+}
+
+/** One friend with headphones next to a loudspeaker: no songs queued yet. */
+export function ListeningFriend({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 140 110" className={cx('h-auto', className)} aria-hidden="true">
+      <ellipse cx="70" cy="100" rx="60" ry="5" fill="var(--color-room-line)" />
+      <Friend x={46} y={70} fill="#9fb2ff" mood="happy" s={1.25} act="nod">
+        <Headphones />
+      </Friend>
+      <Notes x={108} y={36} />
+      <g className="box-thump">
+        <rect x="90" y="46" width="36" height="52" rx="8" fill="var(--color-brand)" {...S} />
+        <circle cx="108" cy="58" r="4.5" fill="var(--color-sun)" {...S} />
+        <g className="cone">
+          <circle cx="108" cy="79" r="12" fill="#fff" {...S} />
+          <circle cx="108" cy="79" r="4" fill={INK} />
+        </g>
+      </g>
+    </svg>
+  )
+}
+
+/** The three friends on their couch, dancing to a boombox. `still` while the song is paused. */
+export function JamFriends({ className, still }: { className?: string; still?: boolean }) {
+  return (
+    <svg viewBox="0 0 240 150" className={cx('h-auto', still && 'doodle-still', className)} aria-hidden="true">
+      <path d="M22 70q0-18 18-18h160q18 0 18 18v18H22Z" fill="var(--color-brand-soft)" {...S} />
+      <Friend x={70} y={74} fill="var(--color-sun)" act="groove" />
+      <Friend x={170} y={74} fill="#8fe0bd" mood="happy" act="nod">
+        <Headphones />
+      </Friend>
+      <Friend x={120} y={66} fill="#9fb2ff" mood="wow" s={1.05} act="sing" />
+      <Notes x={120} y={34} />
+      <path d="M12 96q0-12 12-12h192q12 0 12 12v22q0 8-8 8H20q-8 0-8-8Z" fill="var(--color-brand)" {...S} />
+      <path d="M40 126v12M200 126v12" {...S} />
+      <g className="box-thump">
+        <path d="M100 84v-5q0-5 5-5h30q5 0 5 5v5" fill="none" {...S} />
+        <rect x="86" y="82" width="68" height="34" rx="8" fill="#fff" {...S} />
+        <g className="cone">
+          <circle cx="102" cy="99" r="10" fill="var(--color-sun)" {...S} />
+          <circle cx="102" cy="99" r="3" fill={INK} />
+        </g>
+        <g className="cone">
+          <circle cx="138" cy="99" r="10" fill="var(--color-sun)" {...S} />
+          <circle cx="138" cy="99" r="3" fill={INK} />
+        </g>
+        <path d="M117 94h6M117 100h6" {...S} />
       </g>
     </svg>
   )
