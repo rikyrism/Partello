@@ -183,20 +183,6 @@
   transform: none;
 }
 
-/* Shared progress used by the three synced screens. */
-@keyframes sync-progress {
-  from {
-    transform: scaleX(0.38);
-  }
-  to {
-    transform: scaleX(0.62);
-  }
-}
-.sync-bar {
-  transform-origin: 0 50%;
-  animation: sync-progress 24s linear infinite alternate;
-}
-
 @keyframes drift {
   from {
     transform: scale(1.04) translate3d(0, 0, 0);
