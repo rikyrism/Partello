@@ -312,51 +312,57 @@ export function Sheets() {
   )
 }
 
+/** Three rooms, each with its own film: whoever is in one sees the same moment. */
+const SYNC_ROOMS = [
+  { who: 'Nita & Riky', from: 0 },
+  { who: 'Molly & Sam', from: 47.3 },
+  { who: 'Dewi & Bayu', from: 21.8 },
+]
+const SYNC_SPAN = 80
+
 function SyncVisual() {
   const t = useT()
-  const screens = [t("Nita's laptop"), t("Riky's phone"), t("Molly's TV")]
-  const video = usePicks()?.featured[2]
-  const [clock, setClock] = useState(61.2)
+  const videos = usePicks()?.featured.slice(5, 8)
+  const [clock, setClock] = useState(0)
   const running = useRef(false)
   const ref = useInView<HTMLDivElement>((v) => (running.current = v))
 
-  // One clock drives all three screens: that is the whole point.
   useEffect(() => {
     if (reducedMotion()) return
-    const id = setInterval(() => running.current && setClock((x) => (x >= 140 ? 61.2 : x + 0.1)), 100)
+    const id = setInterval(() => running.current && setClock((x) => x + 0.1), 100)
     return () => clearInterval(id)
   }, [])
 
-  const stamp = `${Math.floor(clock / 60)}:${(clock % 60).toFixed(1).padStart(4, '0')}`
   return (
     <div ref={ref} data-ui className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      {screens.map((who, i) => (
-        <div key={who} className="overflow-hidden rounded-2xl bg-paper">
-          <div className="relative aspect-video overflow-hidden bg-stage">
-            {video && (
-              <img
-                src={still(video)}
-                alt={
-                  i === 0
-                    ? t('The same moment of {title} on three screens', {
-                        title: shortTitle(video.title),
-                      })
-                    : ''
-                }
-                className="drift absolute inset-0 size-full object-cover"
-                loading="lazy"
-              />
-            )}
+      {SYNC_ROOMS.map(({ who, from }, i) => {
+        const video = videos?.[i]
+        const at = (from + clock) % SYNC_SPAN
+        const time = 61.2 + at
+        return (
+          <div key={who} className="overflow-hidden rounded-2xl bg-paper">
+            <div className="relative aspect-video overflow-hidden bg-stage">
+              {video && (
+                <img
+                  src={still(video)}
+                  alt={t('{names} at the same moment of {title}', { names: who, title: shortTitle(video.title) })}
+                  className="drift absolute inset-0 size-full object-cover"
+                  loading="lazy"
+                />
+              )}
+            </div>
+            <div className="mx-3 mt-3 h-1 overflow-hidden rounded-full bg-room-line">
+              <div className="h-full origin-left rounded-full bg-brand" style={{ transform: `scaleX(${0.25 + (at / SYNC_SPAN) * 0.6})` }} />
+            </div>
+            <div className="tabular flex items-center justify-between gap-2 px-3 py-2.5 text-small">
+              <span className="truncate font-semibold">{who}</span>
+              <span className="font-bold text-brand">
+                {Math.floor(time / 60)}:{(time % 60).toFixed(1).padStart(4, '0')}
+              </span>
+            </div>
           </div>
-          <div className="mx-3 mt-3 h-1 overflow-hidden rounded-full bg-room-line">
-            <div className="sync-bar h-full rounded-full bg-brand" />
-          </div>
-          <div className="tabular flex items-center justify-between px-3 py-2.5 text-small">
-            <span className="font-semibold">{who}</span>
-            <span className="font-bold text-brand">{stamp}</span>
-          </div>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }
