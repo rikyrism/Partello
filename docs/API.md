@@ -31,7 +31,7 @@ This API lets other products (websites, Discord/Telegram bots, apps) open a Part
 | `queue_mode` | `everyone` / `host_only` | `everyone` | Who may add videos |
 | `order_mode` | `host_only` / `everyone` | `host_only` | Who may change the order of the queue (drag and drop); the host and people given control always may |
 | `permanent` | `true` / `false` | `false` | Keep the room forever: it is never deleted for inactivity (`ROOM_RETENTION_DAYS`), so the link keeps working |
-| `mode` | `watch` / `music` | `watch` | `music` turns the room into a jam session: people take turns in the queue, songs come back when it runs dry, and the screen shows a record player with timed lyrics |
+| `mode` | `watch` / `music` | `watch` | `music` turns the room into a jam session: people take turns in the queue, and the screen shows a record player with timed lyrics |
 | `modes` | `both` / `watch` / `music` | `both` | Which modes the host may switch between; with one, the room stays in it |
 | `sound` | `host` / `everyone` | `host` | In `music` mode: songs play only on the host's device, or on everyone's |
 
