@@ -1,5 +1,6 @@
 // Calls to YouTube. Reading the answers is shared with the Rust server.
 import { AppError, errors, youtube_answer } from './core'
+import type { Env } from './env'
 
 const API = 'https://www.googleapis.com/youtube/v3/'
 
@@ -124,14 +125,27 @@ export async function playlist(key: string, listId: string, max: number): Promis
   return ids.flatMap((id) => videos.find((v) => v.video_id === id) ?? []).slice(0, max)
 }
 
+export interface ChartVideo {
+  id: string
+  title: string
+  channel: string
+  thumb: string
+  duration: number | null
+}
+
 export interface Trending {
   region: string
   fetched_at: number
-  genres: { name: string; videos: { id: string }[] }[]
+  /** Which rules the list was made with; a list made with older ones is not shown. */
+  rules: number
+  genres: { name: string; videos: ChartVideo[] }[]
 }
 
+/** Raise it when the choice of videos changes, so the stored list is replaced at once. */
+export const TRENDING_RULES = 2
+
 /** Same list as `server/src/trending.rs`. */
-const GENRES: [string, string | null][] = [
+export const GENRES: [string, string | null][] = [
   ['Trending', null],
   ['Music', '10'],
   ['Gaming', '20'],
@@ -141,29 +155,91 @@ const GENRES: [string, string | null][] = [
   ['Sports', '17'],
   ['Science & Technology', '28'],
 ]
+const PER_GENRE = 6
+const CHART_PAGES = 4
+/** Pictures looked at per genre: the free plan allows 50 requests to other sites per run. */
+const LOOKS = 40
 
-export async function trending(key: string, region: string): Promise<Trending | null> {
-  const genres: Trending['genres'] = []
-  const covers = new Set<string>()
-  for (const [name, category] of GENRES) {
-    try {
-      const params: Record<string, string> = {
-        part: 'snippet,contentDetails,status',
-        chart: 'mostPopular',
-        regionCode: region,
-        maxResults: '50',
-      }
-      if (category) params.videoCategoryId = category
-      const videos = (JSON.parse(youtube_answer('chart', await call(key, 'videos', params))) as { id: string }[]).slice(0, 6)
-      if (!videos.length) continue
-      // Start with a picture no earlier genre uses.
-      const i = videos.findIndex((v) => !covers.has(v.id))
-      if (i > 0) videos.unshift(...videos.splice(i, 1))
-      covers.add(videos[0]!.id)
-      genres.push({ name, videos })
-    } catch {
-      /* YouTube has no chart for this genre */
+/**
+ * One genre's chart without Shorts and without revealing thumbnails. `seen`
+ * remembers verdicts, because a video can be in several charts.
+ */
+export async function chart(env: Env, category: string | null, seen: Record<string, boolean>): Promise<ChartVideo[]> {
+  const good: ChartVideo[] = []
+  let page: string | undefined
+  let looks = 0
+  for (let n = 0; n < CHART_PAGES; n++) {
+    const params: Record<string, string> = {
+      part: 'snippet,contentDetails,status',
+      chart: 'mostPopular',
+      regionCode: env.TRENDING_REGION,
+      maxResults: '50',
     }
+    if (category) params.videoCategoryId = category
+    if (page) params.pageToken = page
+    const body = await call(env.YOUTUBE_API_KEY!, 'videos', params)
+    const videos = JSON.parse(youtube_answer('chart', body)) as ChartVideo[]
+    while (videos.length) {
+      const some = videos.splice(0, PER_GENRE)
+      const verdicts = await Promise.all(
+        some.map(async (v) => {
+          if (seen[v.id] === undefined && looks < LOOKS) {
+            looks++
+            const verdict = await decent(env, v.id)
+            if (verdict !== null) seen[v.id] = verdict
+          }
+          return seen[v.id] === true
+        }),
+      )
+      for (const [i, v] of some.entries()) if (verdicts[i] && !good.some((g) => g.id === v.id)) good.push(v)
+      if (good.length >= PER_GENRE) return good.slice(0, PER_GENRE)
+      if (looks >= LOOKS) return good
+    }
+    page = (JSON.parse(body) as { nextPageToken?: string }).nextPageToken
+    if (!page) break
   }
-  return genres.length ? { region, fetched_at: Date.now(), genres } : null
+  return good
+}
+
+const MODEL = '@cf/google/gemma-4-26b-a4b-it'
+const QUESTION =
+  'Look at the clothing and pose of every person in this video thumbnail, including drawn characters. Rate the most revealing one: ' +
+  '0 = nobody or fully covered; 1 = ordinary clothes, sleeveless or short sleeves; 2 = visible cleavage, low-cut or strappy top, ' +
+  'bare midriff, very short or skin-tight outfit; 3 = underwear, swimwear, nudity, sexual pose or kissing. Answer with the number only.'
+
+/**
+ * Whether a thumbnail suits the front page, by a vision model on Workers AI
+ * (about 3 of the 10,000 free neurons a day). Null when it cannot be told; such
+ * a video is left out too.
+ */
+async function decent(env: Env, id: string): Promise<boolean | null> {
+  try {
+    const res = await fetch(`https://i.ytimg.com/vi/${id}/mqdefault.jpg`, { signal: AbortSignal.timeout(5000) })
+    if (!res.ok) return null
+    let raw = ''
+    for (const b of new Uint8Array(await res.arrayBuffer())) raw += String.fromCharCode(b)
+    const answer = (await env.AI.run(
+      MODEL,
+      {
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: QUESTION },
+              { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${btoa(raw)}` } },
+            ],
+          },
+        ],
+        max_tokens: 5,
+        temperature: 0,
+        chat_template_kwargs: { enable_thinking: false },
+      },
+      { signal: AbortSignal.timeout(20_000) },
+    )) as { choices?: { message?: { content?: string | null } }[] }
+    const score = /^\s*([0-3])\b/.exec(answer.choices?.[0]?.message?.content ?? '')?.[1]
+    return score ? Number(score) < 2 : null
+  } catch (err) {
+    console.warn('a thumbnail could not be checked', err instanceof Error ? err.message : '')
+    return null
+  }
 }
