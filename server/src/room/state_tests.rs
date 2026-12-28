@@ -205,9 +205,9 @@ fn queue_flow_and_permissions() {
     assert_eq!(r.queue.len(), 2);
 
     // Guests may remove their own items only.
-    assert!(matches!(r.queue_remove(guest, item(3, host).id), Err(AppError::Forbidden(_))));
-    r.queue_remove(guest, item(2, guest).id).unwrap();
-    assert!(matches!(r.queue_remove(guest, item(2, guest).id), Err(AppError::Conflict(_))));
+    assert!(matches!(r.queue_remove(guest, item(3, host).id, 0), Err(AppError::Forbidden(_))));
+    r.queue_remove(guest, item(2, guest).id, 0).unwrap();
+    assert!(matches!(r.queue_remove(guest, item(2, guest).id, 0), Err(AppError::Conflict(_))));
 
     // Skipping loads the next one and keeps playing.
     assert!(matches!(r.queue_skip(guest, 0), Err(AppError::Forbidden(_))));
@@ -625,7 +625,7 @@ fn viewers_ask_the_host_to_pause_or_play() {
 }
 
 #[test]
-fn a_jam_session_takes_turns_and_goes_on() {
+fn a_jam_session_takes_turns_and_stops_after_the_last_song() {
     let mut r = room(8);
     let host = join(&mut r, "Ana", true);
     let guest = join(&mut r, "Budi", false);
@@ -641,21 +641,18 @@ fn a_jam_session_takes_turns_and_goes_on() {
     let next = |r: &RoomState| r.queue.items().iter().map(|i| i.title.clone()).collect::<Vec<_>>();
     assert_eq!(next(&r), ["Video 4", "Video 2", "Video 3"]);
 
-    // Survives a restart, then starts over with the first song.
-    for n in 1..=3 {
+    // After the last song it is quiet, also after a restart, until someone adds one.
+    for n in 1..=4 {
         r.queue_skip(host, n * 60_000).unwrap();
     }
-    let saved = r.save(180_000);
-    r.restore(saved, 180_000);
-    r.queue_skip(host, 240_000).unwrap();
-    let on = r.playback.item.clone().unwrap();
-    assert_eq!((on.title.as_str(), r.playback.status), ("Video 1", PlayStatus::Playing));
-    assert_ne!(on.id, item(1, host).id, "a new turn, so old votes don't count");
-
-    // Watching a film ends when the queue does.
-    r.set_mode(host, Some(RoomMode::Watch), None, None, None, 300_000).unwrap();
-    r.queue_skip(host, 300_001).unwrap();
     assert_eq!(r.playback.status, PlayStatus::Ended);
+    let saved = r.save(250_000);
+    r.restore(saved, 250_000);
+    r.queue_skip(host, 260_000).unwrap();
+    assert_eq!(r.playback.status, PlayStatus::Ended);
+    r.queue_add(guest, item(5, guest), 300_000).unwrap();
+    let on = r.playback.item.as_ref().unwrap();
+    assert_eq!((on.title.as_str(), r.playback.status), ("Video 5", PlayStatus::Playing));
 }
 
 #[test]
@@ -669,22 +666,6 @@ fn a_single_song_does_not_loop_and_its_length_is_shared() {
     assert!(r.playback_duration(host, id, 201.0, 2).unwrap().is_empty());
     r.playback_ended(host, id, 3).unwrap();
     assert_eq!(r.playback.status, PlayStatus::Ended);
-}
-
-#[test]
-fn songs_that_never_played_do_not_come_back() {
-    let mut r = room(8);
-    let host = join(&mut r, "Ana", true);
-    r.set_mode(host, Some(RoomMode::Music), None, None, None, 0).unwrap();
-    for n in 1..=3 {
-        r.queue_add(host, item(n, host), 0).unwrap();
-    }
-    r.queue_skip(host, 60_000).unwrap(); // heard
-    r.queue_skip(host, 65_000).unwrap(); // broken: gone after 5 s
-    r.queue_skip(host, 70_000).unwrap(); // broken
-    assert_eq!(r.playback.item.as_ref().unwrap().title, "Video 1");
-    r.queue_skip(host, 71_000).unwrap();
-    assert_eq!(r.playback.status, PlayStatus::Ended, "no endless round of broken songs");
 }
 
 #[test]
@@ -771,13 +752,7 @@ fn counts_the_songs_people_choose() {
         "skipped at once: not heard"
     );
 
-    // Video 1 came back by itself. That is no choice, also after a restart.
-    assert_eq!(r.playback.item.as_ref().unwrap().title, "Video 1");
-    let saved = serde_json::from_str(&serde_json::to_string(&r.save(166_000)).unwrap()).unwrap();
-    r.restore(saved, 166_000);
-    assert!(counted(r.queue_skip(host, 240_000).unwrap()).is_empty());
-
-    // Chosen again: counted once, although it first ends and is then replaced.
+    // Counted once, although it first ends and is then replaced.
     r.play_now(Some(host), item(1, host), 300_000);
     let id = r.playback.item.as_ref().unwrap().id;
     assert_eq!(counted(r.playback_ended(host, id, 400_000).unwrap()), ["Video 1"]);
@@ -786,4 +761,49 @@ fn counts_the_songs_people_choose() {
     // Skipping through songs quickly doesn't count each of them.
     assert_eq!(counted(r.play_now(Some(host), item(4, host), 520_000)), ["Video 3"]);
     assert!(counted(r.play_now(Some(host), item(5, host), 535_000)).is_empty());
+}
+
+#[test]
+fn a_removed_song_can_be_put_back_in_its_place() {
+    let mut r = room(8);
+    let host = join(&mut r, "Ana", true);
+    let guest = join(&mut r, "Budi", false);
+    for n in 1..=4 {
+        r.queue_add(host, item(n, host), 0).unwrap();
+    }
+    let titles = |r: &RoomState| r.queue.items().iter().map(|i| i.title.clone()).collect::<Vec<_>>();
+    let id = |n| item(n, host).id;
+    // Two neighbours, put back in the order they went.
+    r.queue_remove(host, id(2), 1_000).unwrap();
+    r.queue_remove(host, id(3), 1_000).unwrap();
+    assert!(
+        matches!(r.queue_restore(guest, id(2), 2_000), Err(AppError::Conflict(_))),
+        "only who removed it"
+    );
+    r.queue_restore(host, id(2), 2_000).unwrap();
+    r.queue_restore(host, id(3), 2_000).unwrap();
+    assert_eq!(titles(&r), ["Video 2", "Video 3", "Video 4"]);
+    assert!(r.queue_restore(host, id(3), 2_000).is_err(), "once is enough");
+
+    // The last one goes back to the end, also when the queue moved on.
+    r.queue_remove(host, id(4), 3_000).unwrap();
+    r.queue_skip(host, 4_000).unwrap();
+    r.queue_restore(host, id(4), 5_000).unwrap();
+    assert_eq!(titles(&r).last().unwrap(), "Video 4");
+
+    r.queue_remove(host, id(4), 6_000).unwrap();
+    assert!(r.queue_restore(host, id(4), 70_000).is_err(), "too late");
+
+    // Nothing left to play in the meantime: it starts right away.
+    r.queue_add(host, item(6, host), 80_000).unwrap();
+    while r.queue.len() > 1 {
+        r.queue_skip(host, 80_000).unwrap();
+    }
+    let last = r.queue.items()[0].id;
+    r.queue_remove(host, last, 81_000).unwrap();
+    r.queue_skip(host, 82_000).unwrap();
+    assert_eq!(r.playback.status, PlayStatus::Ended);
+    r.queue_restore(host, last, 83_000).unwrap();
+    assert_eq!(r.playback.item.as_ref().unwrap().id, last);
+    assert_eq!(r.playback.status, PlayStatus::Playing);
 }
