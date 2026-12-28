@@ -5,6 +5,7 @@
 //! answer 401, private or removed videos answer 404. Video bytes are never
 //! fetched or proxied; playback happens in the official IFrame player.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::{collections::HashMap, sync::Mutex, time::Duration};
 
 use serde::Deserialize;
@@ -13,6 +14,7 @@ use url::Url;
 use crate::error::AppError;
 
 const MAX_URL_LEN: usize = 2048;
+#[cfg(not(target_arch = "wasm32"))]
 const CACHE_CAP: usize = 2048;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -164,11 +166,13 @@ struct OEmbed {
     thumbnail_url: Option<String>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub struct YoutubeClient {
     http: Option<reqwest::Client>,
     cache: Mutex<HashMap<String, VideoMeta>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl YoutubeClient {
     pub fn new(enabled: bool) -> Self {
         let http = enabled.then(|| {
