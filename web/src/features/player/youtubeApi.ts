@@ -19,6 +19,8 @@ export interface YTPlayer {
   getCurrentTime(): number
   getDuration(): number
   getPlayerState(): number
+  /** Not in YouTube's documentation, hence optional. */
+  getVideoData?(): { video_id?: string; isLive?: boolean } | undefined
   mute(): void
   unMute(): void
   isMuted(): boolean
