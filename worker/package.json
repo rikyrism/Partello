@@ -1,0 +1,17 @@
+{
+  "name": "partello-worker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit",
+    "dev": "wrangler dev --port 8787",
+    "deploy": "npm run build && npm run check && wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
+  }
+}
