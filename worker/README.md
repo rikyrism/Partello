@@ -43,4 +43,6 @@ ones expire. The free plan also has daily limits, which reset at 00:00 UTC.
 ## Develop
 
 `npm run build`, then `npm run dev`: storage is simulated on your computer.
+Workers AI is not, so sign in first; it checks trending thumbnails and leaves out
+revealing ones.
 `node scripts/build.mjs --core` rebuilds only the WebAssembly.
