@@ -87,6 +87,7 @@ export class Room extends DurableObject<Env> {
   private rules: Rules | null = null
   private files!: Files
   private loading: Promise<void> | null = null
+  private closing = false
   private conns = new Map<string, Conn[]>()
   private budgets = new Map<string, EventLimits>()
   private bans = new Map<string, number>()
@@ -158,8 +159,14 @@ export class Room extends DurableObject<Env> {
   }
 
   private async load(): Promise<Rules> {
+    if (this.closing) throw errors.notFound()
     if (!this.rules) {
       if (!this.known()) throw errors.notFound()
+      // Its alarm may still be on the way.
+      if (this.abandoned()) {
+        await this.dissolve()
+        throw errors.notFound()
+      }
       this.open()
       this.loading = this.files.reopen().catch(() => undefined)
     }
@@ -176,29 +183,53 @@ export class Room extends DurableObject<Env> {
 
   /** The next time this object must wake up although nobody is here. */
   private async plan() {
-    const { settings } = JSON.parse(this.rules!.record()) as { settings: { permanent: boolean } }
     const times = [this.files.nextExpiry()]
-    if (!settings.permanent) times.push(this.retention())
+    if (!this.permanent()) times.push(this.retention())
     const next = Math.min(...times.filter((t) => t != null))
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, Date.now() + 60_000))
     else await this.ctx.storage.deleteAlarm()
   }
 
   private retention(): number {
-    return Number(this.get('active') ?? 0) + Number(this.env.ROOM_RETENTION_DAYS) * 24 * 3600_000
+    return Number(this.get('active') ?? 0) + Number(this.env.ROOM_RETENTION_HOURS) * 3600_000
+  }
+
+  private permanent(): boolean {
+    return (JSON.parse(this.get('record')!) as { settings: { permanent?: boolean } }).settings.permanent === true
+  }
+
+  /** Nobody is here and nobody was for the retention time. */
+  private abandoned(): boolean {
+    return !(this.rules && this.view().occupancy) && !this.permanent() && Date.now() >= this.retention()
+  }
+
+  /** Deletes the room: its films, chat, queue, sessions and notifications. */
+  private async dissolve() {
+    this.closing = true
+    try {
+      if (!this.rules) this.open()
+      await this.files.clear()
+      if (this.ticker) clearInterval(this.ticker)
+      this.ticker = null
+      this.rules = null
+      this.loading = null
+      await this.ctx.storage.deleteAlarm()
+      await this.ctx.storage.deleteAll()
+    } catch (err) {
+      // R2 did not answer: whatever is left goes next time.
+      shapeOf(err)
+      this.rules = null
+      await this.ctx.storage.setAlarm(Date.now() + 10 * 60_000)
+    } finally {
+      this.closing = false
+    }
   }
 
   async alarm() {
-    if (!this.known()) return
-    const rules = await this.load()
+    if (!this.known() || this.closing) return
+    if (this.abandoned()) return this.dissolve()
+    await this.load()
     const here = this.view()
-    const { settings } = JSON.parse(rules.record()) as { settings: { permanent: boolean } }
-    if (!here.occupancy && !settings.permanent && Date.now() >= this.retention()) {
-      await this.files.clear()
-      this.rules = null
-      await this.ctx.storage.deleteAll()
-      return
-    }
     await this.files.sweep(new Set(here.occupancy ? here.uploads : []))
     this.sql.exec("DELETE FROM sessions WHERE json_extract(json, '$.expires') < ?", Date.now())
     await this.plan()
@@ -401,7 +432,7 @@ export class Room extends DurableObject<Env> {
     const steps = rules.connect(s.pid, now)
     if (quiet && steps.includes('participant_joined')) this.maybeNotify(s.name)
     const c: Conn = { ws, pid: s.pid, seen: now, malformed: 0, queue: Promise.resolve(), gone: false }
-    this.send(c, rules.snapshot(s.pid, JSON.stringify(ice), Number(this.env.UPLOAD_TTL_HOURS), now))
+    this.send(c, rules.snapshot(s.pid, JSON.stringify(ice), Number(this.env.UPLOAD_TTL_HOURS), Number(this.env.ROOM_RETENTION_HOURS), now))
     if (this.told !== '[]') this.send(c, `{"type":"upload_progress","uploads":${this.told}}`)
     const list = this.conns.get(s.pid) ?? []
     list.push(c)
@@ -687,6 +718,8 @@ export class Room extends DurableObject<Env> {
         this.ticker = null
         this.beat = 0
         this.put('state', this.rules.save(now))
+        // The wait counts from when the last person left.
+        this.put('active', now)
         await this.plan()
       }
     } catch (err) {
