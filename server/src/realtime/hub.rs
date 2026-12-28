@@ -33,7 +33,9 @@ use crate::{
     push::{Delivery, Notice, Pusher, Subscription, Vapid},
     rate_limit::KeyedLimiter,
     room::{
-        model::{ChatMessage, ControlMode, QueueMode, RoomInfo, RoomRecord, RoomSettings, VoiceState},
+        model::{
+            ChatMessage, ControlMode, QueueMode, RoomInfo, RoomMode, RoomModes, RoomRecord, RoomSettings, Song, SoundMode, VoiceState,
+        },
         playback::PlayStatus,
         queue::QueueItem,
         state::{COUNTDOWN_MS, Effect, Effects, HOST_HANDOFF_MS, RoomLimits, RoomState, SavedState},
@@ -49,6 +51,10 @@ use crate::{
 /// Seats reserved by a REST join but never connected are released after this.
 const RESERVATION_TTL_MS: i64 = 60_000;
 pub const CHANNEL_CAPACITY: usize = 256;
+/// Songs are forgotten this long after they were last heard.
+const SONG_TTL_MS: i64 = 60 * 24 * 3_600_000;
+/// How many songs the shared list shows.
+const SONGS_SHOWN: usize = 200;
 /// Chat messages kept per room in the database (people see the newest 100).
 const CHAT_STORED_MAX: usize = 2000;
 
@@ -122,6 +128,7 @@ struct LiveInner {
     last_push: i64,
     room_id: Uuid,
     sfu: Option<Arc<Sfu>>,
+    store: Store,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -234,6 +241,14 @@ impl LiveInner {
                 }
                 Effect::To(pid, ev) => self.send_to(pid, &encode(&ev)),
                 Effect::PersistChat(m) => persist.push(m),
+                Effect::CountSong(song) => {
+                    let store = self.store.clone();
+                    tokio::spawn(async move {
+                        if let Err(err) = store.count_song(&song, song.last_at - SONG_TTL_MS).await {
+                            tracing::warn!(error = %err, "counting a song failed");
+                        }
+                    });
+                }
             }
         }
         persist
@@ -248,6 +263,11 @@ impl LiveInner {
 }
 
 impl Hub {
+    /// The songs rooms choose most, over all rooms.
+    pub async fn top_songs(&self) -> Result<Vec<Song>, AppError> {
+        Ok(self.store.top_songs(now_ms() - SONG_TTL_MS, SONGS_SHOWN).await?)
+    }
+
     pub fn new(store: Store, config: Arc<Config>, search: Arc<SearchClient>) -> Self {
         Self {
             store,
@@ -315,7 +335,7 @@ impl Hub {
                 slug: security::new_room_slug(),
                 name: name.clone(),
                 host_key_hash: security::hash_secret(&host_key),
-                settings,
+                settings: settings.settled(),
                 max_participants: self.config.limits.max_participants,
                 api_key_id,
                 created_at: now_ms(),
@@ -367,6 +387,7 @@ impl Hub {
                 last_push: 0,
                 room_id: record.id,
                 sfu: self.sfu.clone(),
+                store: self.store.clone(),
             }),
         });
         self.rooms.lock().unwrap().insert(slug.to_string(), room.clone());
@@ -717,8 +738,9 @@ impl Hub {
                 ClientEvent::PlaybackAsk { action } => s.playback_ask(pid, action)?,
                 ClientEvent::GrantControl { participant_id, allowed } => s.grant_control(pid, participant_id, allowed)?,
                 ClientEvent::SkipVote { item_id, vote } => s.skip_vote(pid, item_id, vote, now)?,
-                ClientEvent::PlaybackControl { action, position } => s.playback_control_within(pid, action, position, arrived, now)?,
-                ClientEvent::PlaybackDuration { item_id, duration } => s.playback_duration(pid, item_id, duration)?,
+                ClientEvent::PlaybackControl { item_id: Some(id), .. } if !s.is_on(id) => Vec::new(),
+                ClientEvent::PlaybackControl { action, position, .. } => s.playback_control_within(pid, action, position, arrived, now)?,
+                ClientEvent::PlaybackDuration { item_id, duration } => s.playback_duration(pid, item_id, duration, now)?,
                 ClientEvent::PlaybackEnded { item_id } => s.playback_ended(pid, item_id, now)?,
                 ClientEvent::QueueRemove { item_id } => s.queue_remove(pid, item_id)?,
                 ClientEvent::QueuePlay { item_id } => s.queue_play(pid, item_id, now)?,
@@ -1028,8 +1050,12 @@ impl Hub {
             name,
             control_mode,
             queue_mode,
+            order_mode,
             permanent,
             pin,
+            mode,
+            modes,
+            sound,
         } = change;
         let session = self.authenticate(slug, token)?;
         let room = self.load(slug).await?;
@@ -1054,6 +1080,10 @@ impl Hub {
             let effects = inner
                 .state
                 .update_settings(session.participant_id, name, control_mode, queue_mode, permanent, password_hash)?;
+            inner.dispatch(effects);
+            let effects = inner
+                .state
+                .set_mode(session.participant_id, mode, sound, order_mode, modes, now_ms())?;
             inner.dispatch(effects);
             if pin_changed {
                 self.pin_failures.lock().unwrap().remove(&room.id);
@@ -1302,10 +1332,14 @@ pub struct SettingsChange {
     pub name: Option<String>,
     pub control_mode: Option<ControlMode>,
     pub queue_mode: Option<QueueMode>,
+    pub order_mode: Option<ControlMode>,
     /// Keep the room (and its link) forever.
     pub permanent: Option<bool>,
     /// New 4-digit PIN; an empty string removes it.
     pub pin: Option<String>,
+    pub mode: Option<RoomMode>,
+    pub modes: Option<RoomModes>,
+    pub sound: Option<SoundMode>,
 }
 
 #[derive(serde::Serialize)]
