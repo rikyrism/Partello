@@ -85,7 +85,7 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, url: URL): Pro
     const who = display_name(text(b.display_name, 'Display name'))
     const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim() : `${[...who].slice(0, 53).join('')}'s room`
     // Checked first, so a bad link leaves no room behind.
-    const item = b.video_url ? await videoItem(text(b.video_url, 'Video'), { added_by: '00000000-0000-0000-0000-000000000000', added_by_name: 'Partello' }) : null
+    const item = b.video_url ? await videoItem(text(b.video_url, 'Video'), { added_by: '00000000-0000-0000-0000-000000000000', added_by_name: who }) : null
     const made = await makeRoom(env, name, b, null, item)
     return json({ ...made, invite_url: `${url.origin}/r/${made.room.slug}` }, 201)
   }
@@ -125,6 +125,8 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, url: URL): Pro
       const token = bearer(req)
       return json(unwrap(await room.settings(address(req), token, JSON.stringify(await body(req)))))
     }
+    case 'GET /songs':
+      return json({ songs: unwrap(await room.songs(bearer(req))) })
     case 'GET /search':
       return json({ results: unwrap(await room.search(bearer(req), url.searchParams.get('q') ?? '')) })
     case 'POST /push': {
@@ -209,13 +211,26 @@ async function developer(req: Request, env: Env, url: URL, path: string): Promis
   return new Response(null, { status: 404 })
 }
 
+/** Whether a room link leads to a jam session. The page opens either way. */
+async function isMusic(env: Env, slug: string): Promise<boolean> {
+  if (!valid_slug(slug)) return false
+  try {
+    const { room } = unwrap(await roomOf(env, slug).summary()) as { room: { settings: { mode?: string } } }
+    return room.settings.mode === 'music'
+  } catch {
+    return false
+  }
+}
+
 /** The web app's page. Link previews need full addresses and an invitation. */
 async function page(env: Env, url: URL): Promise<Response> {
   const res = await env.ASSETS.fetch(new URL('/', url))
   if (!res.ok) return new Response(null, { status: 404 })
   let html = (await res.text()).replaceAll('__ORIGIN__', url.origin)
   if (url.pathname.startsWith('/r/')) {
-    html = html.replace('og:title" content="Watch together. Wherever."', `og:title" content="You're invited to watch together"`)
+    const music = await isMusic(env, url.pathname.split('/')[2] ?? '')
+    html = html.replace('og:title" content="Watch together. Wherever."', `og:title" content="You're invited to ${music ? 'a jam session' : 'watch together'}"`)
+    if (music) html = html.replace(/(og:description" content=")[^"]*/, '$1Add songs from your phone and follow the lyrics together. No sign-up.')
   }
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } })
 }
@@ -229,7 +244,7 @@ function secure(res: Response, url: URL): Response {
     "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; " +
       'frame-src https://www.youtube.com https://www.youtube-nocookie.com; ' +
       "img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; " +
-      `connect-src 'self' ${url.origin.replace(/^http/, 'ws')}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
+      `connect-src 'self' https://lrclib.net ${url.origin.replace(/^http/, 'ws')}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
   )
   h.set('X-Content-Type-Options', 'nosniff')
   h.set('Referrer-Policy', 'strict-origin-when-cross-origin')
