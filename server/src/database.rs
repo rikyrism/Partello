@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::{
     push::{Subscription, SubscriptionKeys},
-    room::model::{ChatMessage, ControlMode, QueueMode, ReplyRef, RoomRecord, RoomSettings},
+    room::model::{ChatMessage, ControlMode, QueueMode, ReplyRef, RoomMode, RoomModes, RoomRecord, RoomSettings, Song, SoundMode},
 };
 
 /// Push subscriptions kept per room; the oldest go first beyond this.
@@ -37,6 +37,7 @@ pub struct MemData {
     rooms: HashMap<String, (RoomRecord, i64)>,
     saved_state: HashMap<Uuid, String>,
     settings: HashMap<String, String>,
+    songs: HashMap<String, Song>,
     push: Vec<(Uuid, Subscription, String)>,
     chat: Vec<(Uuid, ChatMessage)>,
     api_keys: Vec<(ApiKeyRecord, Vec<u8>)>,
@@ -81,8 +82,8 @@ impl Store {
         match self {
             Store::Postgres(pool) => {
                 let res = sqlx::query(
-                    "INSERT INTO rooms (id, slug, name, host_key_hash, control_mode, queue_mode, max_participants, api_key_id, created_at, last_active_at, password_hash, permanent)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $11)
+                    "INSERT INTO rooms (id, slug, name, host_key_hash, control_mode, queue_mode, max_participants, api_key_id, created_at, last_active_at, password_hash, permanent, mode, sound, order_mode, modes)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $11, $12, $13, $14, $15)
                      ON CONFLICT (slug) DO NOTHING",
                 )
                 .bind(r.id)
@@ -96,6 +97,10 @@ impl Store {
                 .bind(from_ms(r.created_at))
                 .bind(&r.password_hash)
                 .bind(r.settings.permanent)
+                .bind(r.settings.mode.as_str())
+                .bind(r.settings.sound.as_str())
+                .bind(r.settings.order_mode.as_str())
+                .bind(r.settings.modes.as_str())
                 .execute(pool)
                 .await?;
                 Ok(res.rows_affected() == 1)
@@ -115,7 +120,7 @@ impl Store {
         match self {
             Store::Postgres(pool) => {
                 let row = sqlx::query(
-                    "SELECT id, slug, name, host_key_hash, control_mode, queue_mode, max_participants, api_key_id, created_at, password_hash, permanent
+                    "SELECT id, slug, name, host_key_hash, control_mode, queue_mode, max_participants, api_key_id, created_at, password_hash, permanent, mode, sound, order_mode, modes
                      FROM rooms WHERE slug = $1",
                 )
                 .bind(slug)
@@ -130,7 +135,11 @@ impl Store {
                         settings: RoomSettings {
                             control_mode: ControlMode::parse(row.try_get("control_mode")?),
                             queue_mode: QueueMode::parse(row.try_get("queue_mode")?),
+                            order_mode: ControlMode::parse(row.try_get("order_mode")?),
                             permanent: row.try_get("permanent")?,
+                            mode: RoomMode::parse(row.try_get("mode")?),
+                            modes: RoomModes::parse(row.try_get("modes")?),
+                            sound: SoundMode::parse(row.try_get("sound")?),
                         },
                         max_participants: row.try_get::<i32, _>("max_participants")? as u32,
                         api_key_id: row.try_get("api_key_id")?,
@@ -148,7 +157,7 @@ impl Store {
         match self {
             Store::Postgres(pool) => {
                 sqlx::query(
-                    "UPDATE rooms SET name = $2, control_mode = $3, queue_mode = $4, password_hash = $5, permanent = $6, last_active_at = now() WHERE id = $1",
+                    "UPDATE rooms SET name = $2, control_mode = $3, queue_mode = $4, password_hash = $5, permanent = $6, mode = $7, sound = $8, order_mode = $9, modes = $10, last_active_at = now() WHERE id = $1",
                 )
                 .bind(id)
                 .bind(name)
@@ -156,6 +165,10 @@ impl Store {
                 .bind(settings.queue_mode.as_str())
                 .bind(password_hash)
                 .bind(settings.permanent)
+                .bind(settings.mode.as_str())
+                .bind(settings.sound.as_str())
+                .bind(settings.order_mode.as_str())
+                .bind(settings.modes.as_str())
                 .execute(pool)
                 .await?;
             }
@@ -449,6 +462,76 @@ impl Store {
                 let m = m.lock().unwrap();
                 let all: Vec<_> = m.chat.iter().filter(|(r, _)| *r == room_id).map(|(_, c)| c.clone()).collect();
                 Ok(all[all.len().saturating_sub(limit)..].to_vec())
+            }
+        }
+    }
+
+    /// Adds one play of `song` and forgets songs last heard before `cutoff_ms`.
+    pub async fn count_song(&self, song: &Song, cutoff_ms: i64) -> Result<(), sqlx::Error> {
+        match self {
+            Store::Postgres(pool) => {
+                sqlx::query("DELETE FROM songs WHERE last_at < $1")
+                    .bind(from_ms(cutoff_ms))
+                    .execute(pool)
+                    .await?;
+                sqlx::query(
+                    "INSERT INTO songs (video_id, title, author, thumbnail_url, plays, last_at) VALUES ($1, $2, $3, $4, 1, $5)
+                     ON CONFLICT (video_id) DO UPDATE SET title = excluded.title, author = excluded.author,
+                       thumbnail_url = excluded.thumbnail_url, plays = songs.plays + 1, last_at = excluded.last_at",
+                )
+                .bind(&song.video_id)
+                .bind(&song.title)
+                .bind(&song.author)
+                .bind(&song.thumbnail_url)
+                .bind(from_ms(song.last_at))
+                .execute(pool)
+                .await?;
+            }
+            Store::Memory(m) => {
+                let songs = &mut m.lock().unwrap().songs;
+                songs.retain(|_, s| s.last_at >= cutoff_ms);
+                let plays = songs.get(&song.video_id).map_or(0, |s| s.plays) + 1;
+                songs.insert(song.video_id.clone(), Song { plays, ..song.clone() });
+            }
+        }
+        Ok(())
+    }
+
+    /// The most played songs heard since `cutoff_ms`.
+    pub async fn top_songs(&self, cutoff_ms: i64, limit: usize) -> Result<Vec<Song>, sqlx::Error> {
+        match self {
+            Store::Postgres(pool) => sqlx::query(
+                "SELECT video_id, title, author, thumbnail_url, plays, last_at FROM songs
+                 WHERE last_at >= $1 ORDER BY plays DESC, last_at DESC LIMIT $2",
+            )
+            .bind(from_ms(cutoff_ms))
+            .bind(limit as i64)
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .map(|row| {
+                Ok(Song {
+                    video_id: row.try_get("video_id")?,
+                    title: row.try_get("title")?,
+                    author: row.try_get("author")?,
+                    thumbnail_url: row.try_get("thumbnail_url")?,
+                    plays: row.try_get::<i32, _>("plays")? as u32,
+                    last_at: ms(row.try_get("last_at")?),
+                })
+            })
+            .collect(),
+            Store::Memory(m) => {
+                let mut songs: Vec<Song> = m
+                    .lock()
+                    .unwrap()
+                    .songs
+                    .values()
+                    .filter(|s| s.last_at >= cutoff_ms)
+                    .cloned()
+                    .collect();
+                songs.sort_by_key(|s| std::cmp::Reverse((s.plays, s.last_at)));
+                songs.truncate(limit);
+                Ok(songs)
             }
         }
     }
