@@ -1,6 +1,6 @@
 // REST client for the Partello backend (same origin; Vite proxies /api in dev).
 
-import type { RoomInfo, RoomSettings } from '../realtime/protocol'
+import type { RoomInfo, RoomSettings, Song } from '../realtime/protocol'
 import { translate } from '../i18n'
 
 export class ApiError extends Error {
@@ -123,6 +123,8 @@ export const api = {
       body: JSON.stringify({ endpoint }),
     }),
 
+  songs: (slug: string, token: string, signal?: AbortSignal) =>
+    request<{ songs: Song[] }>(`/api/rooms/${encodeURIComponent(slug)}/songs`, { headers: { Authorization: `Bearer ${token}` }, signal }),
   search: (slug: string, token: string, q: string, signal?: AbortSignal) =>
     request<{ results: SearchResult[] }>(`/api/rooms/${encodeURIComponent(slug)}/search?q=${encodeURIComponent(q)}`, {
       headers: { Authorization: `Bearer ${token}` },
