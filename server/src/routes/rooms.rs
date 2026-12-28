@@ -93,7 +93,7 @@ pub async fn create_room(
     // Resolve (and so validate) the video before creating anything, so a bad
     // link never leaves behind a room nobody holds the host key for.
     let item = match &req.video_url {
-        Some(url) => Some(app.hub.resolve_video(url, Uuid::nil(), "Partello".into()).await?),
+        Some(url) => Some(app.hub.resolve_video(url, Uuid::nil(), display_name.clone()).await?),
         None => None,
     };
     let pin = req.pin.as_deref().filter(|p| !p.is_empty());
@@ -237,6 +237,20 @@ pub struct SearchResponse {
     pub results: Vec<crate::youtube_search::SearchResult>,
 }
 
+#[derive(Serialize)]
+pub struct SongsResponse {
+    pub songs: Vec<crate::room::model::Song>,
+}
+
+/// The songs all rooms choose most, for room members.
+pub async fn songs(State(app): State<AppState>, Path(slug): Path<String>, headers: HeaderMap) -> AppResult<Json<SongsResponse>> {
+    let token = bearer(&headers).ok_or(AppError::Unauthorized)?;
+    app.hub.authenticate(&slug, token)?;
+    Ok(Json(SongsResponse {
+        songs: app.hub.top_songs().await?,
+    }))
+}
+
 /// YouTube search for room members (session token required, so the server's
 /// YouTube quota is only spent on people actually in a room).
 pub async fn search(
@@ -250,6 +264,8 @@ pub async fn search(
     if !app.limiters.search.check(&session.participant_id) {
         return Err(AppError::RateLimited);
     }
-    let results = app.search.search(&params.q).await?;
+    let (room, ..) = app.hub.room_summary(&slug).await?;
+    let music = room.settings.mode == crate::room::model::RoomMode::Music;
+    let results = app.search.search(&params.q, music).await?;
     Ok(Json(SearchResponse { results }))
 }
