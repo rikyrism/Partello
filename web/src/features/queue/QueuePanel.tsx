@@ -485,6 +485,8 @@ function UploadButton() {
         setError(message)
         // The panel may be closed: say it where it is seen.
         toast(t('Upload stopped: {reason}', { reason: message }), 'error')
+        // Nothing can go on from here, so what was sent is deleted at once.
+        controller.abort()
       }
     } finally {
       setStage(null)
