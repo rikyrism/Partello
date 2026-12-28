@@ -90,8 +90,11 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, url: URL): Pro
     return json({ ...made, invite_url: `${url.origin}/r/${made.room.slug}` }, 201)
   }
   if (at === 'GET /trending') {
-    return new Response(await directory(env).trending(), {
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=900' },
+    const list = await directory(env).trending()
+    // The first list is still being made: ask again on the next visit.
+    const empty = list.includes('"fetched_at":0,')
+    return new Response(list, {
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': empty ? 'no-store' : 'public, max-age=900' },
     })
   }
   if (at === 'GET /push/key') return json({ public_key: (await directory(env).pushKeys())[1] })
@@ -143,7 +146,12 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, url: URL): Pro
     unwrap(await room.uploadCancel(bearer(req), id))
     return new Response(null, { status: 204 })
   }
-  if (id && req.method === 'PUT') return json(await piece(req, env, slug, id, Number(url.searchParams.get('offset') ?? NaN)))
+  if (id && req.method === 'PUT') {
+    const stored = piece(req, env, slug, id, Number(url.searchParams.get('offset') ?? NaN))
+    // Goes on when the browser hangs up, so a piece of a cancelled upload is deleted too.
+    ctx.waitUntil(stored.catch(() => undefined))
+    return json(await stored)
+  }
   return new Response(null, { status: 404 })
 }
 
