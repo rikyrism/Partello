@@ -58,6 +58,23 @@ export const storage = {
     safe(() => sessionStorage.setItem(sessionKey(slug), JSON.stringify(s)), undefined),
   clearSession: (slug: string) => safe(() => sessionStorage.removeItem(sessionKey(slug)), undefined),
 
+  /** Whether this tab plays the songs of a jam session; kept per choice of the room. */
+  getSpeaker: (slug: string, sound: string): boolean | null =>
+    safe(() => {
+      const v = sessionStorage.getItem(`partello:speaker:${slug}:${sound}`)
+      return v === null ? null : v === 'on'
+    }, null),
+  setSpeaker: (slug: string, sound: string, on: boolean) =>
+    safe(() => sessionStorage.setItem(`partello:speaker:${slug}:${sound}`, on ? 'on' : 'off'), undefined),
+
+  /** Seconds this device shows a song's lyrics earlier (+) or later (-). */
+  getLyricShift: (videoId: string) => safe(() => Number(localStorage.getItem(`partello:lyrics:${videoId}`)) || 0, 0),
+  setLyricShift: (videoId: string, seconds: number) =>
+    safe(
+      () => (seconds ? localStorage.setItem(`partello:lyrics:${videoId}`, String(seconds)) : localStorage.removeItem(`partello:lyrics:${videoId}`)),
+      undefined,
+    ),
+
   /**
    * The room PIN as known on this device (set by the host here, or entered to
    * join). The server keeps only a hash, so this is what invitations can show.
