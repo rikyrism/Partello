@@ -600,7 +600,7 @@ export class Room extends DurableObject<Env> {
   }
 
   private async cancel(pid: string, id: string) {
-    if (await this.files.cancel(pid, id)) this.apply(this.rules!.drop_upload(id, Date.now()))
+    if (await this.files.cancel(pid, id, this.view().uploads)) this.apply(this.rules!.drop_upload(id, Date.now()))
   }
 
   uploadStatus(token: string, id: string): Promise<Result<object>> {
