@@ -1,6 +1,6 @@
 //! Shared "up next" list. The playing item lives in [`super::playback::Playback`].
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -61,6 +61,28 @@ impl Queue {
         true
     }
 
+    /// Adds in turns: everyone's first song comes before anyone's second.
+    /// `playing` is whose song is on now; it counts as their first.
+    pub fn push_in_turn(&mut self, item: QueueItem, playing: Option<Uuid>, max_len: usize) -> bool {
+        if self.items.len() >= max_len {
+            return false;
+        }
+        let mut turns: HashMap<Uuid, usize> = playing.map(|p| (p, 1)).into_iter().collect();
+        let rounds: Vec<usize> = self
+            .items
+            .iter()
+            .map(|i| {
+                let n = turns.entry(i.added_by).or_default();
+                *n += 1;
+                *n
+            })
+            .collect();
+        let round = turns.get(&item.added_by).copied().unwrap_or_default() + 1;
+        let at = rounds.iter().position(|r| *r > round).unwrap_or(self.items.len());
+        self.items.insert(at, item);
+        true
+    }
+
     pub fn remove(&mut self, id: Uuid) -> Option<QueueItem> {
         let idx = self.items.iter().position(|i| i.id == id)?;
         self.items.remove(idx)
@@ -115,6 +137,23 @@ mod tests {
         assert!(q.push(item(2), 2));
         assert!(!q.push(item(3), 2));
         assert_eq!(q.len(), 2);
+    }
+
+    #[test]
+    fn people_take_turns() {
+        let by = |n: u8, who: u128| QueueItem {
+            added_by: Uuid::from_u128(who),
+            ..item(n)
+        };
+        let mut q = Queue::default();
+        let on = Some(Uuid::from_u128(1));
+        for i in [by(1, 1), by(2, 1), by(3, 2), by(4, 2), by(5, 3)] {
+            assert!(q.push_in_turn(i, on, 5));
+        }
+        // 1 is playing already, so 2 and 3 go first.
+        let order: Vec<_> = q.items().iter().map(|i| i.title.clone()).collect();
+        assert_eq!(order, ["Video 3", "Video 5", "Video 1", "Video 4", "Video 2"]);
+        assert!(!q.push_in_turn(by(6, 4), on, 5), "full");
     }
 
     #[test]
