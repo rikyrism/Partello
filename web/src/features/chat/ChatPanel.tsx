@@ -225,7 +225,8 @@ function TimeLink({ text, seconds }: { text: string; seconds: number }) {
   const canControl = useCanControl()
   const hasVideo = useRoom((s) => s.playback?.status === 'playing' || s.playback?.status === 'paused')
   const duration = useRoom((s) => s.playback?.duration ?? null)
-  if (!hasVideo || (duration != null && seconds > duration)) return <>{text}</>
+  const live = useRoom((s) => !!s.liveItem && s.liveItem === s.playback?.item?.id)
+  if (!hasVideo || live || (duration != null && seconds > duration)) return <>{text}</>
   if (!canControl) {
     return (
       <span className="font-medium text-brand" title={t('Only the host can jump to {time}', { time: formatTime(seconds) })}>
