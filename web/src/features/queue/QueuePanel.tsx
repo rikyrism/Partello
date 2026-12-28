@@ -468,6 +468,7 @@ function UploadButton() {
   const canMerge = useRoom((s) => !!s.limits?.merge)
   const canSubtitle = useRoom((s) => !!(s.limits?.merge || s.limits?.subtitles))
   const hours = useRoom((s) => s.limits?.upload_hours ?? 48)
+  const roomHours = useRoom((s) => (s.room?.settings.permanent ? undefined : s.limits?.room_hours))
   const connected = useRoom((s) => s.status === 'open')
   const quickInput = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
@@ -751,9 +752,9 @@ function UploadButton() {
                 {audio || subtitles.length ? t('Combine and play') : t('Upload and play')}
               </Button>
               <p className="text-xs text-room-muted">
-                {t('Files stay unlisted and are deleted after {hours} hours.', {
-                  hours,
-                })}
+                {roomHours
+                  ? t('Files stay unlisted and are deleted once the room has been empty for {hours} h.', { hours: roomHours })
+                  : t('Files stay unlisted and are deleted after {hours} hours.', { hours })}
               </p>
             </>
           )}
