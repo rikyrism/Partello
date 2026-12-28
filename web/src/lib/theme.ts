@@ -2,7 +2,7 @@
 // resolved theme is written as `data-theme` on <html>, which swaps the colour
 // tokens in index.css.
 
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 
 export type ThemeChoice = 'system' | 'light' | 'dark'
 
@@ -35,16 +35,26 @@ export function initTheme() {
   })
 }
 
+// One choice for the page: every switch on it shows the same.
+let current: ThemeChoice | null = null
+const watchers = new Set<() => void>()
+const subscribe = (fn: () => void) => {
+  watchers.add(fn)
+  return () => void watchers.delete(fn)
+}
+
+function setTheme(choice: ThemeChoice) {
+  current = choice
+  apply(choice)
+  try {
+    if (choice === 'light') localStorage.removeItem(KEY)
+    else localStorage.setItem(KEY, choice)
+  } catch {
+    // Not remembered; the theme still applies for this visit.
+  }
+  watchers.forEach((fn) => fn())
+}
+
 export function useTheme() {
-  const [choice, setChoice] = useState<ThemeChoice>(readChoice)
-  useEffect(() => {
-    apply(choice)
-    try {
-      if (choice === 'light') localStorage.removeItem(KEY)
-      else localStorage.setItem(KEY, choice)
-    } catch {
-      // Not remembered; the theme still applies for this visit.
-    }
-  }, [choice])
-  return [choice, setChoice] as const
+  return [useSyncExternalStore(subscribe, () => (current ??= readChoice())), setTheme] as const
 }
