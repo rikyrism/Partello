@@ -29,6 +29,9 @@ import { matching, nameOf, useSongs, watchUrl } from './songs'
 import { SortableQueue } from './SortableQueue'
 import { useWakeLock } from '../player/useWakeLock'
 
+/** The least height of the list (pixels) with the current video pinned to its top. */
+const PIN_FROM = 300
+
 export function QueuePanel() {
   const t = useT()
   const queue = useRoom((s) => s.queue)
@@ -39,11 +42,21 @@ export function QueuePanel() {
   const [view, setView] = useState<'queue' | 'songs'>('queue')
   const now = playback?.item && playback.status !== 'idle' ? playback.item : null
   const showSongs = music && view === 'songs'
+  // What plays stays in view while the queue scrolls, unless that leaves no room for the queue.
+  const scroller = useRef<HTMLDivElement>(null)
+  const [tall, setTall] = useState(false)
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || !('ResizeObserver' in window)) return
+    const watch = new ResizeObserver(() => setTall(el.clientHeight >= PIN_FROM))
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <AddVideoForm songs={songs} />
-      <div data-queue-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+      <div ref={scroller} data-queue-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {!synced ? (
           <div className="mt-3 h-20 animate-pulse rounded-2xl bg-raised" aria-label={t('Loading queue')} />
         ) : (
@@ -74,7 +87,7 @@ export function QueuePanel() {
             )}
             {showSongs && <MostPlayed songs={songs} />}
             {!showSongs && now && (
-              <section aria-label={t('Now playing')} className="pt-3">
+              <section aria-label={t('Now playing')} className={cx('-mx-3 bg-panel px-3 pt-3', tall && 'sticky top-0 z-20 pb-2')}>
                 <h3 className="pb-2 text-small font-semibold text-room-muted">
                   {playback?.status === 'ended' ? t('Last played') : t('Now playing')}
                 </h3>
@@ -1063,6 +1076,11 @@ function VideoRow({ item, handle, current = false }: { item: QueueItem; handle?:
   const self = useSelf()
   const queueMode = useRoom((s) => s.room?.settings.queue_mode)
   const upload = useRoom((s) => (item.media_url ? s.uploads.find((u) => u.video_id === item.video_id) : undefined))
+  const toast = useToast()
+  const remove = () => {
+    ctrl.queueRemove(item.id)
+    toast(t('Removed: {title}', { title: item.title }), 'info', { label: t('Undo'), about: item.id, onClick: () => ctrl.queueRestore(item.id) })
+  }
   const canRemove = !current && (!!self?.is_host || (queueMode === 'everyone' && item.added_by === self?.id))
 
   return (
@@ -1112,7 +1130,7 @@ function VideoRow({ item, handle, current = false }: { item: QueueItem; handle?:
       {(canRemove || handle) && (
         <div className="flex shrink-0 items-center">
           {canRemove && (
-            <IconButton size="sm" label={t('Remove "{title}"', { title: item.title })} onClick={() => ctrl.queueRemove(item.id)}>
+            <IconButton size="sm" label={t('Remove "{title}"', { title: item.title })} onClick={remove}>
               <Trash2 className="size-4" />
             </IconButton>
           )}
