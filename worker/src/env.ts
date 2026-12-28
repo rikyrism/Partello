@@ -10,7 +10,7 @@ export interface Env {
   UPLOAD_MAX_MB: string
   UPLOAD_TOTAL_MAX_GB: string
   UPLOAD_TTL_HOURS: string
-  ROOM_RETENTION_DAYS: string
+  ROOM_RETENTION_HOURS: string
   TRENDING_REGION: string
   YOUTUBE_API_KEY?: string
   STUN_URLS?: string
