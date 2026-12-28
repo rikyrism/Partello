@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { EmptyBucket } from '../../components/Doodles'
-import { ArrowUp, Captions, Check, Film, ListPlus, Play, Plus, Search, Upload, X } from 'lucide-react'
+import { Captions, Film, ListPlus, Play, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { Button, IconButton } from '../../components/Button'
 import { useToast } from '../../components/Toast'
 import { useCanControl, useController, useRoom, useSelf } from '../../room/context'
-import type { QueueItem } from '../../realtime/protocol'
+import type { QueueItem, Song } from '../../realtime/protocol'
 import { parseYouTubeId, playlistIdOf } from '../../lib/youtube'
 import { cx, formatTime } from '../../lib/format'
 import { api, ApiError, type SearchResult } from '../../lib/api'
@@ -22,7 +22,11 @@ import {
   type EarlyProgress,
   type MediaInfo,
 } from '../../lib/upload'
+import { AddedBy } from '../../components/AddedBy'
 import { translate, useT } from '../../i18n'
+import { MostPlayed } from './MostPlayed'
+import { matching, nameOf, useSongs, watchUrl } from './songs'
+import { SortableQueue } from './SortableQueue'
 import { useWakeLock } from '../player/useWakeLock'
 
 export function QueuePanel() {
@@ -30,17 +34,46 @@ export function QueuePanel() {
   const queue = useRoom((s) => s.queue)
   const playback = useRoom((s) => s.playback)
   const synced = useRoom((s) => s.synced)
+  const music = useRoom((s) => s.room?.settings.mode === 'music')
+  const songs = useSongs(music)
+  const [view, setView] = useState<'queue' | 'songs'>('queue')
   const now = playback?.item && playback.status !== 'idle' ? playback.item : null
+  const showSongs = music && view === 'songs'
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <AddVideoForm />
-      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+      <AddVideoForm songs={songs} />
+      <div data-queue-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {!synced ? (
           <div className="mt-3 h-20 animate-pulse rounded-2xl bg-raised" aria-label={t('Loading queue')} />
         ) : (
           <>
-            {now && (
+            {music && (
+              <div role="group" aria-label={t('Songs to show')} className="flex gap-1 pt-1">
+                {(
+                  [
+                    ['queue', t('Up next'), queue.length],
+                    ['songs', t('Most played'), 0],
+                  ] as const
+                ).map(([id, label, count]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={view === id}
+                    onClick={() => setView(id)}
+                    className={cx(
+                      'min-h-11 rounded-full px-3.5 text-small font-semibold transition-colors duration-150',
+                      view === id ? 'bg-brand-soft text-brand' : 'text-room-muted hover:bg-raised hover:text-room-ink',
+                    )}
+                  >
+                    {label}
+                    {count > 0 && <span className="tabular pl-1.5 font-medium">{count}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+            {showSongs && <MostPlayed songs={songs} />}
+            {!showSongs && now && (
               <section aria-label={t('Now playing')} className="pt-3">
                 <h3 className="pb-2 text-small font-semibold text-room-muted">
                   {playback?.status === 'ended' ? t('Last played') : t('Now playing')}
@@ -48,28 +81,24 @@ export function QueuePanel() {
                 <VideoRow item={now} current />
               </section>
             )}
-            <section aria-label={t('Up next')} className="pt-4">
-              <h3 className="pb-2 text-small font-semibold text-room-muted">
-                {t('Up next')}
-                {queue.length > 0 ? ` · ${queue.length}` : ''}
-              </h3>
-              {queue.length === 0 ? (
-                <div>
-                  <EmptyBucket className="mx-auto mt-4 w-24" />
-                  <p className="pt-3 text-center text-room-muted">
-                    {t('The queue is empty. Add a link above and it plays after the current video.')}
-                  </p>
-                </div>
-              ) : (
-                <ol className="flex flex-col gap-2">
-                  {queue.map((item, i) => (
-                    <li key={item.id}>
-                      <VideoRow item={item} index={i} />
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
+            {!showSongs && (
+              <section aria-label={t('Up next')} className="pt-4">
+                <h3 className="pb-2 text-small font-semibold text-room-muted">
+                  {t('Up next')}
+                  {queue.length > 0 ? ` · ${queue.length}` : ''}
+                </h3>
+                {queue.length === 0 ? (
+                  <div>
+                    <EmptyBucket className="mx-auto mt-4 w-24" />
+                    <p className="pt-3 text-center text-room-muted">
+                      {t('The queue is empty. Add a link above and it plays after the current video.')}
+                    </p>
+                  </div>
+                ) : (
+                  <SortableQueue queue={queue} row={(item, handle) => <VideoRow item={item} handle={handle} />} />
+                )}
+              </section>
+            )}
           </>
         )}
       </div>
@@ -77,7 +106,7 @@ export function QueuePanel() {
   )
 }
 
-function AddVideoForm() {
+function AddVideoForm({ songs }: { songs: Song[] | null }) {
   const t = useT()
   const ctrl = useController()
   const self = useSelf()
@@ -89,29 +118,60 @@ function AddVideoForm() {
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState(0)
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
-  const [added, setAdded] = useState<Set<string>>(() => new Set())
+  const music = useRoom((s) => s.room?.settings.mode === 'music')
   const allowed = queueMode !== 'host_only' || !!self?.is_host
 
   const isLink = looksLikeLink(value)
   const playlistId = isLink ? playlistIdOf(value) : null
-  const query = !isLink && searchEnabled ? value.trim() : ''
-  const search = useYouTubeSearch(ctrl.slug, ctrl.token, query)
+  const query = !isLink ? value.trim() : ''
+  const { search, ask } = useYouTubeSearch(ctrl.slug, ctrl.token, query)
   const results = search.results
-  const showList = open && query.length >= 2
+  // Songs played before show while typing; YouTube is asked only on request.
+  const known = useMemo(() => (music && songs && query.length >= 2 ? matching(songs, query, KNOWN_MAX) : []), [music, songs, query])
+  const canAsk = searchEnabled && query.length >= 2 && (search.status === 'idle' || search.status === 'error')
+  const showList = open && query.length >= 2 && (searchEnabled || known.length > 0)
+  // `active` follows the arrow keys only: a mouse resting on the list must not
+  // change what Enter does.
+  const options: Option[] = [
+    ...known.map((song) => ({
+      kind: 'known' as const,
+      id: `song-opt-${song.video_id}`,
+      song,
+    })),
+    ...(canAsk ? [{ kind: 'ask' as const, id: 'search-opt-ask' }] : []),
+    ...results.map((result) => ({
+      kind: 'result' as const,
+      id: `search-opt-${result.video_id}`,
+      result,
+    })),
+  ]
 
-  const add = async (url: string, videoId?: string) => {
-    setBusy(true)
+  const askYouTube = () => {
     setError(null)
+    setOpen(true)
+    setActive(-1)
+    ask(query)
+  }
+
+  const add = async (url: string, title?: string) => {
+    setPending((n) => n + 1)
+    setError(null)
+    // Free at once for the next song, also while this one is on its way.
+    setValue('')
+    setOpen(false)
+    setActive(-1)
     try {
       await ctrl.queueAdd(url)
-      if (videoId) setAdded((a) => new Set(a).add(videoId))
-      else setValue('')
+      if (title !== undefined) toast(t('Added to the queue: {title}', { title }))
     } catch (err) {
       setError((err as Error).message)
+      // A link that failed comes back to be corrected.
+      if (title === undefined) setValue((v) => v || url)
     } finally {
-      setBusy(false)
+      setPending((n) => n - 1)
     }
   }
 
@@ -129,12 +189,26 @@ function AddVideoForm() {
     }
   }
 
+  const choose = (o: Option) => {
+    if (o.kind === 'ask') askYouTube()
+    else if (o.kind === 'known') void add(watchUrl(o.song.video_id), nameOf(o.song).title)
+    else void add(watchUrl(o.result.video_id), o.result.title)
+  }
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!value.trim()) return
-    if (showList && active >= 0 && results[active]) {
-      const r = results[active]
-      void add(`https://www.youtube.com/watch?v=${r.video_id}`, r.video_id)
+    if (showList && options[active]) {
+      choose(options[active])
+      return
+    }
+    if (searchEnabled && query.length >= 2 && !parseYouTubeId(value)) {
+      if (canAsk) askYouTube()
+      // Already answered: go to the first result.
+      else if (results.length) {
+        setOpen(true)
+        setActive(known.length)
+      }
       return
     }
     if (!parseYouTubeId(value)) {
@@ -144,22 +218,20 @@ function AddVideoForm() {
         else setError(t("Playlist import isn't set up on this server. Add the videos one by one."))
         return
       }
-      setError(
-        searchEnabled ? t('Pick a video from the results, or paste a YouTube link.') : t("That doesn't look like a YouTube video link."),
-      )
+      setError(searchEnabled && !isLink ? t('Type at least 2 characters to search') : t("That doesn't look like a YouTube video link."))
       return
     }
     void add(value.trim())
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (!showList || results.length === 0) return
+    if (!showList || options.length === 0) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setActive((i) => (i + 1) % results.length)
+      setActive((i) => (i + 1) % options.length)
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setActive((i) => (i <= 0 ? results.length - 1 : i - 1))
+      setActive((i) => (i <= 0 ? options.length - 1 : i - 1))
     } else if (e.key === 'Escape') {
       setOpen(false)
     }
@@ -169,7 +241,8 @@ function AddVideoForm() {
     return <p className="bg-panel px-3 py-3 text-small text-room-muted">{t('Only the host can add videos in this room.')}</p>
   }
 
-  const activeId = showList && active >= 0 && results[active] ? `search-opt-${results[active].video_id}` : undefined
+  const activeId = showList ? options[active]?.id : undefined
+  const searching = searchEnabled && !!query && !parseYouTubeId(value)
 
   return (
     <div className="relative z-20 bg-panel p-2">
@@ -186,6 +259,7 @@ function AddVideoForm() {
             type="text"
             autoComplete="off"
             spellCheck={false}
+            enterKeyHint={searching ? 'search' : 'done'}
             role={searchEnabled ? 'combobox' : undefined}
             aria-expanded={searchEnabled ? showList : undefined}
             aria-controls={searchEnabled ? 'search-results' : undefined}
@@ -200,7 +274,9 @@ function AddVideoForm() {
             }}
             onFocus={() => setOpen(true)}
             onKeyDown={onKeyDown}
-            placeholder={searchEnabled ? t('Search YouTube or paste a link') : t('Paste a YouTube link')}
+            placeholder={
+              searchEnabled ? (music ? t('Song title or lyrics') : t('Search YouTube or paste a link')) : t('Paste a YouTube link')
+            }
             aria-invalid={!!error}
             aria-describedby={error ? 'queue-error' : undefined}
             className={cx(
@@ -212,11 +288,11 @@ function AddVideoForm() {
         <Button
           type="submit"
           tone="dark"
-          loading={busy && !showList}
+          loading={busy || (pending > 0 && !value)}
           disabled={!connected || !value.trim()}
-          icon={<Plus className="size-4" />}
+          icon={searching ? <Search className="size-4" /> : <Plus className="size-4" />}
         >
-          {t('Add')}
+          {searching ? t('Search') : t('Add')}
         </Button>
         <UploadButton />
       </form>
@@ -242,53 +318,111 @@ function AddVideoForm() {
       )}
       {showList && (
         <div className="pop-in absolute inset-x-2 top-full z-30 max-h-[min(60vh,28rem)] overflow-y-auto rounded-2xl border border-room-line bg-panel shadow-pop scrollbar-thin">
-          {search.status === 'loading' && results.length === 0 && <SearchSkeleton />}
+          {options.length > 0 && (
+            <ul id="search-results" role="listbox" aria-label={t('Search results')} className="p-1">
+              {known.length > 0 && (
+                <li role="presentation" className="px-2 pt-2 pb-1 text-small font-semibold text-room-muted">
+                  {t('Most played')}
+                </li>
+              )}
+              {known.map((song) => {
+                const { title, artist } = nameOf(song)
+                const plays = song.plays === 1 ? t('Played once') : t('Played {n} times', { n: song.plays })
+                return (
+                  <ResultRow
+                    key={song.video_id}
+                    id={`song-opt-${song.video_id}`}
+                    active={activeId === `song-opt-${song.video_id}`}
+                    onChoose={() => void add(watchUrl(song.video_id), title)}
+                    picture={song.thumbnail_url}
+                    title={title}
+                    detail={artist ? `${artist} · ${plays}` : plays}
+                  />
+                )
+              })}
+              {canAsk && (
+                <li
+                  id="search-opt-ask"
+                  role="option"
+                  aria-selected={activeId === 'search-opt-ask'}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={askYouTube}
+                  className={cx(
+                    'flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 font-semibold text-brand',
+                    activeId === 'search-opt-ask' ? 'bg-brand-soft' : 'hover:bg-raised',
+                  )}
+                >
+                  <Search className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">{t('Search YouTube for "{query}"', { query })}</span>
+                </li>
+              )}
+              {results.length > 0 && known.length > 0 && (
+                <li role="presentation" className="px-2 pt-3 pb-1 text-small font-semibold text-room-muted">
+                  {t('From YouTube')}
+                </li>
+              )}
+              {results.map((r) => (
+                <ResultRow
+                  key={r.video_id}
+                  id={`search-opt-${r.video_id}`}
+                  active={activeId === `search-opt-${r.video_id}`}
+                  onChoose={() => void add(watchUrl(r.video_id), r.title)}
+                  picture={r.thumbnail_url}
+                  badge={r.is_live ? t('Live') : r.duration ? formatTime(r.duration) : ''}
+                  title={r.title}
+                  detail={r.channel}
+                />
+              ))}
+            </ul>
+          )}
+          {search.status === 'loading' && <SearchSkeleton />}
           {search.status === 'error' && <p className="p-3 text-small text-danger">{search.error}</p>}
           {search.status === 'done' && results.length === 0 && (
             <p className="p-3 text-small text-room-muted">{t('No playable videos found for "{query}".', { query })}</p>
           )}
           {results.length > 0 && (
-            <ul
-              id="search-results"
-              role="listbox"
-              aria-label={t('YouTube results')}
-              className={cx(search.status === 'loading' && 'opacity-60')}
-            >
-              {results.map((r, i) => {
-                const done = added.has(r.video_id)
-                return (
-                  <li
-                    key={r.video_id}
-                    id={`search-opt-${r.video_id}`}
-                    role="option"
-                    aria-selected={i === active}
-                    onMouseEnter={() => setActive(i)}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => !done && void add(`https://www.youtube.com/watch?v=${r.video_id}`, r.video_id)}
-                    className={cx('flex cursor-pointer gap-3 rounded-xl p-2', i === active ? 'bg-brand-soft' : '')}
-                  >
-                    <span className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-lg bg-raised">
-                      <img src={r.thumbnail_url} alt="" loading="lazy" className="size-full object-cover" />
-                      <span className="tabular absolute right-1 bottom-1 rounded bg-black/75 px-1 text-xs font-semibold text-white">
-                        {r.is_live ? t('Live') : r.duration ? formatTime(r.duration) : ''}
-                      </span>
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col justify-center">
-                      <span className="line-clamp-2 text-[0.9375rem] leading-snug font-medium text-room-ink">{r.title}</span>
-                      <span className="truncate pt-0.5 text-small text-room-muted">{r.channel}</span>
-                    </span>
-                    <span className="grid w-8 shrink-0 place-items-center text-room-muted" aria-hidden="true">
-                      {done ? <Check className="size-4 text-brand" /> : <Plus className="size-4" />}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
+            <p className="px-3 py-2 text-xs text-room-muted">{t('Results from YouTube. Only videos that can play here are shown.')}</p>
           )}
-          <p className="px-3 py-2 text-xs text-room-muted">{t('Results from YouTube. Only videos that can play here are shown.')}</p>
         </div>
       )}
     </div>
+  )
+}
+
+type Option = { kind: 'known'; id: string; song: Song } | { kind: 'ask'; id: string } | { kind: 'result'; id: string; result: SearchResult }
+
+function ResultRow(p: {
+  id: string
+  active: boolean
+  onChoose: () => void
+  picture: string
+  badge?: string
+  title: string
+  detail: string
+}) {
+  return (
+    <li
+      id={p.id}
+      role="option"
+      aria-selected={p.active}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={p.onChoose}
+      className={cx('flex cursor-pointer gap-3 rounded-xl p-2', p.active ? 'bg-brand-soft' : 'hover:bg-raised')}
+    >
+      <span className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-lg bg-raised">
+        <img src={p.picture} alt="" loading="lazy" className="size-full object-cover" />
+        {p.badge && (
+          <span className="tabular absolute right-1 bottom-1 rounded bg-black/75 px-1 text-xs font-semibold text-white">{p.badge}</span>
+        )}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col justify-center">
+        <span className="line-clamp-2 text-[0.9375rem] leading-snug font-medium text-room-ink">{p.title}</span>
+        <span className="truncate pt-0.5 text-small text-room-muted">{p.detail}</span>
+      </span>
+      <span className="grid w-8 shrink-0 place-items-center text-room-muted" aria-hidden="true">
+        <Plus className="size-4" />
+      </span>
+    </li>
   )
 }
 
@@ -331,7 +465,11 @@ function UploadButton() {
   const [stage, setStage] = useState<Stage | null>(null)
   const [error, setError] = useState<string | null>(null)
   /** Watching before the upload is complete: waiting for enough, or on already. */
-  const [early, setEarly] = useState<{ on: boolean; atPct: number; canStart: boolean } | null>(null)
+  const [early, setEarly] = useState<{
+    on: boolean
+    atPct: number
+    canStart: boolean
+  } | null>(null)
   const startEarly = useRef<(() => void) | null>(null)
   const working = !!stage
   // A phone that locks its screen stops sending.
@@ -386,7 +524,11 @@ function UploadButton() {
     const parts = [
       { file: files.video, kind: 'video' as const, label: t('Video') },
       ...(files.audio ? [{ file: files.audio, kind: 'audio' as const, label: t('Sound') }] : []),
-      ...subs.map((file) => ({ file, kind: 'subtitle' as const, label: t('Subtitles') })),
+      ...subs.map((file) => ({
+        file,
+        kind: 'subtitle' as const,
+        label: t('Subtitles'),
+      })),
     ]
     const total = parts.reduce((n, p) => n + p.file.size, 0)
     // A single MP4 every browser plays needs no work on the server, so the
@@ -412,7 +554,11 @@ function UploadButton() {
       } else {
         const canStart = e.playable >= EARLY_SECONDS
         startEarly.current = canStart ? start : null
-        setEarly({ on: false, atPct: Math.ceil(earlyStartShare(e, share) * 100), canStart })
+        setEarly({
+          on: false,
+          atPct: Math.ceil(earlyStartShare(e, share) * 100),
+          canStart,
+        })
       }
     }
     try {
@@ -428,7 +574,12 @@ function UploadButton() {
           part.file,
           (p) => {
             sent = p.sent
-            setStage({ kind: 'upload', label: part.label, sent: done + p.sent, total })
+            setStage({
+              kind: 'upload',
+              label: part.label,
+              sent: done + p.sent,
+              total,
+            })
           },
           controller.signal,
           part.kind,
@@ -540,12 +691,7 @@ function UploadButton() {
         <div className="pop-in absolute inset-x-2 top-full z-30 flex flex-col gap-3 rounded-2xl border border-room-line bg-panel p-4 shadow-pop">
           <div className="flex items-center gap-2">
             <p className="flex-1 text-[0.9375rem] font-medium text-room-ink">{t('Play your own video')}</p>
-            <IconButton
-              size="sm"
-              type="button"
-              label={busy ? t('Hide (the upload goes on)') : t('Close')}
-              onClick={() => setOpen(false)}
-            >
+            <IconButton size="sm" type="button" label={busy ? t('Hide (the upload goes on)') : t('Close')} onClick={() => setOpen(false)}>
               <X className="size-4" />
             </IconButton>
           </div>
@@ -588,7 +734,11 @@ function UploadButton() {
               >
                 {audio || subtitles.length ? t('Combine and play') : t('Upload and play')}
               </Button>
-              <p className="text-xs text-room-muted">{t('Files stay unlisted and are deleted after {hours} hours.', { hours })}</p>
+              <p className="text-xs text-room-muted">
+                {t('Files stay unlisted and are deleted after {hours} hours.', {
+                  hours,
+                })}
+              </p>
             </>
           )}
           {stage?.kind === 'choose' && <ChooseConvert info={stage.info} onChoose={(c) => decide.current?.(c)} />}
@@ -600,7 +750,12 @@ function UploadButton() {
                     <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
                   </div>
                   <p className="tabular pt-1.5 text-xs text-room-muted">
-                    {stage.label} · {t('Uploading {pct}% · {sent} of {total} MB', { pct, sent: mb(stage.sent), total: mb(stage.total) })}
+                    {stage.label} ·{' '}
+                    {t('Uploading {pct}% · {sent} of {total} MB', {
+                      pct,
+                      sent: mb(stage.sent),
+                      total: mb(stage.total),
+                    })}
                   </p>
                   {early?.on && (
                     <p className="pt-1 text-xs font-semibold text-mint-ink">
@@ -626,7 +781,9 @@ function UploadButton() {
                     {stage.converting
                       ? mergePct == null
                         ? t('Converting for every browser…')
-                        : t('Converting for every browser… {pct}%', { pct: mergePct })
+                        : t('Converting for every browser… {pct}%', {
+                            pct: mergePct,
+                          })
                       : t('Combining video, sound and subtitles…')}
                   </p>
                   {stage.converting && (
@@ -854,33 +1011,49 @@ function looksLikeLink(v: string): boolean {
   return /^https?:\/\//i.test(t) || /^(www\.|m\.)?(youtube\.com|youtu\.be|music\.youtube\.com)\//i.test(t)
 }
 
-type SearchState = { status: 'idle' | 'loading' | 'done' | 'error'; results: SearchResult[]; error?: string }
-
-/** Debounced, cancellable search; keeps previous results visible while typing. */
-function useYouTubeSearch(slug: string, token: string, query: string): SearchState {
-  const [state, setState] = useState<SearchState>({ status: 'idle', results: [] })
-  useEffect(() => {
-    if (query.length < 2) return
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      setState((s) => ({ ...s, status: 'loading' }))
-      api
-        .search(slug, token, query, controller.signal)
-        .then((r) => setState({ status: 'done', results: r.results }))
-        .catch((err) => {
-          if (controller.signal.aborted) return
-          setState({ status: 'error', results: [], error: err instanceof ApiError ? err.message : translate('Search failed') })
-        })
-    }, 350)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [slug, token, query])
-  return query.length < 2 ? { status: 'idle', results: [] } : state
+type SearchState = {
+  status: 'idle' | 'loading' | 'done' | 'error'
+  results: SearchResult[]
+  error?: string
 }
 
-function VideoRow({ item, index, current = false }: { item: QueueItem; index?: number; current?: boolean }) {
+/** Known songs shown while typing. */
+const KNOWN_MAX = 5
+const NO_SEARCH: SearchState = { status: 'idle', results: [] }
+
+/** Every search counts towards YouTube's small daily limit, so it only runs when asked for. */
+function useYouTubeSearch(slug: string, token: string, query: string) {
+  const [state, setState] = useState<SearchState & { query: string }>({
+    ...NO_SEARCH,
+    query: '',
+  })
+  const running = useRef<AbortController | null>(null)
+  useEffect(() => () => running.current?.abort(), [])
+  const ask = (q: string) => {
+    running.current?.abort()
+    const controller = new AbortController()
+    running.current = controller
+    setState({ query: q, status: 'loading', results: [] })
+    api
+      .search(slug, token, q, controller.signal)
+      .then((r) => {
+        if (!controller.signal.aborted) setState({ query: q, status: 'done', results: r.results })
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return
+        setState({
+          query: q,
+          status: 'error',
+          results: [],
+          error: err instanceof ApiError ? err.message : translate('Search failed'),
+        })
+      })
+  }
+  // An answer belongs to the words it was asked for.
+  return { search: state.query === query ? state : NO_SEARCH, ask }
+}
+
+function VideoRow({ item, handle, current = false }: { item: QueueItem; handle?: ReactNode; current?: boolean }) {
   const t = useT()
   const ctrl = useController()
   const canControl = useCanControl()
@@ -891,21 +1064,34 @@ function VideoRow({ item, index, current = false }: { item: QueueItem; index?: n
 
   return (
     <div className={cx('group flex gap-3 rounded-2xl p-2 transition-colors', current ? 'bg-brand-soft' : 'bg-panel hover:bg-raised')}>
-      {item.thumbnail_url ? (
-        <img src={item.thumbnail_url} alt="" loading="lazy" className="aspect-video w-28 shrink-0 rounded-lg bg-room-line object-cover" />
-      ) : (
-        <span className="grid aspect-video w-28 shrink-0 place-items-center rounded-lg bg-room-line text-room-muted" aria-hidden="true">
-          <Film className="size-6" />
-        </span>
-      )}
+      <div className="relative w-28 shrink-0 self-center">
+        {item.thumbnail_url ? (
+          <img src={item.thumbnail_url} alt="" loading="lazy" className="aspect-video w-full rounded-lg bg-room-line object-cover" />
+        ) : (
+          <span className="grid aspect-video w-full place-items-center rounded-lg bg-room-line text-room-muted" aria-hidden="true">
+            <Film className="size-6" />
+          </span>
+        )}
+        {!current && canControl && (
+          <button
+            type="button"
+            aria-label={t('Play "{title}" now', { title: item.title })}
+            title={t('Play "{title}" now', { title: item.title })}
+            onClick={() => ctrl.queuePlay(item.id)}
+            className="absolute inset-0 grid place-items-center rounded-lg opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:transition-opacity [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
+          >
+            <span className="grid size-8 place-items-center rounded-full bg-black/65 text-white">
+              <Play className="size-4 fill-current" />
+            </span>
+          </button>
+        )}
+      </div>
       <div className="flex min-w-0 flex-1 flex-col justify-center">
         <p className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug text-room-ink" title={item.title}>
           {item.title}
         </p>
-        <p className="truncate pt-0.5 text-small text-room-muted">
-          {item.author ? `${item.author} · ` : ''}
-          {t('added by {name}', { name: item.added_by_name })}
-        </p>
+        {item.author && <p className="truncate pt-0.5 text-small text-room-muted">{item.author}</p>}
+        <AddedBy item={item} className="pt-1 text-small" />
         {upload && (
           <div className="pt-1.5">
             <div className="h-1.5 overflow-hidden rounded-full bg-room-line" aria-hidden="true">
@@ -920,23 +1106,14 @@ function VideoRow({ item, index, current = false }: { item: QueueItem; index?: n
           </div>
         )}
       </div>
-      {!current && (
-        <div className="flex shrink-0 items-center gap-1 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:transition-opacity [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">
-          {canControl && (
-            <IconButton size="sm" label={t('Play "{title}" now', { title: item.title })} onClick={() => ctrl.queuePlay(item.id)}>
-              <Play className="size-4" />
-            </IconButton>
-          )}
-          {canControl && index !== undefined && index > 0 && (
-            <IconButton size="sm" label={t('Move "{title}" up', { title: item.title })} onClick={() => ctrl.queueMove(item.id, index - 1)}>
-              <ArrowUp className="size-4" />
-            </IconButton>
-          )}
+      {(canRemove || handle) && (
+        <div className="flex shrink-0 items-center">
           {canRemove && (
             <IconButton size="sm" label={t('Remove "{title}"', { title: item.title })} onClick={() => ctrl.queueRemove(item.id)}>
-              <X className="size-4" />
+              <Trash2 className="size-4" />
             </IconButton>
           )}
+          {handle}
         </div>
       )}
     </div>
