@@ -16,7 +16,7 @@ import { qrPath } from '../../lib/qr'
 import { storage } from '../../lib/storage'
 import type { Playback, SoundMode } from '../../realtime/protocol'
 import { useCanControl, useController, useRoom, useSelf } from '../../room/context'
-import { AskHostButton, useAskHost, useHostAsks } from '../player/AskHost'
+import { AskHostButton, useHostAsks } from '../player/AskHost'
 import { SkipVoteButton } from '../player/SkipVote'
 import { SyncedPlayer } from '../player/SyncedPlayer'
 import { expectedPosition } from '../player/syncMath'
@@ -58,6 +58,9 @@ function useOnlyTab(name: string, wanted: boolean): boolean {
   return wanted && (held || !navigator.locks)
 }
 
+/** Seconds a song must run after an ad before the video hides again. */
+const AD_OVER = 3
+
 /** Whether this device makes the sound: its own choice, else what the room says. */
 function useSpeaker(): [boolean, SoundMode, (on: boolean) => void] {
   const { slug } = useController()
@@ -74,7 +77,17 @@ function useSpeaker(): [boolean, SoundMode, (on: boolean) => void] {
   return [own ?? byRoom, sound, choose]
 }
 
-export function MusicStage({ roomy, full, onToggleFull, call }: { roomy: boolean; full: boolean; onToggleFull: () => void; call?: ReactNode }) {
+export function MusicStage({
+  roomy,
+  full,
+  onToggleFull,
+  call,
+}: {
+  roomy: boolean
+  full: boolean
+  onToggleFull: () => void
+  call?: ReactNode
+}) {
   const t = useT()
   const ctrl = useController()
   const playback = useRoom((s) => s.playback)
@@ -82,6 +95,8 @@ export function MusicStage({ roomy, full, onToggleFull, call }: { roomy: boolean
   const [speaker, sound, setSpeaker] = useSpeaker()
   // Only heard: the record is the picture. An ad may need a click, though.
   const [seen, setSeen] = useState(false)
+  /** The video was opened for an ad: since when the song runs again. */
+  const forAd = useRef<{ from: number | null } | null>(null)
   const canSearch = useRoom((s) => s.limits?.search_enabled)
   const isHost = !!useSelf()?.is_host
   // One player only: the server knows exactly one host. Other speakers follow.
@@ -105,12 +120,25 @@ export function MusicStage({ roomy, full, onToggleFull, call }: { roomy: boolean
   // may be a few tenths of a second away from it.
   const heard = useRef<{ playback: Playback; start: number; stopped: number | null } | null>(null)
   const onHeard = useCallback((seconds: number, pb: Playback, running: boolean) => {
+    if (forAd.current) {
+      forAd.current.from = running ? (forAd.current.from ?? seconds) : null
+      // The ad is over: back to the record.
+      if (running && seconds - forAd.current.from! > AD_OVER) {
+        forAd.current = null
+        setSeen(false)
+      }
+    }
+    if (!running && !lead) {
+      // Only the leading player makes the room wait; for others it goes on.
+      heard.current = null
+      return
+    }
     const start = seconds - performance.now() / 1000
     const last = heard.current
     // The player's time is a little uneven: small differences are smoothed.
     const same = running && last?.stopped === null && last.playback.item?.id === pb.item?.id && Math.abs(last.start - start) < 0.25
     heard.current = { playback: pb, stopped: running ? null : seconds, start: same ? last.start + (start - last.start) * 0.3 : start }
-  }, [])
+  }, [lead])
   const time = useCallback(() => {
     const pb = ctrl.store.getState().playback
     if (!pb) return 0
@@ -148,7 +176,12 @@ export function MusicStage({ roomy, full, onToggleFull, call }: { roomy: boolean
       onPointerMove={wake}
       onPointerDown={wake}
       onFocus={wake}
-      className={cx('jam bg-panel text-room-ink', roomy ? 'jam-roomy' : 'jam-stacked', full && 'jam-full min-h-0 flex-1 rounded-none!', full && quiet && 'jam-quiet')}
+      className={cx(
+        'jam bg-panel text-room-ink',
+        roomy ? 'jam-roomy' : 'jam-stacked',
+        full && 'jam-full min-h-0 flex-1 rounded-none!',
+        full && quiet && 'jam-quiet',
+      )}
     >
       {!speaker && <Asks />}
       <p className="sr-only" role="status">
@@ -177,7 +210,18 @@ export function MusicStage({ roomy, full, onToggleFull, call }: { roomy: boolean
       </div>
       {speaker && (
         <div className={seen ? 'jam-video' : 'jam-unseen'}>
-          <SyncedPlayer music unseen={!seen} lead={lead} skipBroken={sound === 'host' || isHost} videoClassName="aspect-square!" onHeard={onHeard} />
+          <SyncedPlayer
+            music
+            unseen={!seen}
+            lead={lead}
+            skipBroken={sound === 'host' || isHost}
+            videoClassName="aspect-square!"
+            onHeard={onHeard}
+            onLook={() => {
+              forAd.current = { from: null }
+              setSeen(true)
+            }}
+          />
         </div>
       )}
       <div className="jam-words">
@@ -206,7 +250,7 @@ export function MusicStage({ roomy, full, onToggleFull, call }: { roomy: boolean
       {roomy && <AddCode />}
       <div className="jam-bar">
         <Progress playback={playback} position={position} duration={duration} />
-        <div className="relative flex flex-wrap items-center gap-1.5 max-sm:[&_button.h-9]:h-11 max-sm:[&_button.size-9]:size-11">
+        <div className="jam-buttons relative flex flex-wrap items-center gap-1.5 max-sm:[&_button.h-9]:h-11 max-sm:[&_button.size-9]:size-11">
           {canControl ? (
             <>
               <IconButton
@@ -228,7 +272,7 @@ export function MusicStage({ roomy, full, onToggleFull, call }: { roomy: boolean
             </>
           )}
           {lyrics.status === 'found' && (
-            <div role="group" aria-label={t('Lyrics timing')} className="flex items-center gap-1 rounded-full bg-raised">
+            <div role="group" aria-label={t('Lyrics timing')} className="jam-timing flex items-center gap-1 rounded-full bg-raised">
               <IconButton size="sm" label={t('Lyrics later')} onClick={() => nudge(-SHIFT)}>
                 <Minus className="size-4" />
               </IconButton>
@@ -240,9 +284,18 @@ export function MusicStage({ roomy, full, onToggleFull, call }: { roomy: boolean
               </IconButton>
             </div>
           )}
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             {call && <div className="order-last flex basis-full justify-center empty:hidden sm:order-none sm:basis-auto">{call}</div>}
-            <SpeakerMenu speaker={speaker} sound={sound} onPick={setSpeaker} seen={seen} onSeen={setSeen} />
+            <SpeakerMenu
+              speaker={speaker}
+              sound={sound}
+              onPick={setSpeaker}
+              seen={seen}
+              onSeen={(on) => {
+                forAd.current = null
+                setSeen(on)
+              }}
+            />
             <ReactionPicker />
             <IconButton size="sm" label={full ? t('Leave full screen') : t('Full screen')} onClick={onToggleFull}>
               {full ? <Minimize className="size-[18px]" /> : <Maximize className="size-[18px]" />}
@@ -352,8 +405,6 @@ function SpeakerMenu({ speaker, sound, onPick, seen, onSeen }: SpeakerMenuProps)
   const t = useT()
   const ctrl = useController()
   const self = useSelf()
-  const canControl = useCanControl()
-  const ask = useAskHost()
   const toast = useToast()
   const { open, setOpen, root, button, onKeyDown } = usePopover()
   /** Chosen, but not answered by the server yet. */
@@ -373,8 +424,6 @@ function SpeakerMenu({ speaker, sound, onPick, seen, onSeen }: SpeakerMenuProps)
   const pick = () => {
     onPick(!speaker)
     setOpen(false)
-    // The one speaker sets the pace of the room, which takes the controls.
-    if (!speaker && sound === 'host' && !canControl) ask('control')
   }
 
   return (
@@ -390,7 +439,7 @@ function SpeakerMenu({ speaker, sound, onPick, seen, onSeen }: SpeakerMenuProps)
         )}
       >
         {speaker ? <Volume2 className="size-[18px]" aria-hidden="true" /> : <VolumeX className="size-[18px]" aria-hidden="true" />}
-        {speaker ? t('Plays here') : t('Silent here')}
+        <span className="max-[22rem]:sr-only">{speaker ? t('Plays here') : t('Silent here')}</span>
       </button>
       {open && (
         <div
@@ -403,7 +452,13 @@ function SpeakerMenu({ speaker, sound, onPick, seen, onSeen }: SpeakerMenuProps)
               <legend className="pb-2 font-semibold">{t('Where the music plays')}</legend>
               {(['host', 'everyone'] as const).map((v) => (
                 <label key={v} className="flex min-h-11 cursor-pointer items-center gap-2.5">
-                  <input type="radio" name="jam-sound" checked={(wanted ?? sound) === v} onChange={() => void change(v)} className="size-4 accent-brand" />
+                  <input
+                    type="radio"
+                    name="jam-sound"
+                    checked={(wanted ?? sound) === v}
+                    onChange={() => void change(v)}
+                    className="size-4 accent-brand"
+                  />
                   {v === 'host' ? t("Only on the host's speaker") : t("On everyone's own device")}
                 </label>
               ))}
@@ -411,9 +466,9 @@ function SpeakerMenu({ speaker, sound, onPick, seen, onSeen }: SpeakerMenuProps)
           )}
           <p className="pb-3 text-small text-room-muted">
             {speaker
-              ? t('This device plays the music.')
+              ? t('This device plays the music. Turning it off changes nothing for the others.')
               : sound === 'host'
-                ? t("The music plays on the host's speaker. This device is a silent remote.")
+                ? t("The music plays on the host's speaker. Want to listen with your own headphones? Turn it on here, just for you.")
                 : t('You turned the music off on this device.')}
           </p>
           <Button size="sm" variant="secondary" className="w-full" onClick={pick}>
