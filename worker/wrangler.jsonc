@@ -11,7 +11,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "none",
-    "run_worker_first": ["/*", "!/assets/*", "!/icons/*", "!/og.png", "!/favicon.svg", "!/logo.svg", "!/sw.js", "!/manifest.webmanifest"]
+    "run_worker_first": ["/*", "!/recover.js", "!/icons/*", "!/og.png", "!/favicon.svg", "!/logo.svg", "!/sw.js", "!/manifest.webmanifest"]
   },
   "durable_objects": {
     "bindings": [
