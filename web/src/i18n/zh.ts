@@ -227,6 +227,8 @@ export const zh: Record<string, string> = {
   'Back to Partello': '返回 Partello',
 
   // ---- room layout
+  'Connecting to the room…': '正在连接房间…',
+  'No connection yet. Trying again…': '还没连上，正在重试…',
   'Loading room…': '正在加载房间…',
   'Room panels': '房间面板',
   Chat: '聊天',
