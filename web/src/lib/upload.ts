@@ -235,9 +235,9 @@ export async function uploadVideo(
 }
 
 /**
- * Tells the server to forget an unfinished upload; a room that is already
- * watching it moves on. Also works while the page is closing. Finished uploads
- * are not touched.
+ * Tells the server to delete an upload; a room that is already watching an
+ * unfinished one moves on. Also works while the page is closing. Finished films
+ * that are in the queue are not touched.
  */
 export function cancelUpload(slug: string, token: string, id: string): void {
   void fetch(`/api/rooms/${encodeURIComponent(slug)}/uploads/${id}`, {
