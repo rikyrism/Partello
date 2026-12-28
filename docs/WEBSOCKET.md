@@ -42,6 +42,7 @@ Every frame is a JSON object with a `type` field. The Rust types live in `server
 | `queue_add_playlist` | `url`, `nonce?` | A YouTube link with `list=`; needs `YOUTUBE_API_KEY` (`limits.playlist_import`). Adds up to 50 playable videos, as many as fit in the queue; the first one starts if nothing is playing. YouTube mixes (`list=RD…`) are rejected. Subject to `queue_mode`. Errors (`invalid_video`, `unavailable`, …) echo the `nonce` |
 | `queue_add_upload` | `upload_id`, `nonce?` | An upload of this room that is finished, or far enough to play (`early` in the reply to a piece, see [API.md](API.md#uploaded-videos-web-app)); needs `limits.uploads`. Subject to `queue_mode`. Errors echo the `nonce` |
 | `queue_remove` | `item_id` | Host, or whoever added the item if `queue_mode = everyone` |
+| `queue_restore` | `item_id` | Whoever removed the item, within a minute; it goes back to its place |
 | `queue_play` | `item_id` | Playback controller |
 | `queue_move` | `item_id`, `to_index` | Host, people given control, or everyone if `order_mode = everyone` |
 | `queue_skip` | – | Playback controller |
@@ -58,7 +59,7 @@ Every frame is a JSON object with a `type` field. The Rust types live in `server
 | `kick` | `participant_id` | Host only; the participant is removed, their session revoked, their tabs closed with `4003` |
 | `leave` | – | Leave immediately; the session is revoked |
 
-Per-participant rate limits (they survive a reconnect) (token bucket): general 30/second, playback 4/second (`playback_control`, `queue_play`, `queue_skip`, `queue_move`, `skip_vote`, `start_countdown`), queue 0.5/second with burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`, `queue_remove`), reactions 3/second with burst 10, `playback_ask` one in 10 seconds with burst 2, signaling 60/second (burst 300, separate from the general budget). One session has at most 3 connections. Violations are answered with `error` with `code: "rate_limited"`.
+Per-participant rate limits (they survive a reconnect) (token bucket): general 30/second, playback 4/second (`playback_control`, `queue_play`, `queue_skip`, `queue_move`, `skip_vote`, `start_countdown`, `queue_remove`, `queue_restore`), queue 0.5/second with burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`), reactions 3/second with burst 10, `playback_ask` one in 10 seconds with burst 2, signaling 60/second (burst 300, separate from the general budget). One session has at most 3 connections. Violations are answered with `error` with `code: "rate_limited"`.
 
 Chat timestamps and the 📌 button need nothing extra from the protocol: "📌 12:45" is an ordinary `chat_send`, and clicking a time in the chat sends an ordinary `playback_control` seek (refused as usual for people who cannot control playback).
 
@@ -128,7 +129,7 @@ A participant who loses all their connections is automatically taken out of the 
 
 The client computes the current position: `position + (status == "playing" ? (server_now - updated_at)/1000 : 0)`, with `server_now = Date.now() + offset` from ping/pong.
 
-With `settings.mode` = `music`, new songs are queued in turns (one per person, round after round) and an ended song with an empty queue is followed by one played earlier. `playback_changed` is also sent, with an unchanged `version`, when the length of the song becomes known. With `sound` = `host` only one device plays; while it loads, it holds the room back with `playback_control` `seek`. Such automatic commands carry `item_id`, so they are ignored once another song is on.
+With `settings.mode` = `music`, new songs are queued in turns (one per person, round after round). `playback_changed` is also sent, with an unchanged `version`, when the length of the song becomes known. With `sound` = `host` only one device plays; while it loads, it holds the room back with `playback_control` `seek`. Such automatic commands carry `item_id`, so they are ignored once another song is on.
 
 `limits.call_mode` tells the client how to run the call: `mesh` (peer-to-peer, signaling through `voice_signal`) or `sfu` (LiveKit, credentials through `call_token`). `limits.playlist_import` and `limits.search_enabled` are true when the server has `YOUTUBE_API_KEY`. `limits.uploads` is true when the server accepts uploaded videos, `limits.merge` when it can also combine separate sound and subtitles (ffmpeg).
 
