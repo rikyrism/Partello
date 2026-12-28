@@ -505,7 +505,7 @@ const FAQ: [string, string][] = [
   ],
   [
     msg('Do you keep our chat?'),
-    msg('A room keeps its recent messages so late arrivals can catch up. Rooms nobody visits for 30 days are deleted with their chat.'),
+    msg('A room keeps its recent messages so late arrivals can catch up. Some time after everyone has left, it is deleted with its chat, queue and films, unless the host keeps it.'),
   ],
   [msg('Does it work on phones?'), msg('Yes, in a current mobile browser. Some phones ask you to tap once before video plays with sound.')],
   [msg('Does Partello download videos?'), msg("Not from YouTube: those videos play in YouTube's own player, straight from YouTube. Films you upload are stored here for your room and deleted later.")],
