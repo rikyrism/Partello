@@ -51,8 +51,6 @@ use crate::{
 /// Seats reserved by a REST join but never connected are released after this.
 const RESERVATION_TTL_MS: i64 = 60_000;
 pub const CHANNEL_CAPACITY: usize = 256;
-/// Songs are forgotten this long after they were last heard.
-const SONG_TTL_MS: i64 = 60 * 24 * 3_600_000;
 /// How many songs the shared list shows.
 const SONGS_SHOWN: usize = 200;
 /// Chat messages kept per room in the database (people see the newest 100).
@@ -244,7 +242,7 @@ impl LiveInner {
                 Effect::CountSong(song) => {
                     let store = self.store.clone();
                     tokio::spawn(async move {
-                        if let Err(err) = store.count_song(&song, song.last_at - SONG_TTL_MS).await {
+                        if let Err(err) = store.count_song(&song).await {
                             tracing::warn!(error = %err, "counting a song failed");
                         }
                     });
@@ -265,7 +263,7 @@ impl LiveInner {
 impl Hub {
     /// The songs rooms choose most, over all rooms.
     pub async fn top_songs(&self) -> Result<Vec<Song>, AppError> {
-        Ok(self.store.top_songs(now_ms() - SONG_TTL_MS, SONGS_SHOWN).await?)
+        Ok(self.store.top_songs(SONGS_SHOWN).await?)
     }
 
     pub fn new(store: Store, config: Arc<Config>, search: Arc<SearchClient>) -> Self {
