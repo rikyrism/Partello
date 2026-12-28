@@ -182,8 +182,8 @@ export const id: Record<string, string> = {
   'Partello reconnects by itself and puts you back at the right moment. You keep your seat for a few seconds while it does.':
     'Partello tersambung kembali dengan sendirinya dan mengembalikan Anda ke momen yang tepat. Kursi Anda dijaga beberapa detik selama proses itu.',
   'Do you keep our chat?': 'Apakah chat kami disimpan?',
-  'A room keeps its recent messages so late arrivals can catch up. Rooms nobody visits for 30 days are deleted with their chat.':
-    'Room menyimpan pesan terbaru supaya yang datang terlambat bisa mengikuti. Room yang tidak dikunjungi selama 30 hari dihapus beserta chat-nya.',
+  'A room keeps its recent messages so late arrivals can catch up. Some time after everyone has left, it is deleted with its chat, queue and films, unless the host keeps it.':
+    'Room menyimpan pesan terbaru supaya yang datang terlambat bisa mengikuti. Beberapa waktu setelah semua orang pergi, room dihapus beserta chat, antrean, dan filmnya, kecuali host menyimpannya.',
   'Does it work on phones?': 'Apakah bisa dipakai di ponsel?',
   'Yes, in a current mobile browser. Some phones ask you to tap once before video plays with sound.':
     'Bisa, di browser ponsel versi terbaru. Beberapa ponsel meminta Anda mengetuk sekali sebelum video diputar dengan suara.',
@@ -223,8 +223,8 @@ export const id: Record<string, string> = {
   'Enter a name so people know who you are.': 'Masukkan nama supaya orang lain tahu siapa Anda.',
   'Keep it to 32 characters or fewer.': 'Maksimal 32 karakter.',
   "This room doesn't exist": 'Room ini tidak ada',
-  'The link may be mistyped, or the room was closed after a long time without visitors.':
-    'Mungkin link-nya salah ketik, atau room ditutup karena lama tidak dikunjungi.',
+  'The link may be mistyped, or the room was deleted after everyone left.':
+    'Mungkin link-nya salah ketik, atau room sudah dihapus setelah semua orang pergi.',
   'This room is full': 'Room ini penuh',
   'Ask the host to make space, or start your own room.': 'Minta host memberi tempat, atau buat room Anda sendiri.',
   'Create a new room': 'Buat room baru',
@@ -366,8 +366,8 @@ export const id: Record<string, string> = {
   'This room stays in one mode': 'Room ini tetap di satu mode',
   'Songs to show': 'Lagu yang ditampilkan',
   'Most played': 'Sering diputar',
-  'Songs people play in music mode show up here for 60 days. Add them again with one tap.':
-    'Lagu yang diputar orang di mode musik muncul di sini selama 60 hari. Tambahkan lagi dengan sekali ketuk.',
+  'Songs people play in music mode show up here. Add them again with one tap.':
+    'Lagu yang diputar orang di mode musik muncul di sini. Tambahkan lagi dengan sekali ketuk.',
   'Loading songs': 'Memuat lagu',
   'Played once': 'Diputar 1 kali',
   'Played {n} times': 'Diputar {n} kali',
@@ -600,6 +600,12 @@ export const id: Record<string, string> = {
     'Link-nya tetap aktif, jadi grup Anda bisa kembali ke room yang sama kapan saja.',
   'Rooms nobody visits for 30 days are deleted. Keep it to reuse the same link.':
     'Room yang tidak dikunjungi selama 30 hari akan dihapus. Simpan agar link yang sama bisa dipakai lagi.',
+  'Empty for {hours} h, the room is deleted with its chat, queue and films. Keep it to reuse the same link.':
+    'Setelah kosong selama {hours} jam, room dihapus beserta chat, antrean, dan filmnya. Simpan agar link yang sama bisa dipakai lagi.',
+  'For a later date: the link stops working once the room has been empty for {hours} h. The host can keep it in the room settings.':
+    'Kalau acaranya masih nanti: link ini tidak berlaku lagi setelah room kosong selama {hours} jam. Host bisa menyimpannya di pengaturan room.',
+  'Files stay unlisted and are deleted once the room has been empty for {hours} h.':
+    'File tidak dipublikasikan dan dihapus setelah room kosong selama {hours} jam.',
   "Couldn't load the call. Check your connection and try again.": 'Call gagal dimuat. Periksa koneksi Anda lalu coba lagi.',
   'The call disconnected. Join again to keep talking.': 'Call terputus. Gabung lagi untuk lanjut ngobrol.',
   "Couldn't connect to the call server. Try again in a moment.": 'Tidak bisa terhubung ke server call. Coba lagi sebentar lagi.',
