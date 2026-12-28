@@ -16,22 +16,26 @@ import { useCall } from '../features/call/CallProvider'
 import { Avatar } from '../components/Avatar'
 import { Button, IconButton, Spinner } from '../components/Button'
 import { useToast } from '../components/Toast'
+import { CouchFriends, JamFriends } from '../components/Doodles'
+import { loadYouTubeApi } from '../features/player/youtubeApi'
 import { LogoMark } from '../components/Wordmark'
 import { api, ApiError } from '../lib/api'
 import { cx } from '../lib/format'
 import { storage } from '../lib/storage'
 import { useMedia, useSoftKeyboard, useVisibleHeight } from '../lib/viewport'
 import { InviteDialog } from '../features/invite/InviteDialog'
-import type { ControlMode, QueueMode, RoomMode, RoomModes } from '../realtime/protocol'
+import type { ControlMode, QueueMode, RoomInfo, RoomMode, RoomModes } from '../realtime/protocol'
 import { translate, useT } from '../i18n'
 import { ThemeSwitch } from '../components/ThemeSwitch'
 import { LanguageSwitch } from '../i18n/LanguageSwitch'
 
 type Tab = 'chat' | 'queue' | 'people'
 
-export function RoomLayout({ onLeave }: { onLeave: () => void }) {
+export function RoomLayout({ onLeave, preview }: { onLeave: () => void; /** What the invite link says, known before the connection. */ preview?: RoomInfo }) {
   const t = useT()
-  const room = useRoom((s) => s.room)
+  const live = useRoom((s) => s.room)
+  const room = live ?? preview ?? null
+  const synced = useRoom((s) => s.synced)
   const call = useCall()
   const [tab, setTab] = useState<Tab>('chat')
   // Two columns from 1024px (laptops, iPad landscape); one column below,
@@ -45,7 +49,7 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
   const hasVideo = useRoom((s) => !!s.playback?.item && s.playback.status !== 'idle')
   // A phone on its side has no room for anything but the video.
   const phoneLandscape = useMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)')
-  const music = useRoom((s) => s.room?.settings.mode === 'music')
+  const music = room?.settings.mode === 'music'
   // Adding songs is what people come for in a jam session.
   const [wasMusic, setWasMusic] = useState(false)
   if (wasMusic !== music) {
@@ -95,6 +99,15 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
     }
   }, [room])
 
+  // The player mounts once the room is known; its script need not wait for that.
+  useEffect(() => void loadYouTubeApi().catch(() => undefined), [])
+
+  const videoSize = cx(
+    // Short phones (iPhone SE): a smaller picture keeps the chat in reach.
+    !split && '[@media(max-height:600px)_and_(orientation:portrait)]:max-w-[calc(27dvh*16/9)]',
+    stageShown ? 'lg:max-w-[calc((100dvh-17rem)*16/9)]' : 'lg:max-w-[calc((100dvh-10.5rem)*16/9)]',
+  )
+
   const leave = () => {
     call.leave()
     onLeave()
@@ -105,7 +118,7 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
       className="room-scope flex h-dvh flex-col overflow-hidden bg-room text-room-ink"
       style={(keyboard ?? visible) != null ? { height: keyboard ?? visible ?? undefined } : undefined}
     >
-      <RoomHeader onLeave={() => (ctrl.stopUpload ? setAskLeave(true) : leave())} side={wide ? { open: sideOpen, unread, toggle: () => setSideOpen((o) => !o) } : undefined} />
+      <RoomHeader name={room?.name} onLeave={() => (ctrl.stopUpload ? setAskLeave(true) : leave())} side={wide ? { open: sideOpen, unread, toggle: () => setSideOpen((o) => !o) } : undefined} />
       <div
         className={cx(
           'min-h-0 flex-1 gap-2 px-2 pb-2 sm:gap-3 sm:px-3 sm:pb-3 lg:grid lg:overflow-hidden',
@@ -129,7 +142,9 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
             onKeyDown={(e) => e.key === 'Escape' && theaterOn && toggleTheater()}
           >
             {/* Two columns: the player, its controls and the call strip all fit one screen. */}
-            {music ? (
+            {!synced ? (
+              <StageLoading music={music} videoClassName={videoSize} />
+            ) : music ? (
               <MusicStage roomy={wide} full={theaterOn} onToggleFull={toggleTheater} call={compact ? null : <CallControls compact joinable={false} />} />
             ) : (
             <SyncedPlayer
@@ -140,11 +155,7 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
               onToggleCinema={toggleCinema}
               overlay={cinema ? <CinemaOverlay onExit={toggleCinema} /> : theaterOn ? <TheaterOverlay /> : null}
               call={compact ? null : <CallControls compact />}
-              videoClassName={cx(
-                // Short phones (iPhone SE): a smaller picture keeps the chat in reach.
-                !split && '[@media(max-height:600px)_and_(orientation:portrait)]:max-w-[calc(27dvh*16/9)]',
-                stageShown ? 'lg:max-w-[calc((100dvh-17rem)*16/9)]' : 'lg:max-w-[calc((100dvh-10.5rem)*16/9)]',
-              )}
+              videoClassName={videoSize}
               videoStyle={compact ? { maxWidth: Math.round(keyboard * 0.32 * (16 / 9)) } : undefined}
             />
             )}
@@ -310,6 +321,40 @@ function TabPanel({ id, current, children }: { id: Tab; current: Tab; children: 
   )
 }
 
+/**
+ * Stands in for the player until the room's state arrives, in the same place
+ * and size. It claims nothing about what is on or who controls it. A quick
+ * connection never gets to see the words.
+ */
+function StageLoading({ music, videoClassName }: { music: boolean; videoClassName: string }) {
+  const t = useT()
+  const again = useRoom((s) => s.status === 'reconnecting')
+  const Friends = music ? JamFriends : CouchFriends
+  const words = (
+    <div role="status" className="pop-in flex flex-col items-center gap-4 text-center [animation-delay:300ms]">
+      <Friends className="w-[clamp(8rem,22vw,15rem)]" />
+      <p className="inline-flex items-center gap-2.5 text-lead font-semibold text-room-muted">
+        <Spinner className="size-4" />
+        {again ? t('No connection yet. Trying again…') : t('Connecting to the room…')}
+      </p>
+    </div>
+  )
+  if (music) return <div className="grid min-h-[30rem] place-items-center p-6 lg:h-full lg:min-h-0">{words}</div>
+  return (
+    <div className="flex flex-col bg-brand-soft">
+      <div className={cx('mx-auto grid aspect-video w-full place-items-center', videoClassName)}>{words}</div>
+      <div aria-hidden="true" className="flex h-36 flex-col gap-2.5 bg-panel px-3 pt-4 sm:h-[82px]">
+        <div className="h-1 shrink-0 rounded-full bg-raised" />
+        <div className="flex gap-2">
+          <div className="size-10 rounded-full bg-raised" />
+          <div className="size-10 rounded-full bg-raised" />
+          <div className="ml-auto h-10 w-28 rounded-full bg-raised" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** A window with a side panel; the arrow turns to where the panel goes next. */
 function PanelIcon({ open }: { open: boolean }) {
   return (
@@ -327,7 +372,7 @@ interface SideToggle {
   toggle: () => void
 }
 
-function RoomHeader({ onLeave, side }: { onLeave: () => void; side?: SideToggle }) {
+function RoomHeader({ name, onLeave, side }: { name?: string; onLeave: () => void; side?: SideToggle }) {
   const t = useT()
   const room = useRoom((s) => s.room)
   const self = useSelf()
@@ -345,7 +390,7 @@ function RoomHeader({ onLeave, side }: { onLeave: () => void; side?: SideToggle 
           {/* The bubble's tail makes it look high; one pixel down centres it on the name. */}
           <LogoMark className="size-8 translate-y-px" />
         </Link>
-        <h1 className="truncate text-base leading-8 font-bold tracking-[-0.01em] sm:text-lead">{room?.name ?? t('Loading room…')}</h1>
+        <h1 className="truncate text-base leading-8 font-bold tracking-[-0.01em] sm:text-lead">{name ?? t('Loading room…')}</h1>
         {room?.has_password && <Lock className="size-4 shrink-0 text-room-muted" aria-label={t('Protected with a PIN')} />}
         <Faces />
         <ConnectionNotice />
@@ -450,7 +495,8 @@ function Faces() {
 /** Says something only when the connection needs attention. */
 function ConnectionNotice() {
   const t = useT()
-  const status = useRoom((s) => s.status)
+  // Before the first sync the stage says it.
+  const status = useRoom((s) => (s.synced || s.status === 'closed' ? s.status : 'open'))
   const label = t(status === 'closed' ? 'Offline' : status === 'connecting' ? 'Connecting' : 'Reconnecting')
   return (
     <span className="shrink-0" role="status">
@@ -467,12 +513,14 @@ function ConnectionNotice() {
 function InviteButton() {
   const t = useT()
   const [open, setOpen] = useState(false)
+  const ready = useRoom((s) => s.synced)
   return (
     <>
       <Button
         tone="dark"
         variant="primary"
         size="sm"
+        disabled={!ready}
         onClick={() => setOpen(true)}
         icon={<Link2 className="size-4" />}
         aria-haspopup="dialog"
