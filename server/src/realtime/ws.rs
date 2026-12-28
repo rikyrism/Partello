@@ -131,12 +131,14 @@ impl Limits {
             ClientEvent::QueueAdd { .. }
             | ClientEvent::QueueAddPlaylist { .. }
             | ClientEvent::QueueAddUpload { .. }
-            | ClientEvent::QueueRemove { .. }
-            | ClientEvent::QueueMove { .. } => self.queue.try_take(),
+            | ClientEvent::QueueRemove { .. } => self.queue.try_take(),
             ClientEvent::React { .. } => self.react.try_take(),
             ClientEvent::PlaybackAsk { .. } => self.ask.try_take(),
             ClientEvent::SkipVote { .. } | ClientEvent::StartCountdown => self.playback.try_take(),
-            ClientEvent::PlaybackControl { .. } | ClientEvent::QueuePlay { .. } | ClientEvent::QueueSkip => self.playback.try_take(),
+            ClientEvent::PlaybackControl { .. }
+            | ClientEvent::QueuePlay { .. }
+            | ClientEvent::QueueSkip
+            | ClientEvent::QueueMove { .. } => self.playback.try_take(),
             _ => true,
         }
     }
