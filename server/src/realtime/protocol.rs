@@ -56,6 +56,9 @@ pub enum ClientEvent {
     PlaybackControl {
         action: PlaybackAction,
         position: f64,
+        /// Ignored when something else is on by now.
+        #[serde(default)]
+        item_id: Option<Uuid>,
     },
     PlaybackDuration {
         item_id: Uuid,
