@@ -130,6 +130,7 @@ fn steps(effects: Effects) -> String {
             Effect::Broadcast(ev) => Step { to: "all", id: None, frame: write(&ev) },
             Effect::BroadcastExcept(id, ev) => Step { to: "except", id: Some(id), frame: write(&ev) },
             Effect::To(id, ev) => Step { to: "to", id: Some(id), frame: write(&ev) },
+            Effect::CountSong(song) => Step { to: "song", id: None, frame: write(&song) },
             Effect::PersistChat(m) => Step { to: "chat", id: None, frame: write(&m) },
         })
         .collect();
@@ -323,8 +324,9 @@ impl Room {
             ClientEvent::PlaybackAsk { action } => s.playback_ask(pid, action)?,
             ClientEvent::GrantControl { participant_id, allowed } => s.grant_control(pid, participant_id, allowed)?,
             ClientEvent::SkipVote { item_id, vote } => s.skip_vote(pid, item_id, vote, now)?,
-            ClientEvent::PlaybackControl { action, position } => s.playback_control_within(pid, action, position, arrived, now)?,
-            ClientEvent::PlaybackDuration { item_id, duration } => s.playback_duration(pid, item_id, duration)?,
+            ClientEvent::PlaybackControl { item_id: Some(id), .. } if !s.is_on(id) => Vec::new(),
+            ClientEvent::PlaybackControl { action, position, .. } => s.playback_control_within(pid, action, position, arrived, now)?,
+            ClientEvent::PlaybackDuration { item_id, duration } => s.playback_duration(pid, item_id, duration, now)?,
             ClientEvent::PlaybackEnded { item_id } => s.playback_ended(pid, item_id, now)?,
             ClientEvent::QueueRemove { item_id } => s.queue_remove(pid, item_id)?,
             ClientEvent::QueuePlay { item_id } => s.queue_play(pid, item_id, now)?,
@@ -379,16 +381,20 @@ impl Room {
         }))
     }
 
-    /// `change`: name, control_mode, queue_mode, permanent, pin ("" removes it).
-    pub fn update_settings(&mut self, id: &str, change: &str) -> Out<String> {
+    /// `change`: name, control_mode, queue_mode, order_mode, permanent, mode, modes, sound, pin ("" removes it).
+    pub fn update_settings(&mut self, id: &str, change: &str, now: f64) -> Out<String> {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Change {
             name: Option<String>,
             control_mode: Option<room::model::ControlMode>,
             queue_mode: Option<room::model::QueueMode>,
+            order_mode: Option<room::model::ControlMode>,
             permanent: Option<bool>,
             pin: Option<String>,
+            mode: Option<room::model::RoomMode>,
+            modes: Option<room::model::RoomModes>,
+            sound: Option<room::model::SoundMode>,
         }
         let pid = uuid(id)?;
         if !self.is_host(id) {
@@ -400,7 +406,9 @@ impl Room {
             Some("") => Some(None),
             Some(p) => Some(Some(hash_pin(p)?)),
         };
-        Ok(steps(self.s.update_settings(pid, c.name, c.control_mode, c.queue_mode, c.permanent, hash)?))
+        let mut fx = self.s.update_settings(pid, c.name, c.control_mode, c.queue_mode, c.permanent, hash)?;
+        fx.extend(self.s.set_mode(pid, c.mode, c.sound, c.order_mode, c.modes, now as i64)?);
+        Ok(steps(fx))
     }
 
     pub fn follow_upload(&mut self, playable: Option<f64>, now: f64) -> String {
@@ -430,7 +438,9 @@ fn unb64(s: &str) -> Vec<u8> {
 /// A new room: `{ record, host_key, info }`.
 #[wasm_bindgen]
 pub fn new_room(name: &str, settings: &str, api_key_id: Option<String>, max: u32, now: f64) -> Out<String> {
-    let settings: RoomSettings = serde_json::from_str(settings).map_err(|e| JsValue::from(AppError::validation(e.to_string())))?;
+    let settings = serde_json::from_str::<RoomSettings>(settings)
+        .map_err(|e| JsValue::from(AppError::validation(e.to_string())))?
+        .settled();
     let host_key = security::new_secret("phk_");
     let record = Record {
         id: Uuid::new_v4(),
