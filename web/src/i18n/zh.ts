@@ -369,6 +369,10 @@ export const zh: Record<string, string> = {
   'Search results': '搜索结果',
   'Search': '搜索',
   'The queue is empty. Add a song above and it plays next.': '队列是空的。在上方添加歌曲，接下来就会播放。',
+  'Removed: {title}': '已移除：{title}',
+  Undo: '撤销',
+  'Maybe an ad. Show the video': '可能有广告，显示视频',
+  "It's too late to undo that. Add it again instead.": '已来不及撤销，请重新添加。',
   'Added to the queue: {title}': '已加入队列：{title}',
   'added by {name}': '由 {name} 添加',
   'Play "{title}" now': '立即播放“{title}”',
@@ -776,8 +780,10 @@ export const zh: Record<string, string> = {
   'Where the music plays': '音乐在哪里播放',
   "Only on the host's speaker": '只在房主的音箱',
   "On everyone's own device": '在每个人自己的设备',
-  'This device plays the music.': '这台设备正在播放音乐。',
-  "The music plays on the host's speaker. This device is a silent remote.": '音乐在房主的音箱播放，这台设备是静音遥控器。',
+  'This device plays the music. Turning it off changes nothing for the others.':
+    '音乐在此设备上播放。关闭后不会影响其他人。',
+  "The music plays on the host's speaker. Want to listen with your own headphones? Turn it on here, just for you.":
+    '音乐在主持人的音箱上播放。想用自己的耳机听？在这里打开，只影响你自己。',
   'You turned the music off on this device.': '你已在这台设备上关闭音乐。',
   'Turn off on this device': '在这台设备上关闭',
   'Play on this device': '在这台设备上播放',
