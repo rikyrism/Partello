@@ -43,6 +43,15 @@ Create a room, send the link, press play. Paste a YouTube link or upload a film 
 - Theater mode: full screen with the chat, reactions and call over the video.
 - Quality and subtitles stay per viewer through YouTube's own player; subtitle language follows the browser.
 
+**Jam session**
+- The host switches the room between watching and music. Everyone adds songs from their phone, YouTube Music links included; a QR code on the screen brings people in.
+- "Most played" lists the songs people choose in any room, with how often; one tap adds one again. Songs stay for 60 days after they were last heard, without saying who played them or where.
+- Find a song by its title or by a line of the lyrics. Drag the queue into order, or delete songs from it; the host decides who may reorder it.
+- The host can keep a room to watching only or music only.
+- People take turns in the queue, one song each per round, and earlier songs come back when the queue runs dry.
+- The big screen shows a record player with the song's cover and lyrics highlighted in time ([LRCLIB](https://lrclib.net), where a song has them).
+- The host picks the sound: only on the host's speaker, with every other device as a silent remote, or on everyone's own device.
+
 **Your own videos**
 - Upload a film from your device (up to 4 GB by default) in resumable pieces; it plays in sync like any YouTube video and is deleted after 48 hours.
 - MP4 and WebM play as they are. MKV, MOV and friends, separate sound files and subtitles are combined by ffmpeg in seconds, without re-encoding.
@@ -208,6 +217,7 @@ docs/            Architecture, protocol, OpenAPI, testing, deployment (docs/id: 
 - One instance per deployment (live room state is in memory and saved to the database). A restart makes everyone reconnect for a few seconds.
 - Without an SFU, calls are a peer-to-peer mesh: great for small groups, heavy beyond about 8 cameras. Set up LiveKit for more.
 - Video quality cannot be forced by the app; each viewer picks it in YouTube's player.
+- In a jam session, YouTube's player is hidden by default and still loads the video; "Show the video" in the sound menu brings it back, for example when an ad needs a click. YouTube's terms ask for a visible player, so keep it shown if that matters to you. Lyrics come timed per line; the highlighting inside a line is an estimate, and some songs have none.
 - No user accounts yet. Kicked people are blocked from rejoining for 15 minutes by address.
 
 ## Contributing
