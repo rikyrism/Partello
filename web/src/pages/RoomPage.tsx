@@ -109,7 +109,7 @@ export function RoomPage() {
     return (
       <RoomMessage
         title={t("This room doesn't exist")}
-        body={t('The link may be mistyped, or the room was closed after a long time without visitors.')}
+        body={t('The link may be mistyped, or the room was deleted after everyone left.')}
       />
     )
   if (fatal === 'room_full') return <RoomMessage title={t('This room is full')} body={t('Ask the host to make space, or start your own room.')} />
