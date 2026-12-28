@@ -23,6 +23,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
   const [copied, setCopied] = useState<Copied>(null)
 
   const link = `${window.location.origin}/r/${ctrl.slug}`
+  const music = room?.settings.mode === 'music'
   const hasPin = !!room?.has_password
   const pinKnown = /^\d{4}$/.test(pin)
 
@@ -37,8 +38,9 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
         // Video titles carry " | Official Trailer | Channel"; keep the film name.
         nowPlaying: nowPlaying ? nowPlaying.split('|')[0]!.trim() : null,
         lang,
+        music,
       }),
-    [self?.display_name, room?.name, link, hasPin, pinKnown, pin, nowPlaying, lang, t],
+    [self?.display_name, room?.name, link, hasPin, pinKnown, pin, nowPlaying, lang, t, music],
   )
 
   useEffect(() => {
@@ -82,7 +84,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="invite-title" className="text-heading font-extrabold tracking-[-0.02em]">
-              {t('Invite friends')}
+              {music ? t('Invite people to the jam session') : t('Invite friends')}
             </h2>
             <p className="pt-1 text-small text-room-muted">{t('Copy the invitation and paste it in WhatsApp, Discord or any chat.')}</p>
           </div>
