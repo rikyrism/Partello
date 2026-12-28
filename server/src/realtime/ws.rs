@@ -128,16 +128,17 @@ impl Limits {
         }
         match ev {
             ClientEvent::ChatSend { .. } => self.chat.try_take(),
-            ClientEvent::QueueAdd { .. }
-            | ClientEvent::QueueAddPlaylist { .. }
-            | ClientEvent::QueueAddUpload { .. }
-            | ClientEvent::QueueRemove { .. } => self.queue.try_take(),
+            ClientEvent::QueueAdd { .. } | ClientEvent::QueueAddPlaylist { .. } | ClientEvent::QueueAddUpload { .. } => {
+                self.queue.try_take()
+            }
             ClientEvent::React { .. } => self.react.try_take(),
             ClientEvent::PlaybackAsk { .. } => self.ask.try_take(),
             ClientEvent::SkipVote { .. } | ClientEvent::StartCountdown => self.playback.try_take(),
             ClientEvent::PlaybackControl { .. }
             | ClientEvent::QueuePlay { .. }
             | ClientEvent::QueueSkip
+            | ClientEvent::QueueRemove { .. }
+            | ClientEvent::QueueRestore { .. }
             | ClientEvent::QueueMove { .. } => self.playback.try_take(),
             _ => true,
         }
