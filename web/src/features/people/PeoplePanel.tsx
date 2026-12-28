@@ -6,7 +6,9 @@ import { Button, IconButton } from '../../components/Button'
 import { useController, useRoom, useSelf } from '../../room/context'
 import type { Participant } from '../../realtime/protocol'
 import { VolumeControl } from '../call/CallStage'
+import { ThemePicker } from '../../components/ThemeSwitch'
 import { useT } from '../../i18n'
+import { LanguageSwitch } from '../../i18n/LanguageSwitch'
 
 export function PeoplePanel() {
   const t = useT()
@@ -17,10 +19,10 @@ export function PeoplePanel() {
   const sorted = [...participants].sort((a, b) => Number(b.is_host) - Number(a.is_host) || a.joined_at - b.joined_at)
 
   return (
-    <div className="scrollbar-thin h-full overflow-y-auto px-3 py-3">
+    <div className="scrollbar-thin flex h-full flex-col overflow-y-auto px-3 py-3">
       <p className="pb-3 text-small text-room-muted">{t('{n} of {max} people here', { n: participants.length, max: max ?? '–' })}</p>
       {!synced ? (
-        <div className="h-12 animate-pulse rounded-2xl bg-raised" aria-label={t('Loading people')} />
+        <div className="h-12 shrink-0 animate-pulse rounded-2xl bg-raised" aria-label={t('Loading people')} />
       ) : (
         <ul className="flex flex-col gap-1">
           {sorted.map((p) => (
@@ -28,6 +30,14 @@ export function PeoplePanel() {
           ))}
         </ul>
       )}
+      {/* The header of a phone has no room for these. */}
+      <section aria-label={t('On this device')} className="mt-auto flex shrink-0 flex-col gap-2 pt-4 sm:hidden">
+        <div className="flex items-center justify-between border-t border-room-line pt-3">
+          <h3 className="text-small font-semibold text-room-muted">{t('On this device')}</h3>
+          <LanguageSwitch />
+        </div>
+        <ThemePicker />
+      </section>
     </div>
   )
 }
