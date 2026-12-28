@@ -64,8 +64,9 @@ pub const COUNTDOWN_MS: i64 = 3_000;
 pub const UPLOAD_EDGE_SECS: f64 = 8.0;
 /// … and goes on once it is this far from it.
 pub const UPLOAD_RESUME_SECS: f64 = 30.0;
-/// Songs remembered in music mode, to play again when the queue runs out.
-const PLAYED_KEPT: usize = 50;
+/// How long a removed item can be put back; longer than the button shows.
+const UNDO_MS: i64 = 60_000;
+const UNDO_KEPT: usize = 20;
 /// Two counted songs of one room are at least this far apart: skipping around
 /// doesn't push a song up everyone's list.
 const COUNT_EVERY_MS: i64 = 30_000;
@@ -81,10 +82,6 @@ const REPLY_EXCERPT_CHARS: usize = 140;
 pub struct SavedState {
     pub playback: Playback,
     pub queue: Vec<QueueItem>,
-    #[serde(default)]
-    pub played: Vec<QueueItem>,
-    #[serde(default)]
-    pub repeated: Option<Uuid>,
     pub saved_at: i64,
 }
 
@@ -97,6 +94,17 @@ struct Member {
     announced: bool,
     disconnected_at: Option<i64>,
     reserved_at: i64,
+}
+
+/// Taken out of the queue by hand, kept for a moment in case it was a slip.
+#[derive(Debug)]
+struct Removed {
+    item: QueueItem,
+    by: Uuid,
+    /// Its place: the item after it, or else the index.
+    before: Option<Uuid>,
+    index: usize,
+    at: i64,
 }
 
 #[derive(Debug)]
@@ -112,12 +120,9 @@ pub struct RoomState {
     pub password_hash: Option<String>,
     pub playback: Playback,
     pub queue: Queue,
-    /// Songs that were on in music mode, oldest first.
-    played: VecDeque<QueueItem>,
     /// When a song from here was last counted.
     counted_at: Option<i64>,
-    /// The item on now came back by itself: nobody chose it, so it doesn't count.
-    repeated: Option<Uuid>,
+    removed: VecDeque<Removed>,
     members: Vec<Member>,
     chat: VecDeque<ChatMessage>,
     limits: RoomLimits,
@@ -145,9 +150,8 @@ impl RoomState {
             password_hash: record.password_hash.clone(),
             playback: Playback::new(now),
             queue: Queue::default(),
-            played: VecDeque::new(),
             counted_at: None,
-            repeated: None,
+            removed: VecDeque::new(),
             members: Vec::new(),
             chat: history.into_iter().collect(),
             limits,
@@ -161,8 +165,6 @@ impl RoomState {
         SavedState {
             playback: self.playback.clone(),
             queue: self.queue.items(),
-            played: self.played.iter().cloned().collect(),
-            repeated: self.repeated,
             saved_at: now,
         }
     }
@@ -179,8 +181,6 @@ impl RoomState {
         }
         self.playback = playback;
         self.queue = Queue::from_items(saved.queue);
-        self.played = saved.played.into();
-        self.repeated = saved.repeated;
     }
 
     pub fn info(&self) -> RoomInfo {
@@ -565,27 +565,17 @@ impl RoomState {
         self.settings.mode == RoomMode::Music
     }
 
-    /// The song on now makes room for another: it may come back later, unless
-    /// it was skipped at once or never got to play.
-    fn remember_song(&mut self, now: i64) -> Effects {
-        if self.playback.position_at(now) < PLAYED_MIN_SECS {
-            return Vec::new();
-        }
-        // Uploads expire, so only YouTube songs are kept.
-        let Some(item) = self.playback.item.clone().filter(|i| self.is_music() && i.media_url.is_none()) else {
-            return Vec::new();
-        };
-        // A song that ended was counted then.
-        let chosen = self.playback.status != PlayStatus::Ended
-            && self.repeated != Some(item.id)
+    /// The song on now makes room for another: it counts as played, unless it
+    /// was skipped at once, ended (counted then) or never got to play.
+    fn song_heard(&mut self, now: i64) -> Effects {
+        let heard = self.playback.status != PlayStatus::Ended
+            && self.playback.position_at(now) >= PLAYED_MIN_SECS
             && self.counted_at.is_none_or(|at| now - at >= COUNT_EVERY_MS);
-        let fx = if chosen { vec![self.count_song(&item, now)] } else { Vec::new() };
-        self.played.retain(|i| i.video_id != item.video_id);
-        if self.played.len() >= PLAYED_KEPT {
-            self.played.pop_front();
+        // Uploads expire, so only YouTube songs are counted.
+        match self.playback.item.clone().filter(|i| i.media_url.is_none()) {
+            Some(item) if heard && self.is_music() => vec![self.count_song(&item, now)],
+            _ => Vec::new(),
         }
-        self.played.push_back(item);
-        fx
     }
 
     fn count_song(&mut self, item: &QueueItem, now: i64) -> Effect {
@@ -598,21 +588,6 @@ impl RoomState {
             plays: 1,
             last_at: now,
         })
-    }
-
-    /// Music goes on when the queue is empty: the song heard longest ago.
-    fn song_again(&mut self) -> Option<QueueItem> {
-        let current = self.playback.item.as_ref()?.video_id.clone();
-        if !self.is_music() || self.played.front()?.video_id == current {
-            return None;
-        }
-        let again = self.played.pop_front().map(|i| QueueItem {
-            id: Uuid::new_v4(),
-            start: None,
-            ..i
-        });
-        self.repeated = again.as_ref().map(|i| i.id);
-        again
     }
 
     /// Puts an item in the queue; in music mode people take turns.
@@ -912,8 +887,8 @@ impl RoomState {
     }
 
     fn advance(&mut self, actor: Option<Uuid>, now: i64) -> Effects {
-        let mut fx = self.remember_song(now);
-        match self.queue.pop_next().or_else(|| self.song_again()) {
+        let mut fx = self.song_heard(now);
+        match self.queue.pop_next() {
             Some(next) => {
                 self.playback.load(next, true, now);
                 fx.push(self.queue_updated(actor));
@@ -1044,13 +1019,13 @@ impl RoomState {
 
     /// Replaces the current video immediately.
     pub fn play_now(&mut self, actor: Option<Uuid>, item: QueueItem, now: i64) -> Effects {
-        let mut fx = self.remember_song(now);
+        let mut fx = self.song_heard(now);
         self.playback.load(item, true, now);
         fx.push(self.playback_changed(actor, now));
         fx
     }
 
-    pub fn queue_remove(&mut self, actor: Uuid, item_id: Uuid) -> Result<Effects, AppError> {
+    pub fn queue_remove(&mut self, actor: Uuid, item_id: Uuid, now: i64) -> Result<Effects, AppError> {
         let m = self.require(actor)?;
         let item = self
             .queue
@@ -1060,7 +1035,41 @@ impl RoomState {
         if !(m.info.is_host || own) {
             return Err(AppError::forbidden("You can only remove videos you added"));
         }
-        self.queue.remove(item_id);
+        let ids: Vec<Uuid> = self.queue.items().iter().map(|i| i.id).collect();
+        let index = ids.iter().position(|id| *id == item_id).unwrap_or(ids.len());
+        if let Some(item) = self.queue.remove(item_id) {
+            if self.removed.len() >= UNDO_KEPT {
+                self.removed.pop_front();
+            }
+            self.removed.push_back(Removed {
+                item,
+                by: actor,
+                before: ids.get(index + 1).copied(),
+                index,
+                at: now,
+            });
+        }
+        Ok(vec![self.queue_updated(Some(actor))])
+    }
+
+    /// Undoes one's own `queue_remove`: the same item, back in its place.
+    pub fn queue_restore(&mut self, actor: Uuid, item_id: Uuid, now: i64) -> Result<Effects, AppError> {
+        self.require(actor)?;
+        self.removed.retain(|r| now - r.at < UNDO_MS);
+        let i = self
+            .removed
+            .iter()
+            .position(|r| r.item.id == item_id && r.by == actor)
+            .ok_or_else(|| AppError::Conflict("It's too late to undo that. Add it again instead.".into()))?;
+        if self.queue.len() >= self.limits.max_queue {
+            return Err(AppError::Conflict("The queue is full".into()));
+        }
+        let r = self.removed.remove(i).expect("just found");
+        if matches!(self.playback.status, PlayStatus::Idle | PlayStatus::Ended) {
+            // It was the last one, and the room has run out since.
+            return Ok(self.enqueue(Some(actor), r.item, now));
+        }
+        self.queue.put_back(r.item, r.before, r.index, self.limits.max_queue);
         Ok(vec![self.queue_updated(Some(actor))])
     }
 
@@ -1070,7 +1079,7 @@ impl RoomState {
             .queue
             .remove(item_id)
             .ok_or_else(|| AppError::Conflict("That video is no longer in the queue".into()))?;
-        let mut fx = self.remember_song(now);
+        let mut fx = self.song_heard(now);
         self.playback.load(item, true, now);
         fx.push(self.queue_updated(Some(actor)));
         fx.push(self.playback_changed(Some(actor), now));
