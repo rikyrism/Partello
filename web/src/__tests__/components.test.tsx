@@ -72,7 +72,7 @@ describe('QueuePanel', () => {
     render(wrap(<QueuePanel />))
     await userEvent.type(screen.getByLabelText('Search YouTube or paste a link'), 'https://vimeo.com/123')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('paste a YouTube link')
+    expect(screen.getByRole('alert')).toHaveTextContent("doesn't look like a YouTube video link")
     expect(sent).toHaveLength(0)
   })
 
@@ -83,6 +83,15 @@ describe('QueuePanel', () => {
     await userEvent.type(screen.getByLabelText('Search YouTube or paste a link'), 'https://youtu.be/9bZkp7q19f0')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(sent[0]).toMatchObject({ type: 'queue_add', url: 'https://youtu.be/9bZkp7q19f0' })
+  })
+
+  it('takes the next link while the first is still being added', async () => {
+    const { sent, wrap } = setup()
+    render(wrap(<QueuePanel />))
+    const field = screen.getByRole('combobox')
+    await userEvent.type(field, 'https://youtu.be/9bZkp7q19f0{Enter}')
+    await userEvent.type(field, 'https://youtu.be/aqz-KE-bpKQ{Enter}')
+    expect(sent.map((e) => (e as { url?: string }).url)).toEqual(['https://youtu.be/9bZkp7q19f0', 'https://youtu.be/aqz-KE-bpKQ'])
   })
 
   it('hides the form from guests when only the host may add', () => {
@@ -112,6 +121,10 @@ describe('QueuePanel', () => {
     const { sent, wrap } = setup()
     render(wrap(<QueuePanel />))
     await userEvent.type(screen.getByRole('combobox'), 'big buck bunny')
+    // Typing alone asks YouTube for nothing: searches are limited per day.
+    await new Promise((r) => setTimeout(r, 50))
+    expect(fetchMock).not.toHaveBeenCalled()
+    await userEvent.keyboard('{Enter}')
     const option = await screen.findByRole('option', { name: /Big Buck Bunny/ }, { timeout: 2000 })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]!
@@ -121,6 +134,9 @@ describe('QueuePanel', () => {
 
     await userEvent.click(option)
     expect(sent.at(-1)).toMatchObject({ type: 'queue_add', url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' })
+    // The search closes by itself, ready for the next one.
+    expect(screen.getByRole('combobox')).toHaveValue('')
+    expect(screen.queryByRole('option')).toBeNull()
     vi.unstubAllGlobals()
   })
 })
