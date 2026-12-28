@@ -144,6 +144,10 @@ docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --
 
 YouTube streams straight from YouTube to every viewer and calls are peer-to-peer, so the server stays light: **1–2 vCPU and 2 GB RAM** is plenty to start. For calls with many cameras, add `--profile sfu` to run a LiveKit media server next to it (or point Partello at LiveKit Cloud). See [deploy/README.md](deploy/README.md) for sizing, firewall ports and backups.
 
+### Cloudflare Workers
+
+No server at all, within Cloudflare's free plan and without ffmpeg: see [worker/README.md](worker/README.md).
+
 ## Developer API
 
 Open Partello rooms from your website, bot or app. Create a key on `/developers` (or `POST /api/v1/keys`), then call the API from your server:
