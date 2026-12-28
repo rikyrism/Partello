@@ -48,8 +48,20 @@ import { MoreMenu, type MenuAction } from './MoreMenu'
 import { CinemaButton } from '../theater/CinemaOverlay'
 
 const POLL_MS = 500
+/** How far the room may be from its one speaker (seconds). */
+const LEAD_TOLERANCE = 0.3
+/** While the one speaker loads, the room is told to wait this often. */
+const HOLD_MS = 1500
+/** A player that stays paused (or running) against the room this long was told to from outside. */
+const DIFFERS_MS = 1500
+/** A song that can't play here makes room for the next after this long. */
+const SKIP_BROKEN_MS = 5000
 /** How long after leaving the player a jump made in it may still show. */
 const JUMP_LOAD_MS = 8000
+/** Someone just pressed a button here: the leading player waits for the room's answer. */
+const ANSWER_MS = 1200
+/** A jump the player has not made by then is asked for once more. */
+const GOAL_MS = 4000
 /** The hint about the small window comes once per visit. */
 let tipShown = false
 const playerLanguage = (navigator.language || 'en').split('-')[0] ?? 'en'
@@ -70,6 +82,19 @@ export interface TheaterProps {
   /** Size limits for the picture; the bar below keeps the full width. */
   videoClassName?: string
   videoStyle?: CSSProperties
+  /** Part of the music screen, which has its own controls and empty state. */
+  music?: boolean
+  /** The picture is not shown, only heard; notices still are. */
+  unseen?: boolean
+  /**
+   * The one speaker of a jam session: the room's clock follows this player. A
+   * song must never speed up or jump to catch up with the clock.
+   */
+  lead?: boolean
+  /** Moves on by itself when a song can't play here. */
+  skipBroken?: boolean
+  /** Where the song is on this device, twice a second; `running` is false while it still loads. */
+  onHeard?: (seconds: number, playback: Playback, running: boolean) => void
 }
 
 export function SyncedPlayer({
@@ -82,6 +107,11 @@ export function SyncedPlayer({
   call: callControls,
   videoClassName,
   videoStyle,
+  music = false,
+  unseen = false,
+  lead = false,
+  skipBroken = false,
+  onHeard,
 }: TheaterProps = {}) {
   const t = useT()
   const ctrl = useController()
@@ -112,6 +142,17 @@ export function SyncedPlayer({
   const playbackRef = useRef<Playback | null>(playback)
   const canControlRef = useRef(canControl)
   const loadedItemRef = useRef<string | null>(null)
+  const leadRef = useRef(lead)
+  /** The last room state this player was moved to. */
+  const followedRef = useRef(-1)
+  /** Where the leading player last told the room to be, until the room answers. */
+  const toldRef = useRef<number | null>(null)
+  /** Where the player is loading to, until it runs: its own time may still say 0. */
+  const goalRef = useRef<number | null>(null)
+  const goalSinceRef = useRef(0)
+  /** Since when the leading player does the opposite of the room (0: it doesn't). */
+  const differsRef = useRef(0)
+  const lengthTriedRef = useRef(0)
   const suppressUntilRef = useRef(0)
   const lastCorrectionRef = useRef(0)
   const durationReportedRef = useRef<string | null>(null)
@@ -141,6 +182,9 @@ export function SyncedPlayer({
   useEffect(() => {
     canControlRef.current = canControl
   }, [canControl])
+  useEffect(() => {
+    leadRef.current = lead && canControl
+  }, [lead, canControl])
   useEffect(() => {
     blockedRef.current = blocked
   }, [blocked])
@@ -221,6 +265,8 @@ export function SyncedPlayer({
 
   /** Our own jump. Without a sample from before, it is never taken for the user's. */
   const moveTo = (p: YTPlayer, seconds: number) => {
+    goalRef.current = seconds
+    goalSinceRef.current = Date.now()
     p.seekTo(seconds, true)
     sampleRef.current = null
   }
@@ -252,6 +298,14 @@ export function SyncedPlayer({
       return
     }
     const target = expectedPosition(pb, ctrl.clock.now())
+    // The room told us nothing new: the leading player stays where it is.
+    const inCharge = leadRef.current && pb.version === followedRef.current
+    const news = pb.version !== followedRef.current
+    followedRef.current = pb.version
+    const told = toldRef.current
+    if (news) toldRef.current = null
+    // The room repeats what the leading player just said.
+    if (news && leadRef.current && told != null && pb.status === 'playing' && Math.abs(pb.position - told) < 0.1 && pb.item.id === loadedItemRef.current) return
 
     if (pb.item.id !== loadedItemRef.current) {
       loadedItemRef.current = pb.item.id
@@ -260,6 +314,8 @@ export function SyncedPlayer({
       liveAnchorRef.current = null
       wentLiveRef.current = 0
       suppress(2000)
+      goalRef.current = target
+      goalSinceRef.current = Date.now()
       if (pb.status === 'playing') {
         p.loadVideoById({ videoId: source(pb.item), startSeconds: target })
         checkAutoplay()
@@ -283,6 +339,11 @@ export function SyncedPlayer({
       }
       return
     }
+    if (state === YTState.ENDED && pb.status === 'playing' && p.getDuration() > 0 && target >= p.getDuration() - 3) {
+      // It ended while the connection was down: say so again, don't start over.
+      ctrl.reportEnded(pb.item.id)
+      return
+    }
     const current = p.getCurrentTime()
     const last = sampleRef.current
     if (last && pb.status === 'playing' && canControlRef.current && Date.now() - focusedAtRef.current < JUMP_LOAD_MS) {
@@ -293,7 +354,7 @@ export function SyncedPlayer({
     anchor(current, pb.status === 'playing')
     if (pb.status === 'playing') {
       // While our own jump loads, the room's clock runs ahead of us on purpose.
-      if (Math.abs(current - target) > (settlingRef.current ? USER_SEEK_THRESHOLD : DRIFT_TOLERANCE)) moveTo(p, target)
+      if (!inCharge && Math.abs(current - target) > (settlingRef.current ? USER_SEEK_THRESHOLD : DRIFT_TOLERANCE)) moveTo(p, target)
       if (state !== YTState.PLAYING && state !== YTState.BUFFERING) {
         p.playVideo()
         checkAutoplay()
@@ -517,6 +578,12 @@ export function SyncedPlayer({
       const now = Date.now()
       const time = p.getCurrentTime()
       wasPlayingRef.current = state === YTState.PLAYING
+      if (pb.status === 'playing' && state !== YTState.ENDED) {
+        const goal = goalRef.current
+        // While a jump loads, the player may still tell the old time.
+        const there = goal === null || Math.abs(time - goal) < 2
+        onHeard?.(there ? time : goal, pb, state === YTState.PLAYING && there)
+      }
       if (iframeFocused()) focusedAtRef.current = now
       const touchedPlayer = now - focusedAtRef.current < JUMP_LOAD_MS
       if (now < suppressUntilRef.current) return
@@ -530,7 +597,33 @@ export function SyncedPlayer({
           lastCorrectionRef.current = now
         }
       }
+      if (leadRef.current && pb.status === 'playing' && state !== YTState.PLAYING && state !== YTState.ENDED && !checkLive()) {
+        const away = touchRef.current && document.visibilityState !== 'visible'
+        if (state === YTState.PAUSED && goalRef.current === null && blockedRef.current !== 'needs_click' && !away) {
+          // Paused with a media key or by the system: that is for the room too.
+          differsRef.current ||= now
+          if (now - differsRef.current >= DIFFERS_MS) {
+            differsRef.current = 0
+            ctrl.control('pause', time, pb.item.id)
+          }
+          return
+        }
+        // No sound yet: the room and its lyrics wait instead of running ahead.
+        const at = Math.max(time, goalRef.current ?? 0)
+        if (expectedPosition(pb, ctrl.clock.now()) - at > 1 && now - lastCorrectionRef.current > HOLD_MS && now - ctrl.controlledAt > ANSWER_MS) {
+          toldRef.current = at
+          ctrl.control('seek', at, pb.item.id)
+          lastCorrectionRef.current = now
+        }
+        return
+      }
       if (state !== YTState.PLAYING && state !== YTState.PAUSED) return
+      if (pb.duration == null && state === YTState.PLAYING && (music || canControlRef.current) && now - lengthTriedRef.current > 5000) {
+        // Not told yet, or the message got lost.
+        lengthTriedRef.current = now
+        durationReportedRef.current = null
+        reportDuration()
+      }
       // Not sampled while it loads or while we move it: a jump shows as soon as
       // the picture runs again, and our own seeks never look like the user's.
       const prev = sampleRef.current
@@ -549,6 +642,37 @@ export function SyncedPlayer({
       }
 
       const behind = expectedPosition(pb, ctrl.clock.now()) - time
+      if (leadRef.current && pb.status === 'playing') {
+        const goal = goalRef.current
+        if (goal !== null && Math.abs(time - goal) > USER_SEEK_THRESHOLD && now - goalSinceRef.current < 2 * GOAL_MS) {
+          // Still at the old place although it says it plays: the room must not go back there.
+          if (now - goalSinceRef.current >= GOAL_MS && now - lastCorrectionRef.current >= GOAL_MS) {
+            lastCorrectionRef.current = now
+            p.seekTo(goal, true)
+          }
+          return
+        }
+        // Loaded, or a jump in the player: the room (and its lyrics) goes on from here.
+        settlingRef.current = 0
+        goalRef.current = null
+        differsRef.current = 0
+        if (Math.abs(behind) > LEAD_TOLERANCE && now - lastCorrectionRef.current > 2000 && now - ctrl.controlledAt > ANSWER_MS) {
+          toldRef.current = time
+          ctrl.control('seek', time, pb.item.id)
+          lastCorrectionRef.current = now
+        }
+        return
+      }
+      if (leadRef.current && pb.status === 'paused' && state === YTState.PLAYING) {
+        // Started again with a media key.
+        differsRef.current ||= now
+        if (now - differsRef.current >= DIFFERS_MS) {
+          differsRef.current = 0
+          ctrl.control('play', time, pb.item.id)
+        }
+        return
+      }
+      differsRef.current = 0
       if (settlingRef.current) {
         // The picture runs again after our jump: everyone goes on from here.
         const waited = now - settlingRef.current
@@ -588,7 +712,7 @@ export function SyncedPlayer({
       }
     }, POLL_MS)
     return () => clearInterval(id)
-  }, [ready, ctrl, toast, checkLive, goLive, anchor])
+  }, [ready, ctrl, toast, checkLive, goLive, anchor, reportDuration, music, onHeard])
 
   // Back from another app or a locked screen: catch up with the room at once.
   useEffect(() => {
@@ -674,6 +798,19 @@ export function SyncedPlayer({
     return () => clearTimeout(id)
   }, [peek])
 
+  // Nobody stands next to the speaker to press "Skip".
+  const errorItem = videoError ? playback?.item?.id : undefined
+  useEffect(() => {
+    if (!skipBroken || !errorItem || !canControl) return
+    const id = setTimeout(() => {
+      const p = playerRef.current
+      // Without a picture the sound may still be fine.
+      const heard = p instanceof FilePlayer ? !videoRef.current?.error : p?.getPlayerState() === YTState.PLAYING
+      if (!heard && playbackRef.current?.status === 'playing') ctrl.reportEnded(errorItem)
+    }, SKIP_BROKEN_MS)
+    return () => clearTimeout(id)
+  }, [skipBroken, errorItem, canControl, ctrl])
+
   const startManually = () => {
     const p = playerRef.current
     if (!p) return
@@ -702,7 +839,8 @@ export function SyncedPlayer({
       className={cx('flex flex-col', fill && 'min-h-0 flex-1', !fill && (idle ? 'bg-brand-soft' : 'bg-black'))}
     >
       <div
-        className={cx('relative mx-auto w-full overflow-hidden bg-black', fill ? 'min-h-0 flex-1' : cx('aspect-video', videoClassName))}
+        inert={unseen}
+        className={cx(unseen && 'jam-picture', 'relative mx-auto w-full overflow-hidden bg-black', fill ? 'min-h-0 flex-1' : cx('aspect-video', videoClassName))}
         style={fill ? undefined : videoStyle}
       >
         <div ref={hostRef} className={cx('absolute inset-0 [&>iframe]:size-full', (idle || isFile) && 'invisible')} />
@@ -724,8 +862,8 @@ export function SyncedPlayer({
             <Spinner className="size-10" />
           </span>
         )}
-        {idle && <EmptyStage canAdd />}
-        <ReactionOverlay />
+        {idle && !music && <EmptyStage canAdd />}
+        {!music && <ReactionOverlay />}
         <CountdownOverlay />
         {playback?.waiting && (
           <p
@@ -754,7 +892,9 @@ export function SyncedPlayer({
           <span className="flex-1 text-[0.9375rem]">
             {blocked === 'muted'
               ? t('Playing without sound because your browser blocked autoplay.')
-              : t('Your browser is waiting for a click before it plays video.')}
+              : music
+                ? t('Your browser is waiting for a click before it plays sound.')
+                : t('Your browser is waiting for a click before it plays video.')}
           </span>
           {blocked === 'muted' ? (
             <Button size="sm" tone="dark" variant="ink" icon={<Volume2 className="size-4" />} onClick={unmute}>
@@ -762,7 +902,7 @@ export function SyncedPlayer({
             </Button>
           ) : (
             <Button size="sm" tone="dark" variant="ink" icon={<Play className="size-4" />} onClick={startManually}>
-              {t('Start watching')}
+              {music ? t('Start the music') : t('Start watching')}
             </Button>
           )}
         </div>
@@ -779,7 +919,7 @@ export function SyncedPlayer({
           )}
         </div>
       )}
-      {(!cinema || (touch && peek > 0)) && (
+      {!music && (!cinema || (touch && peek > 0)) && (
         <PlaybackBar
           playback={playback}
           duration={playback?.duration ?? localDuration}
