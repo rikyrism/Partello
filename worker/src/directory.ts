@@ -17,15 +17,32 @@ interface TrendingJob {
   seen: Record<string, boolean>
 }
 
+/** YouTube's answers may be kept for 30 days at most; a week keeps new songs findable. */
+const SEARCH_KEPT_MS = 7 * 24 * 3_600_000
+
+/** Songs are forgotten this long after they were last heard. */
+const SONG_TTL_MS = 60 * 24 * 3_600_000
+const SONGS_SHOWN = 200
+
+/** A song played in music mode in any room; says nothing about who or where. */
+export interface Song {
+  video_id: string
+  title: string
+  author: string | null
+  thumbnail_url: string
+  plays: number
+  last_at: number
+}
+
 export class Directory extends DurableObject<Env> {
   private sql: SqlStorage
   private createRoom = new Keyed(10, 60)
   private createKey = new Keyed(5, 3600)
   private apiCalls = new Keyed(60, 60)
   private uploadIps = new Keyed(20, 3600)
-  private searches = new Bucket(90, 90 / 86_400)
+  /** YouTube itself allows 100 a day until Google grants more; past that its refusal is shown. */
+  private searches = new Bucket(140, 140 / 86_400)
   private playlists = new Bucket(200, 200 / 86_400)
-  private cache = new Map<string, { at: number; results: youtube.SearchResult[] }>()
   private trendingTry = 0
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -33,6 +50,8 @@ export class Directory extends DurableObject<Env> {
     this.sql = ctx.storage.sql
     this.sql.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS api_keys (id TEXT PRIMARY KEY, label TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS songs (video_id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT, thumbnail_url TEXT NOT NULL, plays INTEGER NOT NULL, last_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS searches (id TEXT PRIMARY KEY, at INTEGER NOT NULL, json TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS stored (id TEXT PRIMARY KEY, size INTEGER NOT NULL, at INTEGER NOT NULL);`)
   }
 
@@ -98,18 +117,45 @@ export class Directory extends DurableObject<Env> {
     for (const id of ids) this.sql.exec('DELETE FROM stored WHERE id = ?', id)
   }
 
+  // ------------------------------------------------------------------- songs
+
+  countSong(s: Song) {
+    this.sql.exec('DELETE FROM songs WHERE last_at < ?', s.last_at - SONG_TTL_MS)
+    this.sql.exec(
+      `INSERT INTO songs VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT (video_id) DO UPDATE SET title = excluded.title, author = excluded.author,
+        thumbnail_url = excluded.thumbnail_url, plays = plays + 1, last_at = excluded.last_at`,
+      s.video_id,
+      s.title,
+      s.author,
+      s.thumbnail_url,
+      s.last_at,
+    )
+  }
+
+  topSongs(): Song[] {
+    return this.sql
+      .exec<Song & Record<string, SqlStorageValue>>(
+        'SELECT * FROM songs WHERE last_at >= ? ORDER BY plays DESC, last_at DESC LIMIT ?',
+        Date.now() - SONG_TTL_MS,
+        SONGS_SHOWN,
+      )
+      .toArray()
+  }
+
   // ----------------------------------------------------------------- YouTube
 
-  search(q: string): Promise<Result<youtube.SearchResult[]>> {
+  search(q: string, music = false): Promise<Result<youtube.SearchResult[]>> {
     return guard(async () => {
       const key = this.env.YOUTUBE_API_KEY
       if (!key) throw errors.unavailable("Search isn't set up on this server. Paste a YouTube link instead.")
-      const hit = this.cache.get(q)
-      if (hit && Date.now() - hit.at < 600_000) return hit.results
+      const id = `${music ? 'music' : 'all'}:${q}`
+      const now = Date.now()
+      const hit = this.sql.exec<{ json: string }>('SELECT json FROM searches WHERE id = ? AND at > ?', id, now - SEARCH_KEPT_MS).toArray()[0]
+      if (hit) return JSON.parse(hit.json) as youtube.SearchResult[]
       if (!this.searches.take()) throw errors.unavailable("Search has reached today's YouTube limit. Paste a link instead.")
-      const results = await youtube.search(key, q)
-      if (this.cache.size >= 200) this.cache.clear()
-      this.cache.set(q, { at: Date.now(), results })
+      const results = await youtube.search(key, q, music)
+      this.sql.exec('DELETE FROM searches WHERE at <= ?', now - SEARCH_KEPT_MS)
+      this.sql.exec('INSERT OR REPLACE INTO searches VALUES (?, ?, ?)', id, now, JSON.stringify(results))
       return results
     })
   }
