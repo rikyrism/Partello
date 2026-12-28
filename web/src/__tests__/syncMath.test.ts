@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decideCorrection, detectJump, expectedPosition, catchUpRate, fellBehindLive, playerErrorMessage, CORRECTION_COOLDOWN_MS } from '../features/player/syncMath'
+import { Follower, holdsAgain, decideCorrection, detectJump, expectedPosition, catchUpRate, fellBehindLive, playerErrorMessage, CORRECTION_COOLDOWN_MS } from '../features/player/syncMath'
 import { playback } from './fixtures'
 
 describe('expectedPosition', () => {
@@ -89,5 +89,70 @@ describe('catching up', () => {
 
   it('stops when it overshot', () => {
     expect(catchUpRate(-0.2, 0.25, 1.25)).toBe(1)
+  })
+})
+
+describe('Follower', () => {
+  /** A minute and a half of looks at a player: how often was its sound touched? */
+  function listen(firm: boolean, slow: number, noise: number, startBehind = 0) {
+    const f = new Follower(firm)
+    let behind = startBehind
+    let rate = 1
+    let quietUntil = 0
+    let jumps = 0
+    let rates = 0
+    for (let now = 0, i = 0; now < 90_000; now += 500, i++) {
+      behind -= (rate - 1) * 0.5
+      if (now < quietUntil) continue
+      const next = f.next(behind + (i % 2 ? noise : -noise), 0.25, rate, now)
+      if ('jump' in next) {
+        jumps++
+        rate = 1
+        behind = slow - next.jump
+        quietUntil = now + slow * 1000
+      } else {
+        if (next.rate !== rate) rates++
+        rate = next.rate
+      }
+    }
+    return { behind, jumps, rates }
+  }
+
+  it('leaves the sound alone when the time is only uneven', () => {
+    expect(listen(false, 1, 0.3)).toMatchObject({ jumps: 0, rates: 0 })
+    expect(listen(true, 1, 0.45)).toMatchObject({ jumps: 0, rates: 0 })
+  })
+
+  it('never changes the speed on an iPhone, and still gets in step', () => {
+    const r = listen(true, 1.6, 0.05, 2)
+    expect(r.rates).toBe(0)
+    expect(r.jumps).toBeLessThanOrEqual(2)
+    expect(Math.abs(r.behind)).toBeLessThan(0.3)
+  })
+
+  it('does not jump again and again on a slow connection', () => {
+    const f = new Follower(true)
+    let jumps = 0
+    // Whatever it does, it ends up three seconds behind or ahead.
+    for (let now = 0; now < 120_000; now += 500) if ('jump' in f.next(now % 4000 < 2000 ? 3 : 2.5, 0.25, 1, now)) jumps++
+    expect(jumps).toBeLessThanOrEqual(6)
+  })
+
+  it('goes to another place in the song at once', () => {
+    expect(new Follower(true).next(60, 0.25, 1, 0)).toEqual({ jump: 0 })
+  })
+})
+
+describe('a stuck speaker', () => {
+  const at = (updated_at: number, position: number, version: number, holds?: boolean) => playback({ status: 'playing', updated_at, position, version, holds })
+
+  it('makes everyone wait at the same second, until it goes on', () => {
+    expect(holdsAgain(at(0, 75, 1), at(2000, 75, 2))).toBe(true)
+    expect(holdsAgain(at(0, 75, 1), at(2000, 75.4, 2))).toBe(false)
+    // Only the length became known.
+    expect(holdsAgain(at(0, 75, 1, true), at(0, 75, 1))).toBe(true)
+    expect(expectedPosition(at(2000, 75, 2, true), 4000)).toBe(75)
+    // No news: the room's clock counts again.
+    expect(expectedPosition(at(2000, 75, 2, true), 7000)).toBe(80)
   })
 })
