@@ -79,6 +79,15 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
   // Typing in one column: keep the video in sight, smaller, and drop the rest.
   const compact = keyboard != null && !wide && !split
 
+  // The panel is taller than what the keyboard leaves in a jam session: keep the text box in sight.
+  useEffect(() => {
+    if (!music || !compact) return
+    const show = () => document.activeElement?.scrollIntoView({ block: 'nearest' })
+    show()
+    const id = setTimeout(show, 300)
+    return () => clearTimeout(id)
+  }, [music, compact, keyboard])
+
   useEffect(() => {
     document.title = room ? `${room.name} · Partello` : 'Partello'
     return () => {
@@ -142,7 +151,15 @@ export function RoomLayout({ onLeave }: { onLeave: () => void }) {
         <aside
           className={cx(
             'flex flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-room-line bg-panel lg:min-h-0',
-            split ? 'min-h-0' : 'min-h-44 [@media(max-height:660px)]:min-h-36 [@media(max-height:600px)]:min-h-33 sm:min-h-48',
+            split
+              ? 'min-h-0'
+              : music
+                ? // Under the record and the lyrics little is left: the column scrolls to a panel of a useful size.
+                  // The same while typing, or it would move away under the finger that leaves the text box.
+                  tab === 'chat'
+                  ? 'min-h-80'
+                  : 'min-h-[75dvh]'
+                : 'min-h-44 [@media(max-height:660px)]:min-h-36 [@media(max-height:600px)]:min-h-33 sm:min-h-48',
             !sideShown && 'hidden',
           )}
           aria-label={t('Room panels')}
