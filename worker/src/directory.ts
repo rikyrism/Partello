@@ -20,8 +20,6 @@ interface TrendingJob {
 /** YouTube's answers may be kept for 30 days at most; a week keeps new songs findable. */
 const SEARCH_KEPT_MS = 7 * 24 * 3_600_000
 
-/** Songs are forgotten this long after they were last heard. */
-const SONG_TTL_MS = 60 * 24 * 3_600_000
 const SONGS_SHOWN = 200
 
 /** A song played in music mode in any room; says nothing about who or where. */
@@ -51,6 +49,7 @@ export class Directory extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS api_keys (id TEXT PRIMARY KEY, label TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS songs (video_id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT, thumbnail_url TEXT NOT NULL, plays INTEGER NOT NULL, last_at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS songs_top ON songs (plays DESC, last_at DESC);
       CREATE TABLE IF NOT EXISTS searches (id TEXT PRIMARY KEY, at INTEGER NOT NULL, json TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS stored (id TEXT PRIMARY KEY, size INTEGER NOT NULL, at INTEGER NOT NULL);`)
   }
@@ -120,7 +119,6 @@ export class Directory extends DurableObject<Env> {
   // ------------------------------------------------------------------- songs
 
   countSong(s: Song) {
-    this.sql.exec('DELETE FROM songs WHERE last_at < ?', s.last_at - SONG_TTL_MS)
     this.sql.exec(
       `INSERT INTO songs VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT (video_id) DO UPDATE SET title = excluded.title, author = excluded.author,
         thumbnail_url = excluded.thumbnail_url, plays = plays + 1, last_at = excluded.last_at`,
@@ -135,8 +133,7 @@ export class Directory extends DurableObject<Env> {
   topSongs(): Song[] {
     return this.sql
       .exec<Song & Record<string, SqlStorageValue>>(
-        'SELECT * FROM songs WHERE last_at >= ? ORDER BY plays DESC, last_at DESC LIMIT ?',
-        Date.now() - SONG_TTL_MS,
+        'SELECT * FROM songs ORDER BY plays DESC, last_at DESC LIMIT ?',
         SONGS_SHOWN,
       )
       .toArray()
