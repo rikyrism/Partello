@@ -178,8 +178,8 @@ export const zh: Record<string, string> = {
   'Partello reconnects by itself and puts you back at the right moment. You keep your seat for a few seconds while it does.':
     'Partello 会自动重连，并把你带回正确的时间点。重连期间会为你保留几秒钟的座位。',
   'Do you keep our chat?': '会保存我们的聊天吗？',
-  'A room keeps its recent messages so late arrivals can catch up. Rooms nobody visits for 30 days are deleted with their chat.':
-    '房间会保留最近的消息，方便迟到的人跟上。30 天无人访问的房间会连同聊天记录一起删除。',
+  'A room keeps its recent messages so late arrivals can catch up. Some time after everyone has left, it is deleted with its chat, queue and films, unless the host keeps it.':
+    '房间会保留最近的消息，方便迟到的人跟上。所有人离开一段时间后，房间会连同聊天、队列和影片一起删除，除非房主保留它。',
   'Does it work on phones?': '手机能用吗？',
   'Yes, in a current mobile browser. Some phones ask you to tap once before video plays with sound.':
     '可以，使用较新的手机浏览器即可。部分手机需要先点一下，视频才能有声播放。',
@@ -217,8 +217,8 @@ export const zh: Record<string, string> = {
   'Enter a name so people know who you are.': '输入名字，让大家知道你是谁。',
   'Keep it to 32 characters or fewer.': '最多 32 个字符。',
   "This room doesn't exist": '这个房间不存在',
-  'The link may be mistyped, or the room was closed after a long time without visitors.':
-    '链接可能输错了，或者房间因长时间无人访问已被关闭。',
+  'The link may be mistyped, or the room was deleted after everyone left.':
+    '链接可能输错了，或者房间在所有人离开后已被删除。',
   'This room is full': '这个房间已满',
   'Ask the host to make space, or start your own room.': '请房主腾出位置，或者自己开一个房间。',
   'Create a new room': '创建新房间',
@@ -357,8 +357,8 @@ export const zh: Record<string, string> = {
   'This room stays in one mode': '此房间只能使用一种模式',
   'Songs to show': '要显示的歌曲',
   'Most played': '最常播放',
-  'Songs people play in music mode show up here for 60 days. Add them again with one tap.':
-    '大家在音乐模式中播放的歌曲会在这里保留 60 天，轻点一下即可再次添加。',
+  'Songs people play in music mode show up here. Add them again with one tap.':
+    '大家在音乐模式中播放的歌曲会显示在这里，轻点一下即可再次添加。',
   'Loading songs': '正在加载歌曲',
   'Played once': '播放过 1 次',
   'Played {n} times': '播放过 {n} 次',
@@ -584,6 +584,12 @@ export const zh: Record<string, string> = {
   'The link keeps working, so your group can come back to the same room every time.': '链接会一直有效，你们每次都能回到同一个房间。',
   'Rooms nobody visits for 30 days are deleted. Keep it to reuse the same link.':
     '30 天无人访问的房间会被删除。保留它即可继续使用同一个链接。',
+  'Empty for {hours} h, the room is deleted with its chat, queue and films. Keep it to reuse the same link.':
+    '房间空置 {hours} 小时后，会连同聊天、队列和影片一起删除。保留它即可继续使用同一个链接。',
+  'For a later date: the link stops working once the room has been empty for {hours} h. The host can keep it in the room settings.':
+    '如果是以后才看：房间空置 {hours} 小时后，链接就会失效。房主可以在房间设置里保留它。',
+  'Files stay unlisted and are deleted once the room has been empty for {hours} h.':
+    '文件不公开，房间空置 {hours} 小时后删除。',
   "Couldn't load the call. Check your connection and try again.": '无法加载通话。请检查网络后重试。',
   'The call disconnected. Join again to keep talking.': '通话已断开，重新加入即可继续聊天。',
   "Couldn't connect to the call server. Try again in a moment.": '无法连接通话服务器，请稍后再试。',
