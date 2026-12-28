@@ -4,7 +4,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AudioLines, Check, Plus } from 'lucide-react'
 import { IconButton } from '../../components/Button'
-import { EmptyBucket } from '../../components/Doodles'
+import { ListeningFriend } from '../../components/Doodles'
 import { useToast } from '../../components/Toast'
 import { useT } from '../../i18n'
 import type { Song } from '../../realtime/protocol'
@@ -40,7 +40,7 @@ export function MostPlayed({ songs }: { songs: Song[] | null }) {
   if (!list.length) {
     return (
       <div>
-        <EmptyBucket className="mx-auto mt-8 w-24" />
+        <ListeningFriend className="mx-auto mt-8 w-32" />
         <p className="mx-auto max-w-[32ch] pt-3 text-center text-room-muted">
           {t('Songs people play in music mode show up here for 60 days. Add them again with one tap.')}
         </p>
