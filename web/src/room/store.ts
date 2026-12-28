@@ -2,6 +2,7 @@
 // wraps it in a tiny external store so components subscribe to slices with
 // useSyncExternalStore and a chat message does not re-render the player.
 
+import { holdsAgain } from '../features/player/syncMath'
 import type {
   ChatMessage,
   Limits,
@@ -216,7 +217,8 @@ function applyServer(state: RoomState, ev: ServerEvent, at: number): RoomState {
       const sameItem = state.playback?.item?.id === ev.playback.item?.id
       // Any newer playback state ends a countdown (it started, or was cancelled).
       const countdown = state.countdown && ev.playback.version > state.countdown.version ? null : state.countdown
-      return { ...state, playback: ev.playback, skipVotes: sameItem ? state.skipVotes : [], countdown }
+      const holds = state.room?.settings.mode === 'music' && holdsAgain(state.playback, ev.playback)
+      return { ...state, playback: holds ? { ...ev.playback, holds } : ev.playback, skipVotes: sameItem ? state.skipVotes : [], countdown }
     }
 
     case 'countdown':
