@@ -466,14 +466,10 @@ impl Store {
         }
     }
 
-    /// Adds one play of `song` and forgets songs last heard before `cutoff_ms`.
-    pub async fn count_song(&self, song: &Song, cutoff_ms: i64) -> Result<(), sqlx::Error> {
+    /// Adds one play of `song`. Songs are kept for good.
+    pub async fn count_song(&self, song: &Song) -> Result<(), sqlx::Error> {
         match self {
             Store::Postgres(pool) => {
-                sqlx::query("DELETE FROM songs WHERE last_at < $1")
-                    .bind(from_ms(cutoff_ms))
-                    .execute(pool)
-                    .await?;
                 sqlx::query(
                     "INSERT INTO songs (video_id, title, author, thumbnail_url, plays, last_at) VALUES ($1, $2, $3, $4, 1, $5)
                      ON CONFLICT (video_id) DO UPDATE SET title = excluded.title, author = excluded.author,
@@ -489,7 +485,6 @@ impl Store {
             }
             Store::Memory(m) => {
                 let songs = &mut m.lock().unwrap().songs;
-                songs.retain(|_, s| s.last_at >= cutoff_ms);
                 let plays = songs.get(&song.video_id).map_or(0, |s| s.plays) + 1;
                 songs.insert(song.video_id.clone(), Song { plays, ..song.clone() });
             }
@@ -497,14 +492,13 @@ impl Store {
         Ok(())
     }
 
-    /// The most played songs heard since `cutoff_ms`.
-    pub async fn top_songs(&self, cutoff_ms: i64, limit: usize) -> Result<Vec<Song>, sqlx::Error> {
+    /// The most played songs.
+    pub async fn top_songs(&self, limit: usize) -> Result<Vec<Song>, sqlx::Error> {
         match self {
             Store::Postgres(pool) => sqlx::query(
                 "SELECT video_id, title, author, thumbnail_url, plays, last_at FROM songs
-                 WHERE last_at >= $1 ORDER BY plays DESC, last_at DESC LIMIT $2",
+                 ORDER BY plays DESC, last_at DESC LIMIT $1",
             )
-            .bind(from_ms(cutoff_ms))
             .bind(limit as i64)
             .fetch_all(pool)
             .await?
@@ -521,14 +515,7 @@ impl Store {
             })
             .collect(),
             Store::Memory(m) => {
-                let mut songs: Vec<Song> = m
-                    .lock()
-                    .unwrap()
-                    .songs
-                    .values()
-                    .filter(|s| s.last_at >= cutoff_ms)
-                    .cloned()
-                    .collect();
+                let mut songs: Vec<Song> = m.lock().unwrap().songs.values().cloned().collect();
                 songs.sort_by_key(|s| std::cmp::Reverse((s.plays, s.last_at)));
                 songs.truncate(limit);
                 Ok(songs)
