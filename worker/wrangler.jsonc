@@ -1,0 +1,38 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "partello",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Your own address: add it in the dashboard (Worker → Settings → Domains),
+  // so that it does not end up in the repository.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": ["/*", "!/assets/*", "!/icons/*", "!/og.png", "!/favicon.svg", "!/logo.svg", "!/sw.js", "!/manifest.webmanifest"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "DIRECTORY", "class_name": "Directory" }
+    ]
+  },
+  // SQLite-backed objects: the only kind the free plan has.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Directory"] }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "partello-media" }],
+  // 15:00 WIB, just after YouTube's daily quota resets.
+  "triggers": { "crons": ["0 8 * * *"] },
+  "vars": {
+    "UPLOAD_MAX_MB": "4096",
+    // All videos together; at the limit new uploads are refused until old ones
+    // expire. R2 is free up to 10 GB and bills what is above. Raise it if you pay.
+    "UPLOAD_TOTAL_MAX_GB": "9.7",
+    "UPLOAD_TTL_HOURS": "18",
+    "ROOM_RETENTION_DAYS": "30",
+    "TRENDING_REGION": "ID"
+  }
+  // Secrets, set with `npx wrangler secret put NAME`: YOUTUBE_API_KEY, and for
+  // calls on mobile data CLOUDFLARE_TURN_KEY_ID with CLOUDFLARE_TURN_API_TOKEN.
+}
