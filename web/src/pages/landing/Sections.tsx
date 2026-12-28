@@ -635,7 +635,7 @@ export function ClosingCall() {
               maxLength={32}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('Your name')}
-              className="h-13 min-w-0 rounded-full bg-white px-5 font-medium text-[#14172b] max-sm:focus:shadow-[0_0_0_4px_rgb(255_255_255/0.45)] sm:h-12 sm:flex-1 sm:px-4 placeholder:font-normal placeholder:text-[#5b6178] focus:outline-none"
+              className="h-13 min-w-0 rounded-full bg-white px-5 font-medium text-[#14172b] max-sm:focus:shadow-[0_0_0_4px_rgb(255_255_255/0.45)] sm:h-12 sm:flex-1 sm:px-4 placeholder:font-normal placeholder:text-[#5b6178] focus:outline-none sm:focus:shadow-[inset_0_0_0_2px_#3355ff]"
             />
             <Button type="submit" size="lg" className="sm:h-12 !bg-[#1a2a99] !text-white hover:!bg-[#14172b]" loading={create.isPending}>
               {t('Create a room')}
