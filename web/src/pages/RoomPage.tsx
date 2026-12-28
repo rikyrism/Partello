@@ -139,6 +139,7 @@ export function RoomPage() {
     <RoomContext.Provider value={controller}>
       <CallProvider>
         <RoomLayout
+          preview={summary.data?.room}
           onLeave={() => {
             controller.leave()
             storage.clearSession(slug)
