@@ -87,6 +87,10 @@ pub enum ClientEvent {
     QueuePlay {
         item_id: Uuid,
     },
+    /// Undoes one's own `queue_remove` within a minute.
+    QueueRestore {
+        item_id: Uuid,
+    },
     QueueMove {
         item_id: Uuid,
         to_index: usize,
@@ -148,6 +152,7 @@ impl ClientEvent {
             ClientEvent::QueueAddUpload { .. } => "queue_add_upload",
             ClientEvent::QueueRemove { .. } => "queue_remove",
             ClientEvent::QueuePlay { .. } => "queue_play",
+            ClientEvent::QueueRestore { .. } => "queue_restore",
             ClientEvent::QueueMove { .. } => "queue_move",
             ClientEvent::QueueSkip => "queue_skip",
             ClientEvent::VoiceJoin { .. } => "voice_join",
