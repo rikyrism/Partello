@@ -235,6 +235,18 @@ async function page(env: Env, url: URL): Promise<Response> {
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } })
 }
 
+/**
+ * Build files: a name stands for its content, so browsers keep them for good.
+ * Not a 404: while a new version is rolled out, this Worker may still be the
+ * old one, and a browser that kept that answer would show an empty page.
+ */
+async function asset(env: Env, req: Request): Promise<Response> {
+  const res = await env.ASSETS.fetch(req)
+  const out = new Response(res.body, res)
+  out.headers.set('Cache-Control', res.ok || res.status === 304 ? 'public, max-age=31536000, immutable' : 'no-store')
+  return out
+}
+
 function secure(res: Response, url: URL): Response {
   if (res.webSocket) return res
   const out = new Response(res.body, res)
@@ -267,6 +279,7 @@ export default {
       if (url.pathname.startsWith('/api/')) return secure(await api(req, env, ctx, url), url)
       if (url.pathname === '/healthz' || url.pathname === '/readyz') return json({ status: 'ok' })
       if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405 })
+      if (url.pathname.startsWith('/assets/')) return await asset(env, req)
       if (/\.[a-z0-9]+$/i.test(url.pathname)) return await env.ASSETS.fetch(req)
       return secure(await page(env, url), url)
     } catch (err) {
