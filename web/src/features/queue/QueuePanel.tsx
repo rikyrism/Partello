@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { EmptyBucket } from '../../components/Doodles'
+import { EmptyBucket, ListeningFriend } from '../../components/Doodles'
 import { Captions, Film, ListPlus, Play, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { Button, IconButton } from '../../components/Button'
 import { useToast } from '../../components/Toast'
@@ -83,15 +83,18 @@ export function QueuePanel() {
             )}
             {!showSongs && (
               <section aria-label={t('Up next')} className="pt-4">
-                <h3 className="pb-2 text-small font-semibold text-room-muted">
+                {/* With nothing on, the switch right above already says it. */}
+                <h3 className={music && !now ? 'sr-only' : 'pb-2 text-small font-semibold text-room-muted'}>
                   {t('Up next')}
                   {queue.length > 0 ? ` · ${queue.length}` : ''}
                 </h3>
                 {queue.length === 0 ? (
                   <div>
-                    <EmptyBucket className="mx-auto mt-4 w-24" />
+                    {music ? <ListeningFriend className="mx-auto mt-4 w-32" /> : <EmptyBucket className="mx-auto mt-4 w-24" />}
                     <p className="pt-3 text-center text-room-muted">
-                      {t('The queue is empty. Add a link above and it plays after the current video.')}
+                      {music
+                        ? t('The queue is empty. Add a song above and it plays next.')
+                        : t('The queue is empty. Add a link above and it plays after the current video.')}
                     </p>
                   </div>
                 ) : (
