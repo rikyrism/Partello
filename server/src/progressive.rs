@@ -11,13 +11,16 @@
 //!
 //! Uploaded files are untrusted: every size and count read here is checked.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::{io::SeekFrom, path::Path, time::Duration};
 
+#[cfg(not(target_arch = "wasm32"))]
 use axum::{
     body::{Body, Bytes},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
+#[cfg(not(target_arch = "wasm32"))]
 use tokio::{
     io::{AsyncReadExt, AsyncSeekExt},
     sync::watch,
@@ -29,7 +32,9 @@ const MOOV_MAX: u64 = 64 * 1024 * 1024;
 const BOXES_MAX: usize = 32;
 /// A response waiting for bytes gives up after this long without any; the
 /// player then asks again.
+#[cfg(not(target_arch = "wasm32"))]
 const WAIT_MAX: Duration = Duration::from_secs(300);
+#[cfg(not(target_arch = "wasm32"))]
 const READ_BYTES: u64 = 64 * 1024;
 
 /// What the start of a growing file says about early playback.
@@ -64,6 +69,7 @@ impl Timeline {
 }
 
 /// Looks for the index in the first `received` bytes of `path`.
+#[cfg(not(target_arch = "wasm32"))]
 pub async fn scan(path: &Path, received: u64) -> std::io::Result<Scan> {
     let mut file = tokio::fs::File::open(path).await?;
     let mut pos = 0u64;
@@ -106,7 +112,7 @@ pub async fn scan(path: &Path, received: u64) -> std::io::Result<Scan> {
     Ok(Scan::No)
 }
 
-fn be32(b: &[u8], at: usize) -> Option<u32> {
+pub(crate) fn be32(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(b.get(at..at.checked_add(4)?)?.try_into().ok()?))
 }
 
@@ -115,7 +121,7 @@ fn be64(b: &[u8], at: usize) -> Option<u64> {
 }
 
 /// The boxes directly inside `b`; stops at the first broken one.
-fn boxes(b: &[u8]) -> Vec<([u8; 4], &[u8])> {
+pub(crate) fn boxes(b: &[u8]) -> Vec<([u8; 4], &[u8])> {
     let mut out = Vec::new();
     let mut at = 0usize;
     while let (Some(size), Some(kind)) = (be32(b, at), b.get(at + 4..at + 8)) {
@@ -136,11 +142,11 @@ fn boxes(b: &[u8]) -> Vec<([u8; 4], &[u8])> {
     out
 }
 
-fn child<'a>(b: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
+pub(crate) fn child<'a>(b: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
     boxes(b).into_iter().find(|(k, _)| k == kind).map(|(_, body)| body)
 }
 
-fn timeline(moov: &[u8]) -> Option<Timeline> {
+pub(crate) fn timeline(moov: &[u8]) -> Option<Timeline> {
     // Fragmented files keep their index in pieces between the media data.
     if child(moov, b"mvex").is_some() {
         return None;
@@ -223,6 +229,7 @@ fn table(b: &[u8], width: usize) -> Option<std::slice::ChunksExact<'_, u8>> {
 }
 
 /// `Range: bytes=…` as `(first, last)`. `Ok(None)`: send everything.
+#[cfg(not(target_arch = "wasm32"))]
 fn parse_range(headers: &HeaderMap, size: u64) -> Result<Option<(u64, u64)>, ()> {
     let Some(value) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) else {
         return Ok(None);
@@ -251,6 +258,7 @@ fn parse_range(headers: &HeaderMap, size: u64) -> Result<Option<(u64, u64)>, ()>
 }
 
 /// Serves a file of `size` bytes that is still arriving; `received` follows it.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn serve(file: tokio::fs::File, size: u64, received: watch::Receiver<u64>, headers: &HeaderMap) -> Response {
     let range = match parse_range(headers, size) {
         Ok(r) => r,
@@ -285,6 +293,7 @@ pub fn serve(file: tokio::fs::File, size: u64, received: watch::Receiver<u64>, h
     res
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 struct Tail {
     file: tokio::fs::File,
     received: watch::Receiver<u64>,
@@ -293,6 +302,7 @@ struct Tail {
     placed: bool,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Tail {
     async fn next(&mut self) -> std::io::Result<Option<Bytes>> {
         if self.pos >= self.end {
