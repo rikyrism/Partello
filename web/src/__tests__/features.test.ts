@@ -85,7 +85,7 @@ describe('landing picks', () => {
       fetched_at: 1,
       genres: [
         { name: 'Trending', videos: ['a', 'b', 'c', 'd'].map(video) },
-        { name: 'Music', videos: ['c', 'd', 'e', 'f'].map(video) },
+        { name: 'Music', videos: ['c', 'd', 'e', 'f', 'g', 'h', 'i'].map(video) },
         { name: 'Sports', videos: [] },
       ],
     })
