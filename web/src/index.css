@@ -1258,6 +1258,14 @@ video::cue {
     align-self: start;
   }
 }
+/* On a phone the buttons take one row; the lyrics timing has its own below. */
+@media (max-width: 40rem) {
+  .jam-timing {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+}
 /* A short laptop. */
 @media (max-height: 46rem) {
   .jam-roomy {
