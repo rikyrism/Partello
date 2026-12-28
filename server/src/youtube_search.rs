@@ -21,8 +21,11 @@ use url::Url;
 use crate::rate_limit::TokenBucket;
 use crate::{error::AppError, youtube};
 
+/// YouTube's category "Music".
 #[cfg(not(target_arch = "wasm32"))]
-const CACHE_TTL: Duration = Duration::from_secs(10 * 60);
+const MUSIC_CATEGORY: &str = "10";
+#[cfg(not(target_arch = "wasm32"))]
+const CACHE_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 #[cfg(not(target_arch = "wasm32"))]
 const CACHE_CAP: usize = 500;
 #[cfg(not(target_arch = "wasm32"))]
@@ -74,14 +77,16 @@ impl SearchClient {
         self.api_key.is_some()
     }
 
-    pub async fn search(&self, query: &str) -> Result<Vec<SearchResult>, AppError> {
+    /// `music`: only songs, so a line of the lyrics finds its song and not a game.
+    pub async fn search(&self, query: &str, music: bool) -> Result<Vec<SearchResult>, AppError> {
         let Some(key) = &self.api_key else {
             return Err(AppError::Unavailable(
                 "Search isn't set up on this server. Paste a YouTube link instead.".into(),
             ));
         };
         let query = normalize_query(query)?;
-        if let Some((at, hit)) = self.cache.lock().unwrap().get(&query) {
+        let id = format!("{}:{query}", if music { "music" } else { "all" });
+        if let Some((at, hit)) = self.cache.lock().unwrap().get(&id) {
             if at.elapsed() < CACHE_TTL {
                 return Ok(hit.clone());
             }
@@ -92,7 +97,7 @@ impl SearchClient {
                 "Search has reached today's YouTube limit. Paste a link instead.".into(),
             ));
         }
-        let search_url = Url::parse_with_params(
+        let mut search_url = Url::parse_with_params(
             "https://www.googleapis.com/youtube/v3/search",
             [
                 ("part", "snippet"),
@@ -105,6 +110,9 @@ impl SearchClient {
             ],
         )
         .expect("static url");
+        if music {
+            search_url.query_pairs_mut().append_pair("videoCategoryId", MUSIC_CATEGORY);
+        }
         let body = self.get(search_url).await?;
         let mut results = parse_search(&body)?;
 
@@ -133,7 +141,7 @@ impl SearchClient {
                 cache.clear();
             }
         }
-        cache.insert(query, (Instant::now(), results.clone()));
+        cache.insert(id, (Instant::now(), results.clone()));
         Ok(results)
     }
 
@@ -682,6 +690,6 @@ mod tests {
     async fn disabled_without_key() {
         let c = SearchClient::new(None, 90);
         assert!(!c.enabled());
-        assert!(matches!(c.search("cats").await, Err(AppError::Unavailable(_))));
+        assert!(matches!(c.search("cats", false).await, Err(AppError::Unavailable(_))));
     }
 }
