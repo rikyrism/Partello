@@ -19,12 +19,16 @@ export function isStandalone(): boolean {
 
 export type PushSupport = 'yes' | 'install-first' | 'no'
 
+/** iPhone or iPad: every browser there is Safari inside. */
+export function isIos(): boolean {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}
+
 /** iPhone and iPad only allow push for apps added to the Home Screen. */
 export function pushSupport(): PushSupport {
   const hasSw = 'serviceWorker' in navigator
   if (hasSw && 'PushManager' in window && 'Notification' in window) return 'yes'
-  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  return ios && hasSw && !isStandalone() ? 'install-first' : 'no'
+  return isIos() && hasSw && !isStandalone() ? 'install-first' : 'no'
 }
 
 export function isSubscribed(slug: string): boolean {
