@@ -3,7 +3,7 @@
 
 use partello::{
     database::{ApiKeyRecord, Store, now_ms},
-    room::model::{ChatMessage, ControlMode, QueueMode, ReplyRef, RoomRecord, RoomSettings},
+    room::model::{ChatMessage, ControlMode, QueueMode, ReplyRef, RoomMode, RoomModes, RoomRecord, RoomSettings, Song, SoundMode},
     security,
 };
 use uuid::Uuid;
@@ -48,6 +48,10 @@ async fn rooms_chat_and_keys_round_trip() {
     let settings = RoomSettings {
         control_mode: ControlMode::Everyone,
         queue_mode: QueueMode::HostOnly,
+        order_mode: ControlMode::Everyone,
+        mode: RoomMode::Music,
+        modes: RoomModes::Music,
+        sound: SoundMode::Everyone,
         permanent: false,
     };
     store.update_room(room.id, "Renamed", settings, None).await.unwrap();
@@ -139,4 +143,27 @@ async fn rooms_chat_and_keys_round_trip() {
     assert!(store.insert_room(&kept).await.unwrap());
     store.delete_inactive_rooms(now_ms() + 60_000).await.unwrap();
     assert!(store.room_by_slug(&kept.slug).await.unwrap().unwrap().settings.permanent);
+}
+
+#[tokio::test]
+async fn songs_are_counted_and_forgotten() {
+    let Some(store) = store().await else { return };
+    let now = now_ms();
+    let id = Uuid::new_v4().to_string();
+    let song = |last_at| Song {
+        video_id: id.clone(),
+        title: "Song".into(),
+        author: None,
+        thumbnail_url: "https://i.ytimg.com/vi/x/hqdefault.jpg".into(),
+        plays: 1,
+        last_at,
+    };
+    store.count_song(&song(now - 1000), 0).await.unwrap();
+    store.count_song(&song(now), 0).await.unwrap();
+    let mine = |list: Vec<Song>| list.into_iter().find(|s| s.video_id == id);
+    assert_eq!(
+        mine(store.top_songs(0, 10_000).await.unwrap()).unwrap(),
+        Song { plays: 2, ..song(now) }
+    );
+    assert!(mine(store.top_songs(now + 1, 10_000).await.unwrap()).is_none(), "too long ago");
 }
