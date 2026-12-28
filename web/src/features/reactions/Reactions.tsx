@@ -70,7 +70,10 @@ export function ReactionPicker({ className }: { className?: string }) {
   const t = useT()
   const ctrl = useController()
   const connected = useRoom((s) => s.status === 'open')
-  const hasVideo = useRoom((s) => s.playback?.status === 'playing' || s.playback?.status === 'paused')
+  // A live stream has no moment to come back to.
+  const hasVideo = useRoom(
+    (s) => (s.playback?.status === 'playing' || s.playback?.status === 'paused') && (!s.liveItem || s.liveItem !== s.playback.item?.id),
+  )
   const { open, setOpen, root, button, onKeyDown } = usePopover()
 
   // Posts "📌 12:45" in the chat; anyone who controls playback can click it.
