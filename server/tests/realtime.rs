@@ -776,7 +776,7 @@ async fn csp_lists_websocket_origins() {
     let s = spawn().await;
     let r = s.http.get(s.url("/healthz")).send().await.unwrap();
     let csp = r.headers()["content-security-policy"].to_str().unwrap().to_string();
-    assert!(csp.contains("connect-src 'self' ws://localhost:5173"), "{csp}");
+    assert!(csp.contains("connect-src 'self' https://lrclib.net ws://localhost:5173"), "{csp}");
 }
 
 #[tokio::test]
