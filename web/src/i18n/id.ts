@@ -681,7 +681,9 @@ export const id: Record<string, string> = {
   'Converting for every browser… {pct}%': 'Mengonversi agar jalan di semua browser… {pct}%',
   'Converting runs on the server and can take a while for a long film.':
     'Konversi berjalan di server dan bisa agak lama untuk film panjang.',
-  'Files stay unlisted and are deleted after 48 hours.': 'File tidak dipublikasikan dan otomatis terhapus setelah 48 jam.',
+  'Files stay unlisted and are deleted after {hours} hours.': 'File tidak dipublikasikan dan otomatis terhapus setelah {hours} jam.',
+  'Some browsers may not play this file. MP4 with H.264 and AAC works everywhere.': 'Beberapa browser mungkin tidak bisa memutar file ini. MP4 dengan H.264 dan AAC bisa di mana saja.',
+  'MP4 or WebM': 'MP4 atau WebM',
   'Friends on slower internet may keep buffering.': 'Teman dengan internet lebih lambat mungkin sering buffering.',
   'Heavy file: about {mbps} Mbps per person.': 'File berat: sekitar {mbps} Mbps per orang.',
   'Make it lighter (720p)': 'Buat lebih ringan (720p)',
