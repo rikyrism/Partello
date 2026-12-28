@@ -368,6 +368,7 @@ export const zh: Record<string, string> = {
   'From YouTube': '来自 YouTube',
   'Search results': '搜索结果',
   'Search': '搜索',
+  'The queue is empty. Add a song above and it plays next.': '队列是空的。在上方添加歌曲，接下来就会播放。',
   'Added to the queue: {title}': '已加入队列：{title}',
   'added by {name}': '由 {name} 添加',
   'Play "{title}" now': '立即播放“{title}”',
