@@ -29,9 +29,13 @@ API ini memungkinkan produk lain (situs, bot Discord/Telegram, aplikasi) membuka
 | --- | --- | --- | --- |
 | `control_mode` | `host_only` / `everyone` | `host_only` | Siapa yang boleh play, pause, seek, dan skip |
 | `queue_mode` | `everyone` / `host_only` | `everyone` | Siapa yang boleh menambah video |
+| `order_mode` | `host_only` / `everyone` | `host_only` | Siapa yang boleh mengubah urutan antrean (geser); host dan orang yang diberi kontrol selalu boleh |
 | `permanent` | `true` / `false` | `false` | Simpan room selamanya: room tidak pernah dihapus karena tidak aktif (`ROOM_RETENTION_DAYS`), sehingga link-nya tetap berlaku |
+| `mode` | `watch` / `music` | `watch` | `music` menjadikan room sesi jam: antrean bergiliran antarorang, lagu lama diputar lagi saat antrean habis, dan layar menampilkan piringan hitam dengan lirik berjalan |
+| `modes` | `both` / `watch` / `music` | `both` | Mode yang bisa dipilih host; kalau hanya satu, room tetap di mode itu |
+| `sound` | `host` / `everyone` | `host` | Pada mode `music`: lagu hanya berbunyi di perangkat host, atau di perangkat semua orang |
 
-Perubahan berikutnya dilakukan oleh host room di aplikasi (dialog pengaturan, "Keep this room forever"), yang memanggil `PATCH /api/rooms/{slug}/settings` dengan session token host. Body-nya menerima `name`, `control_mode`, `queue_mode`, `permanent`, dan `pin` (string kosong menghapus PIN), masing-masing opsional; balasannya RoomInfo yang sudah diperbarui, dan semua orang di room menerima `room_settings_changed`.
+Perubahan berikutnya dilakukan oleh host room di aplikasi (dialog pengaturan, "Keep this room forever"), yang memanggil `PATCH /api/rooms/{slug}/settings` dengan session token host. Body-nya menerima `name`, `control_mode`, `queue_mode`, `order_mode`, `permanent`, `mode`, `modes`, `sound`, dan `pin` (string kosong menghapus PIN), masing-masing opsional; balasannya RoomInfo yang sudah diperbarui, dan semua orang di room menerima `room_settings_changed`.
 
 ## Notifikasi push (aplikasi web)
 
