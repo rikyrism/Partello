@@ -31,7 +31,7 @@ cargo test --lib push::live -- --ignored --nocapture            # helper yang di
 ### Frontend (`web/`)
 
 ```bash
-npm test          # Vitest + Testing Library (jsdom), 59 test
+npm test          # Vitest + Testing Library (jsdom), 103 test
 npm run lint
 npm run typecheck
 ```
@@ -39,6 +39,9 @@ npm run typecheck
 | File | Yang diuji |
 | --- | --- |
 | `syncMath.test.ts` | Posisi seharusnya, deteksi lompatan vs buffering, keputusan koreksi drift, seek pengguna tanpa izin dikembalikan |
+| `music.test.ts` | Judul lagu dan artis dari judul video, parsing LRC, pemilihan lirik yang tepat, baris yang sedang dinyanyikan beserta kata-katanya, kode QR |
+| `queueOrder.test.ts` | Tempat jatuh baris antrean yang digeser |
+| `songs.test.ts` | Peringkat lagu yang sering diputar dan pencariannya saat mengetik |
 | `store.test.ts` | Snapshot, pesan sistem masuk/keluar/call/kamera, update playback usang diabaikan, rekonsiliasi chat optimistis |
 | `parsing.test.ts` | Parser link YouTube, kode room, estimasi jam server, format waktu |
 | `features.test.ts` | @mention (tidak peka huruf besar/kecil, batas kata, nama terpanjang lebih dulu, nama yang sedang diketik), deteksi link playlist (mix dikecualikan), vote lewati (mayoritas orang yang hadir, vote untuk video saat ini, direset saat video berganti) |
