@@ -16,6 +16,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
   const toast = useToast()
   const room = useRoom((s) => s.room)
   const nowPlaying = useRoom((s) => (s.playback?.status === 'playing' || s.playback?.status === 'paused' ? s.playback.item?.title : null))
+  const roomHours = useRoom((s) => (s.room?.settings.permanent ? undefined : s.limits?.room_hours))
   const self = useSelf()
   const ref = useRef<HTMLDialogElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
@@ -153,6 +154,13 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
             </Button>
           )}
         </div>
+        {roomHours && (
+          <p className="text-small text-room-muted">
+            {t('For a later date: the link stops working once the room has been empty for {hours} h. The host can keep it in the room settings.', {
+              hours: roomHours,
+            })}
+          </p>
+        )}
       </div>
     </dialog>
   )
