@@ -619,7 +619,7 @@ export function ClosingCall() {
                 ? create.error.message
                 : t('We open your room and hand you the invite link. No account, nothing to install.'))}
           </p>
-          <div className="mt-8 flex flex-col gap-2 rounded-[1.5rem] bg-white p-2 sm:flex-row sm:rounded-full">
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:gap-2 sm:rounded-full sm:bg-white sm:p-2">
             <label htmlFor="cta-name" className="sr-only">
               {t('Your name')}
             </label>
@@ -629,9 +629,9 @@ export function ClosingCall() {
               maxLength={32}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('Your name')}
-              className="h-12 min-w-0 flex-1 rounded-full bg-transparent px-4 font-medium text-[#14172b] placeholder:font-normal placeholder:text-[#5b6178] focus:outline-none"
+              className="h-13 min-w-0 rounded-full bg-white px-5 font-medium text-[#14172b] max-sm:focus:shadow-[0_0_0_4px_rgb(255_255_255/0.45)] sm:h-12 sm:flex-1 sm:px-4 placeholder:font-normal placeholder:text-[#5b6178] focus:outline-none"
             />
-            <Button type="submit" size="lg" className="h-12 !bg-[#1a2a99] !text-white hover:!bg-[#14172b]" loading={create.isPending}>
+            <Button type="submit" size="lg" className="sm:h-12 !bg-[#1a2a99] !text-white hover:!bg-[#14172b]" loading={create.isPending}>
               {t('Create a room')}
             </Button>
           </div>
