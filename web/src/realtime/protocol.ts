@@ -4,11 +4,23 @@
 export type ControlMode = 'host_only' | 'everyone'
 export type QueueMode = 'host_only' | 'everyone'
 
+/** `music`: a jam session with turns in the queue, a record player and lyrics. */
+export type RoomMode = 'watch' | 'music'
+export type RoomModes = 'both' | RoomMode
+/** Whose devices play the songs in music mode. */
+export type SoundMode = 'host' | 'everyone'
+
 export interface RoomSettings {
   control_mode: ControlMode
   queue_mode: QueueMode
+  /** Who may change the order of the queue. */
+  order_mode?: ControlMode
   /** Never deleted for inactivity, so the link keeps working. */
   permanent: boolean
+  mode?: RoomMode
+  /** Which modes the host may switch between. */
+  modes?: RoomModes
+  sound?: SoundMode
 }
 
 export interface RoomInfo {
@@ -127,6 +139,16 @@ export type SignalData =
   | { kind: 'description'; description: RTCSessionDescriptionInit }
   | { kind: 'candidate'; candidate: RTCIceCandidateInit | null }
 
+/** A song played in music mode in any room, and how often someone chose it. */
+export interface Song {
+  video_id: string
+  title: string
+  author: string | null
+  thumbnail_url: string
+  plays: number
+  last_at: number
+}
+
 export type ServerEvent =
   | {
       type: 'room_state_sync'
@@ -178,7 +200,7 @@ export type ClientEvent =
   | { type: 'auth'; token: string }
   | { type: 'ping'; t: number }
   | { type: 'chat_send'; body: string; nonce?: string; reply_to?: string }
-  | { type: 'playback_control'; action: PlaybackAction; position: number }
+  | { type: 'playback_control'; action: PlaybackAction; position: number; item_id?: string }
   | { type: 'playback_duration'; item_id: string; duration: number }
   | { type: 'playback_ended'; item_id: string }
   | { type: 'queue_add'; url: string; nonce?: string }
