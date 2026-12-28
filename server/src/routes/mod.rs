@@ -20,7 +20,7 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-use crate::{AppState, realtime::ws::ws_handler};
+use crate::{AppState, realtime::ws::ws_handler, room::model::RoomMode};
 
 const BODY_LIMIT: usize = 16 * 1024;
 const OPENAPI: &str = include_str!("../../../docs/openapi.yaml");
@@ -52,7 +52,7 @@ fn csp(app: &AppState) -> String {
         "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; \
          frame-src https://www.youtube.com https://www.youtube-nocookie.com; \
          img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; \
-         style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' {} {sfu} {sfu_https}; \
+         style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://lrclib.net {} {sfu} {sfu_https}; \
          object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
         sockets.join(" ")
     )
@@ -81,6 +81,9 @@ async fn cache_headers(req: axum::extract::Request, next: axum::middleware::Next
     res
 }
 
+/// The description in `index.html`.
+const ABOUT: &str = "Videos in sync, with chat, voice and camera. No sign-up.";
+
 /// The web app's page. Link previews need full addresses, which only the
 /// running server knows; a room link is announced as an invitation.
 async fn page(State(app): State<AppState>, uri: Uri) -> Response {
@@ -91,11 +94,25 @@ async fn page(State(app): State<AppState>, uri: Uri) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut html = html.replace("__ORIGIN__", &app.config.public_base_url);
-    if uri.path().starts_with("/r/") {
-        html = html.replace(
-            r#"og:title" content="Watch together. Wherever.""#,
-            r#"og:title" content="You're invited to watch together""#,
-        );
+    if let Some(slug) = uri.path().strip_prefix("/r/") {
+        let music = matches!(app.hub.room_summary(slug).await, Ok((room, ..)) if room.settings.mode == RoomMode::Music);
+        let (title, about) = if music {
+            (
+                "You're invited to a jam session",
+                "Add songs from your phone and follow the lyrics together. No sign-up.",
+            )
+        } else {
+            ("You're invited to watch together", ABOUT)
+        };
+        html = html
+            .replace(
+                "og:title\" content=\"Watch together. Wherever.\"",
+                &format!("og:title\" content=\"{title}\""),
+            )
+            .replace(
+                &format!("og:description\" content=\"{ABOUT}\""),
+                &format!("og:description\" content=\"{about}\""),
+            );
     }
     Html(html).into_response()
 }
@@ -109,6 +126,7 @@ pub fn router(app: AppState) -> Router {
         .route("/rooms/{slug}/join", post(rooms::join_room))
         .route("/rooms/{slug}/settings", patch(rooms::update_settings))
         .route("/rooms/{slug}/search", get(rooms::search))
+        .route("/rooms/{slug}/songs", get(rooms::songs))
         .route("/rooms/{slug}/push", post(rooms::subscribe_push).delete(rooms::unsubscribe_push))
         .route("/push/key", get(rooms::push_key))
         .route("/trending", get(rooms::trending))
