@@ -31,7 +31,7 @@ cargo test --lib push::live -- --ignored --nocapture            # ignored helper
 ### Frontend (`web/`)
 
 ```bash
-npm test          # Vitest + Testing Library (jsdom), 59 tests
+npm test          # Vitest + Testing Library (jsdom), 103 tests
 npm run lint
 npm run typecheck
 ```
@@ -39,6 +39,9 @@ npm run typecheck
 | File | What is tested |
 | --- | --- |
 | `syncMath.test.ts` | Expected position, jump vs buffering detection, drift correction decisions, unauthorized user seeks reverted |
+| `music.test.ts` | Song name and artist from video titles, LRC parsing, choosing the right lyrics, the current line and its words, QR codes |
+| `queueOrder.test.ts` | Where a dragged queue row lands |
+| `songs.test.ts` | Ranking the most played songs and finding them while typing |
 | `store.test.ts` | Snapshot, join/leave/call/camera system messages, stale playback updates ignored, optimistic chat reconciliation |
 | `parsing.test.ts` | YouTube link parser, room code, server clock estimate, time formatting |
 | `features.test.ts` | @mentions (case-insensitive, word boundary, longest name first, name being typed), playlist link detection (mixes excluded), skip votes (majority of people present, votes for the current video, reset when the video changes) |
