@@ -9,6 +9,7 @@
 //! The server only ever sends to the push services of the major browsers, so
 //! a subscription can never be used to make it call an arbitrary address.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 use aes_gcm::{Aes128Gcm, KeyInit, aead::Aead};
@@ -36,7 +37,7 @@ const PUSH_HOSTS: [&str; 6] = [
 
 const RECORD_SIZE: u32 = 4096;
 /// How long a push service keeps a notification for an offline device.
-const TTL_SECS: u32 = 6 * 3600;
+pub(crate) const TTL_SECS: u32 = 6 * 3600;
 
 /// A browser's push subscription (the JSON from `PushSubscription.toJSON()`).
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -135,7 +136,7 @@ impl Vapid {
     }
 
     /// `Authorization` header value for one push service.
-    fn authorization(&self, endpoint: &Url) -> String {
+    pub(crate) fn authorization(&self, endpoint: &Url) -> String {
         let audience = endpoint.origin().ascii_serialization();
         let header = URL_SAFE_NO_PAD.encode(br#"{"typ":"JWT","alg":"ES256"}"#);
         let claims = serde_json::json!({
@@ -208,11 +209,13 @@ pub enum Delivery {
     Failed,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub struct Pusher {
     http: reqwest::Client,
     pub vapid: Vapid,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Pusher {
     pub fn new(vapid: Vapid) -> Self {
         Self {
@@ -263,7 +266,7 @@ impl Pusher {
 
 /// `Topic` lets the push service replace an undelivered notice for the same
 /// room; it allows only 32 URL-safe characters.
-fn topic(tag: &str) -> String {
+pub(crate) fn topic(tag: &str) -> String {
     tag.chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
         .take(32)
