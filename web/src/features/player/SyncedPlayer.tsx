@@ -13,7 +13,7 @@
 //    when already within tolerance).
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { CloudOff, CloudUpload, Lock, Mic, MicOff, Phone, Popcorn, Maximize, Minimize, Pause, Play, RefreshCw, SkipForward, Timer, Volume2 } from 'lucide-react'
+import { CloudOff, CloudUpload, Lock, Maximize, Mic, MicOff, Minimize, MonitorPlay, Pause, Phone, Play, Popcorn, RefreshCw, SkipForward, Timer, Volume2 } from 'lucide-react'
 import type { Playback, QueueItem, SubtitleTrack, UploadView } from '../../realtime/protocol'
 import { useCanControl, useController, useRoom } from '../../room/context'
 import { useToast } from '../../components/Toast'
@@ -26,16 +26,19 @@ import { useMedia } from '../../lib/viewport'
 import {
   CATCH_UP_FROM,
   DRIFT_TOLERANCE,
+  FAR,
+  Follower,
   LIVE_COOLDOWN_MS,
   LIVE_EDGE,
   USER_SEEK_THRESHOLD,
-  catchUpRate,
   decideCorrection,
   detectJump,
   expectedPosition,
+  isHeld,
   fellBehindLive,
   playerErrorMessage,
 } from './syncMath'
+import { isIos } from '../../lib/pwa'
 import { YTState, loadYouTubeApi, type YTPlayer } from './youtubeApi'
 import { FilePlayer } from './filePlayer'
 import { ReactionOverlay, ReactionPicker } from '../reactions/Reactions'
@@ -58,6 +61,8 @@ const DIFFERS_MS = 1500
 const SKIP_BROKEN_MS = 5000
 /** How long after leaving the player a jump made in it may still show. */
 const JUMP_LOAD_MS = 8000
+/** A song that stands still this long is stuck, not just loading. */
+const HELD_MS = 6000
 /** Someone just pressed a button here: the leading player waits for the room's answer. */
 const ANSWER_MS = 1200
 /** A jump the player has not made by then is asked for once more. */
@@ -95,6 +100,8 @@ export interface TheaterProps {
   skipBroken?: boolean
   /** Where the song is on this device, twice a second; `running` is false while it still loads. */
   onHeard?: (seconds: number, playback: Playback, running: boolean) => void
+  /** Unseen and stuck, often behind an ad: someone wants to look. */
+  onLook?: () => void
 }
 
 export function SyncedPlayer({
@@ -112,6 +119,7 @@ export function SyncedPlayer({
   lead = false,
   skipBroken = false,
   onHeard,
+  onLook,
 }: TheaterProps = {}) {
   const t = useT()
   const ctrl = useController()
@@ -120,6 +128,11 @@ export function SyncedPlayer({
   const canControl = useCanControl()
 
   const hostRef = useRef<HTMLDivElement>(null)
+  /** The room plays, but this player's time stands still. */
+  const [held, setHeld] = useState(false)
+  /** Someone pressed start: if it still doesn't play, it wasn't only the browser. */
+  const [tried, setTried] = useState(false)
+  const movedRef = useRef<{ item: string; time: number; at: number } | null>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const ytRef = useRef<YTPlayer | null>(null)
   const fileRef = useRef<FilePlayer | null>(null)
@@ -166,6 +179,10 @@ export function SyncedPlayer({
   const focusedAtRef = useRef(0)
   /** The speed set to catch up with the room (1: normal), and when it last changed. */
   const rateRef = useRef({ rate: 1, at: 0 })
+  /** Keeps this player in step when the room, not this device, sets the pace. */
+  const [follower] = useState(() => new Follower(isIos()))
+  /** Paused because the room's speaker is stuck. */
+  const waitsRef = useRef(false)
   /** Since when a jump of ours is loading; the room is told again once the picture runs. */
   const settlingRef = useRef(0)
   const tapTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -264,12 +281,16 @@ export function SyncedPlayer({
   }
 
   /** Our own jump. Without a sample from before, it is never taken for the user's. */
-  const moveTo = (p: YTPlayer, seconds: number) => {
-    goalRef.current = seconds
-    goalSinceRef.current = Date.now()
-    p.seekTo(seconds, true)
-    sampleRef.current = null
-  }
+  const moveTo = useCallback(
+    (p: YTPlayer, seconds: number) => {
+      follower.moved(Date.now())
+      goalRef.current = seconds
+      goalSinceRef.current = Date.now()
+      p.seekTo(seconds, true)
+      sampleRef.current = null
+    },
+    [follower],
+  )
 
   /** The room now follows this player: a next jump is measured from here. */
   const anchor = useCallback((time: number, playing: boolean) => {
@@ -297,7 +318,8 @@ export function SyncedPlayer({
       }
       return
     }
-    const target = expectedPosition(pb, ctrl.clock.now())
+    // The leading player is the one that holds the room: for itself the clock runs.
+    const target = expectedPosition(leadRef.current ? { ...pb, holds: false } : pb, ctrl.clock.now())
     // The room told us nothing new: the leading player stays where it is.
     const inCharge = leadRef.current && pb.version === followedRef.current
     const news = pb.version !== followedRef.current
@@ -316,6 +338,7 @@ export function SyncedPlayer({
       suppress(2000)
       goalRef.current = target
       goalSinceRef.current = Date.now()
+      follower.moved(Date.now())
       if (pb.status === 'playing') {
         p.loadVideoById({ videoId: source(pb.item), startSeconds: target })
         checkAutoplay()
@@ -345,6 +368,14 @@ export function SyncedPlayer({
       return
     }
     const current = p.getCurrentTime()
+    waitsRef.current = !leadRef.current && isHeld(pb, ctrl.clock.now())
+    if (waitsRef.current) {
+      // Wait at the spot where the speaker will go on.
+      suppress(900)
+      p.pauseVideo()
+      if (Math.abs(current - pb.position) > 0.3) moveTo(p, pb.position)
+      return
+    }
     const last = sampleRef.current
     if (last && pb.status === 'playing' && canControlRef.current && Date.now() - focusedAtRef.current < JUMP_LOAD_MS) {
       // Jumped again before the room answered the first jump: the newest one
@@ -354,7 +385,10 @@ export function SyncedPlayer({
     anchor(current, pb.status === 'playing')
     if (pb.status === 'playing') {
       // While our own jump loads, the room's clock runs ahead of us on purpose.
-      if (!inCharge && Math.abs(current - target) > (settlingRef.current ? USER_SEEK_THRESHOLD : DRIFT_TOLERANCE)) moveTo(p, target)
+      const gap = Math.abs(current - target)
+      // A small gap can wait if this player has only just jumped (the poll below sees to it).
+      const due = gap > FAR || follower.rested(Date.now())
+      if (!inCharge && due && gap > (settlingRef.current ? USER_SEEK_THRESHOLD : DRIFT_TOLERANCE)) moveTo(p, leadRef.current ? target : target + follower.lag)
       if (state !== YTState.PLAYING && state !== YTState.BUFFERING) {
         p.playVideo()
         checkAutoplay()
@@ -371,7 +405,7 @@ export function SyncedPlayer({
       }
     }
     lastCorrectionRef.current = Date.now()
-  }, [ctrl, checkAutoplay, checkLive, goLive, anchor])
+  }, [ctrl, checkAutoplay, checkLive, goLive, anchor, follower, moveTo])
 
   const resync = () => {
     apply()
@@ -578,10 +612,36 @@ export function SyncedPlayer({
       const now = Date.now()
       const time = p.getCurrentTime()
       wasPlayingRef.current = state === YTState.PLAYING
+      if (!leadRef.current && isHeld(pb, ctrl.clock.now())) {
+        waitsRef.current = true
+        movedRef.current = null
+        setHeld(false)
+        onHeard?.(time, pb, false)
+        if (state === YTState.PLAYING) {
+          suppress(900)
+          p.pauseVideo()
+        }
+        return
+      }
+      if (waitsRef.current) {
+        // No word from the speaker any more: go on with the room's clock.
+        waitsRef.current = false
+        apply()
+        return
+      }
+      const moved = movedRef.current
+      const over = !!pb.duration && time >= pb.duration - 2
+      if (pb.status !== 'playing' || over || moved?.item !== pb.item.id || Math.abs(moved.time - time) > 1) {
+        movedRef.current = { item: pb.item.id, time, at: now }
+        setHeld(false)
+      } else if (now - moved.at > HELD_MS) setHeld(true)
       if (pb.status === 'playing' && state !== YTState.ENDED) {
         const goal = goalRef.current
-        // While a jump loads, the player may still tell the old time.
-        const there = goal === null || Math.abs(time - goal) < 2
+        // While a jump loads, the player may still tell the old time. Once it
+        // runs from the new place, that is over, or it would look stuck for good.
+        const since = now - goalSinceRef.current
+        const there = goal === null || (time > goal - 2 && time < goal + since / 1000 + 2)
+        if (state === YTState.PLAYING && (there || since >= 2 * GOAL_MS)) goalRef.current = null
         onHeard?.(there ? time : goal, pb, state === YTState.PLAYING && there)
       }
       if (iframeFocused()) focusedAtRef.current = now
@@ -610,7 +670,7 @@ export function SyncedPlayer({
         }
         // No sound yet: the room and its lyrics wait instead of running ahead.
         const at = Math.max(time, goalRef.current ?? 0)
-        if (expectedPosition(pb, ctrl.clock.now()) - at > 1 && now - lastCorrectionRef.current > HOLD_MS && now - ctrl.controlledAt > ANSWER_MS) {
+        if (expectedPosition({ ...pb, holds: false }, ctrl.clock.now()) - at > 1 && now - lastCorrectionRef.current > HOLD_MS && now - ctrl.controlledAt > ANSWER_MS) {
           toldRef.current = at
           ctrl.control('seek', at, pb.item.id)
           lastCorrectionRef.current = now
@@ -641,7 +701,7 @@ export function SyncedPlayer({
         return
       }
 
-      const behind = expectedPosition(pb, ctrl.clock.now()) - time
+      const behind = expectedPosition(leadRef.current ? { ...pb, holds: false } : pb, ctrl.clock.now()) - time
       if (leadRef.current && pb.status === 'playing') {
         const goal = goalRef.current
         if (goal !== null && Math.abs(time - goal) > USER_SEEK_THRESHOLD && now - goalSinceRef.current < 2 * GOAL_MS) {
@@ -695,24 +755,30 @@ export function SyncedPlayer({
         canControl: canControlRef.current,
         msSinceLastCorrection: now - lastCorrectionRef.current,
       })
+      const running = state === YTState.PLAYING && pb.status === 'playing'
       if (decision.kind === 'user_seek') {
         ctrl.control('seek', decision.to)
         anchor(decision.to, state === YTState.PLAYING)
         lastCorrectionRef.current = now
-      } else if (decision.kind === 'seek') {
+      } else if (decision.kind === 'seek' && (userJumped || !running)) {
         if (userJumped && !canControlRef.current) toast(translate('Only the host can control playback in this room'))
         setRate(p, 1)
         moveTo(p, decision.to)
         suppress(900)
         lastCorrectionRef.current = now
       } else {
-        const running = state === YTState.PLAYING && pb.status === 'playing'
         // YouTube knows only steps of a quarter; a file can do it less noticeably.
-        setRate(p, running ? catchUpRate(behind, p instanceof FilePlayer ? 0.1 : 0.25, rateRef.current.rate) : 1)
+        const next = running ? follower.next(behind, p instanceof FilePlayer ? 0.1 : 0.25, rateRef.current.rate, now) : { rate: 1 }
+        if ('jump' in next) {
+          setRate(p, 1)
+          moveTo(p, expectedPosition(pb, ctrl.clock.now()) + next.jump)
+          suppress(900)
+          lastCorrectionRef.current = now
+        } else setRate(p, next.rate)
       }
     }, POLL_MS)
     return () => clearInterval(id)
-  }, [ready, ctrl, toast, checkLive, goLive, anchor, reportDuration, music, onHeard])
+  }, [ready, ctrl, toast, checkLive, goLive, anchor, reportDuration, music, onHeard, follower, moveTo, apply])
 
   // Back from another app or a locked screen: catch up with the room at once.
   useEffect(() => {
@@ -782,7 +848,7 @@ export function SyncedPlayer({
     const id = setInterval(() => {
       const playing = playbackRef.current?.status === 'playing'
       setBuffering(isFile && playing && !video.paused && (video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA))
-      const stopped = playing && playerRef.current?.getPlayerState() === YTState.PAUSED
+      const stopped = playing && !waitsRef.current && playerRef.current?.getPlayerState() === YTState.PAUSED
       quiet = stopped && document.visibilityState === 'visible' ? quiet + 1 : 0
       if (quiet === 6 && blockedRef.current === 'none') setBlocked('needs_click')
     }, 500)
@@ -815,6 +881,7 @@ export function SyncedPlayer({
     const p = playerRef.current
     if (!p) return
     setBlocked(p.isMuted() ? 'muted' : 'none')
+    setTried(true)
     apply()
     p.playVideo()
   }
@@ -905,6 +972,14 @@ export function SyncedPlayer({
               {music ? t('Start the music') : t('Start watching')}
             </Button>
           )}
+        </div>
+      )}
+      {unseen && onLook && held && (tried || blocked !== 'needs_click') && !videoError && !idle && (
+        <div role="status" className="pop-in ml-auto w-fit">
+          {/* YouTube doesn't tell pages about its ads, so this can only guess. */}
+          <Button size="sm" tone="dark" icon={<MonitorPlay className="size-4" />} onClick={onLook}>
+            {t('Maybe an ad. Show the video')}
+          </Button>
         </div>
       )}
       {videoError && !idle && (
