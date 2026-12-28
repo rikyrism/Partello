@@ -6,20 +6,28 @@
 //! (default quota: 10,000/day), so results are cached and callers are rate
 //! limited per participant.
 
+use std::collections::HashMap;
+#[cfg(not(target_arch = "wasm32"))]
 use std::{
-    collections::HashMap,
     sync::Mutex,
     time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
+#[cfg(not(target_arch = "wasm32"))]
 use url::Url;
 
-use crate::{error::AppError, rate_limit::TokenBucket, youtube};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::rate_limit::TokenBucket;
+use crate::{error::AppError, youtube};
 
+#[cfg(not(target_arch = "wasm32"))]
 const CACHE_TTL: Duration = Duration::from_secs(10 * 60);
+#[cfg(not(target_arch = "wasm32"))]
 const CACHE_CAP: usize = 500;
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_RESULTS: &str = "12";
+#[cfg(not(target_arch = "wasm32"))]
 const PLAYLISTS_PER_DAY: u32 = 200;
 pub const QUERY_MAX_CHARS: usize = 100;
 
@@ -34,6 +42,7 @@ pub struct SearchResult {
     pub is_live: bool,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub struct SearchClient {
     http: reqwest::Client,
     api_key: Option<String>,
@@ -45,6 +54,7 @@ pub struct SearchClient {
     playlists: Mutex<TokenBucket>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl SearchClient {
     pub fn new(api_key: Option<String>, daily_budget: u32) -> Self {
         let per_sec = f64::from(daily_budget.max(1)) / 86_400.0;
@@ -160,6 +170,7 @@ pub struct PlaylistVideo {
     pub channel: String,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl SearchClient {
     /// Up to `max` (≤ 50) embeddable, public, non-live videos of a playlist,
     /// in playlist order. Costs 2 quota units, from its own daily budget.
@@ -246,7 +257,7 @@ struct PlaylistItemDetails {
     video_id: String,
 }
 
-fn parse_playlist_ids(body: &str) -> Result<Vec<String>, AppError> {
+pub(crate) fn parse_playlist_ids(body: &str) -> Result<Vec<String>, AppError> {
     let parsed: PlaylistItemsResponse =
         serde_json::from_str(body).map_err(|_| AppError::Unavailable("YouTube returned something unexpected".into()))?;
     let mut ids: Vec<String> = Vec::new();
@@ -280,7 +291,7 @@ struct VideoStatus {
     privacy: String,
 }
 
-fn parse_playable(body: &str) -> Result<Vec<PlaylistVideo>, AppError> {
+pub(crate) fn parse_playable(body: &str) -> Result<Vec<PlaylistVideo>, AppError> {
     let parsed: StatusVideos =
         serde_json::from_str(body).map_err(|_| AppError::Unavailable("YouTube returned something unexpected".into()))?;
     Ok(parsed
@@ -319,6 +330,7 @@ fn looks_like_a_short(title: &str) -> bool {
     lower.contains("#short") || title.split_whitespace().filter(|w| w.starts_with('#') && w.len() > 1).count() > CHART_MAX_HASHTAGS
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl SearchClient {
     /// Up to `max` videos of YouTube's most-popular chart for `region`,
     /// optionally one video category. Only videos that can play in a room
@@ -384,7 +396,7 @@ struct ChartDetails {
     content_rating: HashMap<String, serde_json::Value>,
 }
 
-fn parse_chart(body: &str) -> Result<Vec<ChartVideo>, AppError> {
+pub(crate) fn parse_chart(body: &str) -> Result<Vec<ChartVideo>, AppError> {
     let parsed: ChartResponse =
         serde_json::from_str(body).map_err(|_| AppError::Unavailable("YouTube returned something unexpected".into()))?;
     Ok(parsed
@@ -461,7 +473,7 @@ struct Snippet {
     live: String,
 }
 
-fn parse_search(body: &str) -> Result<Vec<SearchResult>, AppError> {
+pub(crate) fn parse_search(body: &str) -> Result<Vec<SearchResult>, AppError> {
     let parsed: SearchResponse =
         serde_json::from_str(body).map_err(|_| AppError::Unavailable("YouTube search returned something unexpected".into()))?;
     Ok(parsed
@@ -504,7 +516,7 @@ struct ContentDetails {
     duration: Option<String>,
 }
 
-fn parse_durations(body: &str) -> Result<HashMap<String, Option<u32>>, AppError> {
+pub(crate) fn parse_durations(body: &str) -> Result<HashMap<String, Option<u32>>, AppError> {
     let parsed: VideosResponse = serde_json::from_str(body).map_err(|_| AppError::Unavailable("bad videos response".into()))?;
     Ok(parsed
         .items
