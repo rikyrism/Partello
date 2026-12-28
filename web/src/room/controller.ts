@@ -198,8 +198,13 @@ export class RoomController {
 
   // ------------------------------------------------------------- playback
 
-  control(action: PlaybackAction, position: number): void {
-    this.send({ type: 'playback_control', action, position: Math.max(0, position) })
+  /** With `itemId` it only counts while that item is still on. */
+  /** When this device last told the room to play, pause or jump. */
+  controlledAt = 0
+
+  control(action: PlaybackAction, position: number, itemId?: string): void {
+    this.controlledAt = Date.now()
+    this.send({ type: 'playback_control', action, position: Math.max(0, position), ...(itemId ? { item_id: itemId } : {}) })
   }
 
   /** For people who cannot control playback. */
