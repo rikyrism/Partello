@@ -33,7 +33,7 @@ function save(theme: Theme) {
 
 function apply(theme: Theme) {
   document.documentElement.dataset.theme = theme
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#12142a' : '#ffffff')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#121316' : '#ffffff')
 }
 
 let running: ViewTransition | null = null
