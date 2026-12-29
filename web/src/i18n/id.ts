@@ -258,6 +258,7 @@ export const id: Record<string, string> = {
 
   // ---- player
   'Video player': 'Pemutar video',
+  'That was the last video': 'Videonya sudah habis',
   'Nothing on screen yet': 'Belum ada yang diputar',
   'Paste a YouTube link in the queue and it starts playing for everyone.':
     'Tempel link YouTube di antrean dan video langsung diputar untuk semua orang.',
