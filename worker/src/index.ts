@@ -253,7 +253,7 @@ function secure(res: Response, url: URL): Response {
   const h = out.headers
   h.set(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; " +
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com https://s.ytimg.com; " +
       'frame-src https://www.youtube.com https://www.youtube-nocookie.com; ' +
       "img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; " +
       `connect-src 'self' https://lrclib.net ${url.origin.replace(/^http/, 'ws')}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
