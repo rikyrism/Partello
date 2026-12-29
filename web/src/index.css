@@ -844,41 +844,290 @@
     transform: rotate(11deg);
   }
 }
-.act-sad {
-  animation: act-sad 5s ease-in-out infinite;
+/* The last popcorn, one 9 s loop: the cat eyes it, takes it, and looks straight
+   ahead with full cheeks while blue looks around, then into the bucket. */
+.act-robbed {
+  animation: act-robbed 9s ease-in-out infinite;
 }
-@keyframes act-sad {
+@keyframes act-robbed {
   0%,
-  45%,
+  30%,
+  86%,
   100% {
     transform: none;
   }
+  /* What was that? */
+  34%,
+  43% {
+    transform: rotate(7deg);
+  }
   /* Looks into the bucket … nothing. */
-  12%,
-  34% {
-    transform: translateY(3px) rotate(6deg);
+  50%,
+  60% {
+    transform: translateY(3px) rotate(-3deg);
+  }
+  66%,
+  80% {
+    transform: translateY(1px);
+  }
+}
+.act-robbed .friend-eyes {
+  animation: robbed-look 9s ease-in-out infinite;
+}
+@keyframes robbed-look {
+  0%,
+  7%,
+  9%,
+  30%,
+  86%,
+  91%,
+  93%,
+  100% {
+    transform: none;
+  }
+  8%,
+  92% {
+    transform: scaleY(0.1);
+  }
+  34%,
+  43% {
+    transform: translate(3px, 1px);
+  }
+  50%,
+  80% {
+    transform: translate(1px, 3px);
   }
 }
 .bucket-shake {
   transform-origin: 50% 50%;
-  animation: bucket-shake 5s ease-in-out infinite;
+  animation: bucket-shake 9s ease-in-out infinite;
 }
 @keyframes bucket-shake {
   0%,
-  52%,
-  72%,
+  62%,
+  77%,
   100% {
     transform: none;
   }
-  55%,
-  61%,
-  67% {
+  64%,
+  69%,
+  74% {
     transform: rotate(-13deg);
   }
+  66.5%,
+  71.5% {
+    transform: rotate(13deg);
+  }
+}
+.cat-steal {
+  transform-origin: 50% 100%;
+  animation: cat-lean 9s ease-in-out infinite;
+}
+@keyframes cat-lean {
+  0%,
+  11%,
+  29%,
+  100% {
+    transform: none;
+  }
+  18%,
+  22% {
+    transform: translateX(5px) rotate(7deg);
+  }
+}
+.cat-steal .cat-head {
+  animation: cat-innocent 9s ease-in-out infinite;
+}
+@keyframes cat-innocent {
+  0%,
+  4%,
+  92%,
+  100% {
+    transform: none;
+  }
+  /* Eyes the bucket, then checks whether blue is looking. */
+  7%,
+  10% {
+    transform: translate(2px, 1px) rotate(10deg);
+  }
+  13% {
+    transform: translate(1px, -2px) rotate(2deg);
+  }
+  19%,
+  22% {
+    transform: translate(1px, 0) rotate(5deg);
+  }
+  27% {
+    transform: translateY(1px);
+  }
+  /* Who, me? Nose up, not moving. */
+  32%,
+  46% {
+    transform: translateY(-2px) rotate(-7deg);
+  }
+  /* Nobody looks: chews. */
+  52%,
   58%,
   64%,
   70% {
-    transform: rotate(13deg);
+    transform: translateY(0) scale(1.03, 0.95);
+  }
+  55%,
+  61%,
+  67%,
+  73% {
+    transform: translateY(-1px) scale(0.98, 1.03);
+  }
+  79% {
+    transform: translateY(1px) scale(1.02, 0.96);
+  }
+}
+.cat-steal .cat-eyes {
+  animation: cat-sideways 9s ease-in-out infinite;
+}
+@keyframes cat-sideways {
+  0%,
+  4%,
+  26%,
+  48%,
+  84%,
+  88%,
+  100% {
+    transform: none;
+  }
+  7%,
+  11%,
+  18%,
+  22% {
+    transform: translate(3px, 1px);
+  }
+  13%,
+  15% {
+    transform: translate(3px, -2px);
+  }
+  32%,
+  38%,
+  46% {
+    transform: translate(-3px, -1px);
+  }
+  /* A quick look back. */
+  40%,
+  43% {
+    transform: translate(3px, 0);
+  }
+  86% {
+    transform: scaleY(0.1);
+  }
+}
+/* Sitting, the paw is short; reaching out, a long one takes its place. */
+.cat-steal .cat-paw {
+  animation: cat-paw-away 9s infinite;
+}
+@keyframes cat-paw-away {
+  0%,
+  13.9%,
+  30%,
+  100% {
+    opacity: 1;
+  }
+  14%,
+  29.9% {
+    opacity: 0;
+  }
+}
+.cat-reach {
+  opacity: 0;
+  transform-origin: 50% 0;
+  animation: cat-reach 9s ease-in-out infinite;
+}
+@keyframes cat-reach {
+  0%,
+  13.9% {
+    opacity: 0;
+    transform: scaleY(0.6);
+  }
+  14% {
+    opacity: 1;
+    transform: scaleY(0.6);
+  }
+  19%,
+  20.5% {
+    opacity: 1;
+    transform: rotate(-126deg);
+  }
+  25%,
+  26.5% {
+    opacity: 1;
+    transform: rotate(-172deg) scaleY(0.6);
+  }
+  29.9% {
+    opacity: 1;
+    transform: scaleY(0.6);
+  }
+  30%,
+  100% {
+    opacity: 0;
+    transform: scaleY(0.6);
+  }
+}
+.cat-cheek {
+  transform: scale(0);
+  transform-origin: 50% 50%;
+  animation: cat-cheek 9s ease-in-out infinite;
+}
+@keyframes cat-cheek {
+  0%,
+  26%,
+  82%,
+  100% {
+    transform: scale(0);
+  }
+  29%,
+  50%,
+  56%,
+  62%,
+  68% {
+    transform: none;
+  }
+  53%,
+  59%,
+  65%,
+  71% {
+    transform: scale(0.85);
+  }
+}
+.corn-stolen {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: corn-stolen 9s ease-in-out infinite;
+}
+@keyframes corn-stolen {
+  0%,
+  20% {
+    opacity: 1;
+    transform: none;
+  }
+  25% {
+    opacity: 1;
+    transform: translate(33px, 9px);
+  }
+  26.5% {
+    opacity: 0;
+    transform: translate(35px, 10px) scale(0.5);
+  }
+  /* One more turns up, for the next round. */
+  93% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  96% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  98%,
+  100% {
+    opacity: 1;
+    transform: none;
   }
 }
 .typing {
