@@ -81,7 +81,9 @@ impl Playback {
         if !self.has_item() {
             return false;
         }
-        self.position = self.clamp(position);
+        // Played again after the end: from the start, or it would end at once.
+        let again = self.status == PlayStatus::Ended && self.duration.is_none_or(|d| position > d - 2.0);
+        self.position = if again { 0.0 } else { self.clamp(position) };
         self.status = PlayStatus::Playing;
         self.bump(now);
         true
@@ -175,6 +177,21 @@ mod tests {
             subtitle_url: None,
             subtitle_tracks: Vec::new(),
         }
+    }
+
+    #[test]
+    fn play_after_the_end_starts_over() {
+        let mut p = Playback::new(0);
+        p.load(item(), true, 0);
+        p.set_duration(200.0);
+        p.finish(200_000);
+        assert!(p.play(200.0, 210_000));
+        assert_eq!((p.status, p.position), (PlayStatus::Playing, 0.0));
+        p.finish(410_000);
+        p.play(50.0, 420_000);
+        assert_eq!(p.position, 50.0, "a chosen moment is kept");
+        p.play(199.5, 430_000);
+        assert_eq!(p.position, 199.5, "only after the end");
     }
 
     #[test]
