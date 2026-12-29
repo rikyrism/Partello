@@ -686,10 +686,8 @@ export const zh: Record<string, string> = {
   'Type your name': '输入你的名字',
   Light: '浅色',
   Dark: '深色',
-  Automatic: '自动',
   'On this device': '此设备',
   Theme: '主题',
-  'Theme: automatic': '主题：自动',
   'Theme: light': '主题：浅色',
   'Theme: dark': '主题：深色',
   // ---- landing: own videos
