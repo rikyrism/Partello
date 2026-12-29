@@ -15,6 +15,9 @@
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
+    "@mediabunny/ac3": "1.66.8",
+    "@mediabunny/dts": "1.66.8",
+    "@mediabunny/truehd": "1.66.8",
     "@tanstack/react-query": "^5.105.0",
     "livekit-client": "^2.23.0",
     "lucide-react": "^1.62.0",
