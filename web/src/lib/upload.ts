@@ -9,6 +9,8 @@ import { translate } from '../i18n'
 
 /** Extensions the server accepts; browsers play these everywhere. */
 export const UPLOAD_ACCEPT = '.mp4,.m4v,.webm,video/mp4,video/webm'
+/** An MKV becomes an MP4 in the browser first (see mkv.ts). */
+export const MKV_ACCEPT = `${UPLOAD_ACCEPT},.mkv,video/x-matroska`
 /** With merging on the server, these too (they are put into MP4 first). */
 export const MERGE_VIDEO_ACCEPT = `${UPLOAD_ACCEPT},.mkv,.mov,.m4s,.flv,.ts`
 export const MERGE_AUDIO_ACCEPT = '.mp3,.m4a,.aac,.ogg,.opus,.mp4,.m4s,audio/*'
