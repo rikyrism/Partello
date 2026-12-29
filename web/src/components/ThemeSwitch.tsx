@@ -21,7 +21,7 @@ export function ThemePicker() {
           key={id}
           type="button"
           aria-pressed={choice === id}
-          onClick={() => setChoice(id)}
+          onClick={(e) => setChoice(id, e.currentTarget)}
           className={cx(
             'inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-small font-semibold transition-colors',
             choice === id ? 'bg-panel text-room-ink shadow-soft' : 'text-room-muted hover:text-room-ink',
@@ -44,7 +44,7 @@ export function ThemeSwitch({ className }: { className?: string }) {
   return (
     <button
       type="button"
-      onClick={() => setChoice(ORDER[(ORDER.indexOf(choice) + 1) % ORDER.length]!)}
+      onClick={(e) => setChoice(ORDER[(ORDER.indexOf(choice) + 1) % ORDER.length]!, e.currentTarget)}
       aria-label={label}
       title={label}
       className={cx(
