@@ -624,7 +624,7 @@ export const zh: Record<string, string> = {
   "Notifications from this browser aren't supported": '不支持此浏览器的通知',
 
   // ---- uploaded videos and the volume booster
-  'Upload a video file (MP4 or WebM)': '上传视频文件（MP4 或 WebM）',
+  'Upload a video file (MP4, WebM or MKV)': '上传视频文件（MP4、WebM 或 MKV）',
   'Uploading {pct}% · {sent} of {total} MB': '正在上传 {pct}% · {sent} / {total} MB',
   'Cancel upload': '取消上传',
   'Upload failed': '上传失败',
@@ -710,7 +710,12 @@ export const zh: Record<string, string> = {
   'Converting runs on the server and can take a while for a long film.': '转换在服务器上进行，长电影可能需要较长时间。',
   'Files stay unlisted and are deleted after {hours} hours.': '文件不公开，{hours} 小时后自动删除。',
   'Some browsers may not play this file. MP4 with H.264 and AAC works everywhere.': '部分浏览器可能无法播放此文件。H.264 + AAC 的 MP4 到处都能播放。',
-  'MP4 or WebM': 'MP4 或 WebM',
+  'Turning the MKV into an MP4 on this device… {pct}%': '正在此设备上将 MKV 转为 MP4… {pct}%',
+  'This device has too little free space to prepare the video.': '此设备的可用空间不足，无法处理该视频。',
+  'This browser cannot prepare such a large MKV. Try Chrome on a computer, or an MP4.': '此浏览器无法处理这么大的 MKV。请在电脑上使用 Chrome，或改用 MP4。',
+  'The sound in this MKV is in a format browsers cannot read. Convert the video to MP4 with AAC sound first.': '浏览器无法读取此 MKV 的音频格式。请先将视频转为带 AAC 音频的 MP4。',
+  'This MKV cannot be put into an MP4. Convert it to MP4 with H.264 first.': '此 MKV 无法转为 MP4。请先转换为 H.264 编码的 MP4。',
+  'MP4, WebM or MKV': 'MP4、WebM 或 MKV',
   'Everyone watches the live moment': '大家都在看直播的此刻',
   'This is a live stream, so everyone stays at the live moment': '这是直播，所以大家都停留在直播的此刻',
   'Friends on slower internet may keep buffering.': '网速较慢的朋友可能会频繁缓冲。',
