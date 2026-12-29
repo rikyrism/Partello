@@ -59,21 +59,21 @@
 }
 
 /*
-  Dark theme: a soft midnight blue, never pure black. Chosen in the theme
-  switch, or followed from the system when the switch is on "automatic".
+  Dark theme: a neutral graphite, never pure black, so covers, video and the
+  one blue carry the colour. Chosen in the theme switch.
   Same roles, new values; the doodles keep their fixed ink outlines.
 */
 @layer theme {
   :root[data-theme='dark'] {
     color-scheme: dark;
-    --color-paper: #12142a;
-    --color-surface: #181b36;
-    --color-ink: #eef0ff;
-    --color-muted: #a6acca;
-    --color-line: #2a2e52;
+    --color-paper: #121316;
+    --color-surface: #191a1e;
+    --color-ink: #f1f2f4;
+    --color-muted: #a9adb6;
+    --color-line: #2c2e34;
     --color-brand: #4664ff;
     --color-brand-deep: #5b77ff;
-    --color-brand-soft: #232b60;
+    --color-brand-soft: #252b47;
     --color-brand-ink: #c7d0ff;
     --color-sun-soft: #3a3120;
     --color-sun-ink: #ffd36b;
@@ -82,13 +82,13 @@
     --color-danger: #ef5a5f;
     --color-danger-soft: #3f1d25;
     --color-danger-ink: #ffb3b6;
-    --color-room: #0f1126;
-    --color-panel: #171a34;
-    --color-raised: #21254a;
-    --color-room-line: #2d3158;
-    --color-room-ink: #eef0ff;
-    --color-room-muted: #a6acca;
-    --color-stage: #07081a;
+    --color-room: #0f1012;
+    --color-panel: #18191c;
+    --color-raised: #25272c;
+    --color-room-line: #303238;
+    --color-room-ink: #f1f2f4;
+    --color-room-muted: #a9adb6;
+    --color-stage: #08090a;
     --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px rgb(0 0 0 / 0.25);
     --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
     --shadow-pop: 0 4px 8px rgb(0 0 0 / 0.35), 0 24px 48px rgb(0 0 0 / 0.45);
@@ -1812,6 +1812,13 @@ video::cue {
   aspect-ratio: 1;
   background: #14151f;
   box-shadow: 0 0.75rem 2rem rgb(20 23 43 / 0.25);
+}
+/* On graphite the record needs an edge of its own. */
+:root[data-theme='dark'] .jam-record {
+  background: #0b0c0e;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 0.75rem 2rem rgb(0 0 0 / 0.4);
 }
 .jam-grooves {
   background:
