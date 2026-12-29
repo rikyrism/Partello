@@ -789,6 +789,7 @@ export const id: Record<string, string> = {
   'Keep watching in other apps': 'Tetap nonton di aplikasi lain',
   'The small window did not open. Start the film first, then try again.': 'Jendela kecil tidak terbuka. Putar filmnya dulu, lalu coba lagi.',
   'The film can go on in a small window while you use other apps.': 'Film bisa tetap jalan di jendela kecil saat Anda membuka aplikasi lain.',
+  'Phones stop YouTube when you open another app. It goes on from where it stopped.': 'HP menghentikan YouTube saat Anda membuka aplikasi lain. Sekarang lanjut dari tempat berhenti.',
   'Open small window': 'Buka jendela kecil',
   'Play on a TV (AirPlay)': 'Putar di TV (AirPlay)',
   'Count down 3-2-1 together': 'Hitung mundur 3-2-1 bareng',
