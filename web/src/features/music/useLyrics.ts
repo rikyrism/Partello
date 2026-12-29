@@ -4,7 +4,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { QueueItem } from '../../realtime/protocol'
-import { bestMatch, parseLrc, songOf, type LyricLine, type LyricsMatch, type Song } from './song'
+import { bestMatch, parseLrc, parseTimedWords, songOf, type LyricLine, type LyricsMatch, type Song } from './song'
 
 const API = 'https://lrclib.net/api/search?'
 
@@ -39,7 +39,8 @@ export function useLyrics(item: QueueItem | null, duration: number | null): Lyri
   const found = useMemo(() => {
     if (!query.data || title == null) return null
     const match = bestMatch(query.data, { title, artist: artist ?? '' }, duration)
-    const parsed = match?.syncedLyrics ? parseLrc(match.syncedLyrics) : []
+    const timed = match?.hasWordSync && match.lyricsfile ? parseTimedWords(match.lyricsfile) : []
+    const parsed = timed.length ? timed : match?.syncedLyrics ? parseLrc(match.syncedLyrics) : []
     return parsed.some((l) => l.text) ? { lines: parsed, length: match!.duration } : null
   }, [query.data, title, artist, duration])
   if (found) return { status: 'found', ...found }
