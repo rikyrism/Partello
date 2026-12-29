@@ -897,20 +897,23 @@ export function SyncedPlayer({
   })
   const boost = useBoost(fileRef)
   const idle = !playback?.item || playback.status === 'idle'
+  const ended = !idle && !music && playback.status === 'ended'
+  // Nothing left to watch: the friends come back instead of YouTube's last frame.
+  const empty = idle || ended
   // Phones keep the screen on while the room is playing.
   useWakeLock(playback?.status === 'playing')
 
   return (
     <section
       aria-label={t('Video player')}
-      className={cx('flex flex-col', fill && 'min-h-0 flex-1', !fill && (idle ? 'bg-brand-soft' : 'bg-black'))}
+      className={cx('flex flex-col', fill && 'min-h-0 flex-1', !fill && (empty ? 'bg-brand-soft' : 'bg-black'))}
     >
       <div
         inert={unseen}
         className={cx(unseen && 'jam-picture', 'relative mx-auto w-full overflow-hidden bg-black', fill ? 'min-h-0 flex-1' : cx('aspect-video', videoClassName))}
         style={fill ? undefined : videoStyle}
       >
-        <div ref={hostRef} className={cx('absolute inset-0 [&>iframe]:size-full', (idle || isFile) && 'invisible')} />
+        <div ref={hostRef} className={cx('absolute inset-0 [&>iframe]:size-full', (empty || isFile) && 'invisible')} />
         <video
           ref={videoRef}
           // Touch screens have our bar right below; two sets of buttons only confuse.
@@ -919,17 +922,17 @@ export function SyncedPlayer({
           playsInline
           preload="auto"
           aria-label={playback?.item?.title}
-          className={cx('absolute inset-0 size-full bg-black', (idle || !isFile) && 'invisible')}
+          className={cx('absolute inset-0 size-full bg-black', (empty || !isFile) && 'invisible')}
         >
           {/* Each viewer picks a language (or none) with the player's CC button. */}
           {isFile && playback?.item && <SubtitleTracks item={playback.item} />}
         </video>
-        {buffering && !idle && !playback?.waiting && (
+        {buffering && !empty && !playback?.waiting && (
           <span role="status" aria-label={t('Loading the video')} className="pointer-events-none absolute inset-0 grid place-items-center text-white">
             <Spinner className="size-10" />
           </span>
         )}
-        {idle && !music && <EmptyStage canAdd />}
+        {empty && !music && <EmptyStage canAdd ended={ended} />}
         {!music && <ReactionOverlay />}
         <CountdownOverlay />
         {playback?.waiting && (
@@ -954,7 +957,7 @@ export function SyncedPlayer({
           </div>
         )}
       </div>
-      {blocked !== 'none' && !idle && (
+      {blocked !== 'none' && !empty && (
         <div className="flex flex-wrap items-center gap-3 bg-brand px-4 py-2.5 text-white" role="status">
           <span className="flex-1 text-[0.9375rem]">
             {blocked === 'muted'
@@ -982,7 +985,7 @@ export function SyncedPlayer({
           </Button>
         </div>
       )}
-      {videoError && !idle && (
+      {videoError && !empty && (
         <div className="flex flex-wrap items-center gap-3 bg-danger-soft px-4 py-2.5 font-medium text-danger-ink" role="alert">
           <span className="flex-1 text-[0.9375rem]">{videoError}</span>
           {canControl ? (
@@ -1116,13 +1119,13 @@ function BoostButton({ boost, step }: { boost: number; step: () => void }) {
   )
 }
 
-function EmptyStage({ canAdd }: { canAdd: boolean }) {
+function EmptyStage({ canAdd, ended }: { canAdd: boolean; ended: boolean }) {
   const t = useT()
   const uploads = useRoom((s) => !!s.limits?.uploads)
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-brand-soft p-6 text-center text-room-ink sm:p-10">
       <CouchFriends className="w-[clamp(8rem,22%,15rem)]" />
-      <p className="display mt-3 text-[clamp(1.375rem,3vw,2.25rem)]">{t('Nothing on screen yet')}</p>
+      <p className="display mt-3 text-[clamp(1.375rem,3vw,2.25rem)]">{ended ? t('That was the last video') : t('Nothing on screen yet')}</p>
       {canAdd && (
         <p className="max-w-md text-room-muted">
           {uploads
