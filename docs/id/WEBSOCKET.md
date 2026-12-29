@@ -47,6 +47,7 @@ Setiap frame adalah objek JSON dengan field `type`. Tipe Rust ada di `server/src
 | `queue_move` | `item_id`, `to_index` | Host, orang yang diberi kontrol, atau semua orang jika `order_mode = everyone` |
 | `queue_skip` | – | Pengontrol playback |
 | `skip_vote` | `item_id`, `vote` (bool) | Siapa pun; `vote: false` menarik vote. Diabaikan jika `item_id` bukan lagi video yang sedang diputar. Video dilewati pada `floor(n/2)+1` vote dari `n` peserta yang tersambung |
+| `subtitle_shift` | `item_id`, `seconds` (±600) | Hanya host; menampilkan subtitle upload yang sedang diputar sekian detik lebih lambat (negatif: lebih cepat) untuk semua orang. Menghasilkan `playback_changed` dengan `subtitle_shift` baru dan `version` yang sama. Diabaikan jika yang diputar sudah lain atau tidak punya subtitle |
 | `start_countdown` | – | Pengontrol playback, saat video sedang diputar atau di-pause (selain itu `conflict`). Mem-pause di posisi saat ini, lalu `countdown`; video diputar untuk semua orang 3 detik kemudian. Lihat `countdown` di bawah |
 | `react` | `emoji` | Hanya salah satu dari 😂 🔥 😱 ❤️ 👏 😭 🤯 👀; selain itu `validation_failed` |
 | `playback_ask` | `action`: `pause`/`play`/`control` | Untuk orang yang tidak bisa mengontrol playback: meminta host menjeda, memutar, atau memberi akses kontrol. Host menerima `playback_asked`. Diabaikan jika tidak ada yang perlu diminta; `conflict` jika host sedang tidak ada |
@@ -59,7 +60,7 @@ Setiap frame adalah objek JSON dengan field `type`. Tipe Rust ada di `server/src
 | `kick` | `participant_id` | Hanya host; peserta dikeluarkan, sesinya dicabut, tab-nya ditutup dengan `4003` |
 | `leave` | – | Keluar segera; sesi dicabut |
 
-Rate limit per peserta (tetap berlaku setelah reconnect) (token bucket): umum 30/detik, playback 4/detik (`playback_control`, `queue_play`, `queue_skip`, `queue_move`, `skip_vote`, `start_countdown`, `queue_remove`, `queue_restore`), antrean 0,5/detik dengan burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`), reaksi 3/detik dengan burst 10, `playback_ask` sekali per 10 detik dengan burst 2, signaling 60/detik (burst 300, terpisah dari anggaran umum). Satu sesi maksimal 3 koneksi. Pelanggaran dibalas `error` dengan `code: "rate_limited"`.
+Rate limit per peserta (tetap berlaku setelah reconnect) (token bucket): umum 30/detik, playback 4/detik (`playback_control`, `subtitle_shift`, `queue_play`, `queue_skip`, `queue_move`, `skip_vote`, `start_countdown`, `queue_remove`, `queue_restore`), antrean 0,5/detik dengan burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`), reaksi 3/detik dengan burst 10, `playback_ask` sekali per 10 detik dengan burst 2, signaling 60/detik (burst 300, terpisah dari anggaran umum). Satu sesi maksimal 3 koneksi. Pelanggaran dibalas `error` dengan `code: "rate_limited"`.
 
 Timestamp di chat dan tombol 📌 tidak butuh apa pun dari protokol: "📌 12:45" adalah `chat_send` biasa, dan mengklik waktu di chat mengirim seek `playback_control` biasa (ditolak seperti biasa untuk orang yang tidak boleh mengontrol playback).
 
@@ -97,7 +98,8 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
 // playback
 { "item": QueueItem | null, "status": "idle|playing|paused|ended",
   "position": 12.5, "updated_at": 1793113547445, "version": 7, "duration": 634 | null,
-  "waiting": true /* hanya selama room menunggu sisa upload; lanjut sendiri */ }
+  "waiting": true /* hanya selama room menunggu sisa upload; lanjut sendiri */,
+  "subtitle_shift": -1.5 /* detik subtitle tampil lebih lambat; tidak ada jika 0 */ }
 
 // queue item
 { "id": "uuid", "video_id": "aqz-KE-bpKQ", "title": "…", "author": "Blender",

@@ -538,6 +538,35 @@ fn upload_item(n: u8, by: Uuid) -> (Uuid, QueueItem) {
 }
 
 #[test]
+fn the_host_moves_subtitles_for_everyone() {
+    let mut r = room(4);
+    let host = join(&mut r, "Host", true);
+    let guest = join(&mut r, "Guest", false);
+    let (_, mut film) = upload_item(1, host);
+    film.subtitle_url = Some("/api/media/film.vtt".into());
+    let on = film.id;
+    r.queue_add(host, film, 0).unwrap();
+    let (version, updated) = (r.playback.version, r.playback.updated_at);
+
+    assert!(r.subtitle_shift(guest, on, 1.0, 1_000).is_err());
+    assert!(r.subtitle_shift(host, on, f64::NAN, 1_000).is_err());
+    assert!(r.subtitle_shift(host, on, 601.0, 1_000).is_err());
+    assert!(
+        r.subtitle_shift(host, Uuid::new_v4(), 1.0, 1_000).unwrap().is_empty(),
+        "another film"
+    );
+    assert_eq!(kinds(&r.subtitle_shift(host, on, -1.25, 1_000).unwrap()), ["playback_changed"]);
+    assert_eq!(r.playback.subtitle_shift, -1.25);
+    // The film itself goes on as before.
+    assert_eq!((r.playback.version, r.playback.updated_at), (version, updated));
+
+    // The next one starts with its own timing.
+    r.queue_add(host, item(2, host), 2_000).unwrap();
+    r.queue_skip(host, 3_000).unwrap();
+    assert_eq!(r.playback.subtitle_shift, 0.0);
+}
+
+#[test]
 fn room_waits_for_an_upload_and_goes_on_by_itself() {
     let mut r = room(4);
     let a = join(&mut r, "A", false);

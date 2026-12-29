@@ -329,6 +329,7 @@ impl Room {
             ClientEvent::PlaybackControl { action, position, .. } => s.playback_control_within(pid, action, position, arrived, now)?,
             ClientEvent::PlaybackDuration { item_id, duration } => s.playback_duration(pid, item_id, duration, now)?,
             ClientEvent::PlaybackEnded { item_id } => s.playback_ended(pid, item_id, now)?,
+            ClientEvent::SubtitleShift { item_id, seconds } => s.subtitle_shift(pid, item_id, seconds, now)?,
             ClientEvent::QueueRemove { item_id } => s.queue_remove(pid, item_id, now)?,
             ClientEvent::QueueRestore { item_id } => s.queue_restore(pid, item_id, now)?,
             ClientEvent::QueuePlay { item_id } => s.queue_play(pid, item_id, now)?,

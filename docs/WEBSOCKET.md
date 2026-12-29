@@ -47,6 +47,7 @@ Every frame is a JSON object with a `type` field. The Rust types live in `server
 | `queue_move` | `item_id`, `to_index` | Host, people given control, or everyone if `order_mode = everyone` |
 | `queue_skip` | – | Playback controller |
 | `skip_vote` | `item_id`, `vote` (bool) | Anyone; `vote: false` takes the vote back. Ignored if `item_id` is no longer the current video. Skips at `floor(n/2)+1` votes from the `n` connected participants |
+| `subtitle_shift` | `item_id`, `seconds` (±600) | Host only; shows the subtitles of the current upload that much later (negative: earlier) for everyone. Causes `playback_changed` with the new `subtitle_shift` and the same `version`. Ignored when something else is on or it has no subtitles |
 | `start_countdown` | – | Playback controller, while a video is playing or paused (otherwise `conflict`). Pauses at the current position, then `countdown`; the video plays for everyone 3 seconds later. See `countdown` below |
 | `react` | `emoji` | Only one of 😂 🔥 😱 ❤️ 👏 😭 🤯 👀; anything else is `validation_failed` |
 | `playback_ask` | `action`: `pause`/`play`/`control` | For people who cannot control playback: asks the host to pause, to play, or for control. The host gets `playback_asked`. Ignored when there is nothing to ask for; `conflict` when the host is away |
@@ -59,7 +60,7 @@ Every frame is a JSON object with a `type` field. The Rust types live in `server
 | `kick` | `participant_id` | Host only; the participant is removed, their session revoked, their tabs closed with `4003` |
 | `leave` | – | Leave immediately; the session is revoked |
 
-Per-participant rate limits (they survive a reconnect) (token bucket): general 30/second, playback 4/second (`playback_control`, `queue_play`, `queue_skip`, `queue_move`, `skip_vote`, `start_countdown`, `queue_remove`, `queue_restore`), queue 0.5/second with burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`), reactions 3/second with burst 10, `playback_ask` one in 10 seconds with burst 2, signaling 60/second (burst 300, separate from the general budget). One session has at most 3 connections. Violations are answered with `error` with `code: "rate_limited"`.
+Per-participant rate limits (they survive a reconnect) (token bucket): general 30/second, playback 4/second (`playback_control`, `subtitle_shift`, `queue_play`, `queue_skip`, `queue_move`, `skip_vote`, `start_countdown`, `queue_remove`, `queue_restore`), queue 0.5/second with burst 5 (`queue_add`, `queue_add_playlist`, `queue_add_upload`), reactions 3/second with burst 10, `playback_ask` one in 10 seconds with burst 2, signaling 60/second (burst 300, separate from the general budget). One session has at most 3 connections. Violations are answered with `error` with `code: "rate_limited"`.
 
 Chat timestamps and the 📌 button need nothing extra from the protocol: "📌 12:45" is an ordinary `chat_send`, and clicking a time in the chat sends an ordinary `playback_control` seek (refused as usual for people who cannot control playback).
 
@@ -97,7 +98,8 @@ A participant who loses all their connections is automatically taken out of the 
 // playback
 { "item": QueueItem | null, "status": "idle|playing|paused|ended",
   "position": 12.5, "updated_at": 1793113547445, "version": 7, "duration": 634 | null,
-  "waiting": true /* only while the room waits for the rest of an upload; it goes on by itself */ }
+  "waiting": true /* only while the room waits for the rest of an upload; it goes on by itself */,
+  "subtitle_shift": -1.5 /* seconds the subtitles show later; absent when 0 */ }
 
 // queue item
 { "id": "uuid", "video_id": "aqz-KE-bpKQ", "title": "…", "author": "Blender",

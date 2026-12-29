@@ -77,6 +77,7 @@ export class EventLimits {
       case 'skip_vote':
       case 'start_countdown':
       case 'playback_control':
+      case 'subtitle_shift':
       case 'queue_play':
       case 'queue_move':
       case 'queue_skip':

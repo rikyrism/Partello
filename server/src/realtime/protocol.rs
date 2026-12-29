@@ -132,6 +132,11 @@ pub enum ClientEvent {
         item_id: Uuid,
         vote: bool,
     },
+    /// The host moves the subtitles in time for everyone (positive: later).
+    SubtitleShift {
+        item_id: Uuid,
+        seconds: f64,
+    },
     /// Pause, count down 3-2-1 for everyone, then play.
     StartCountdown,
     Leave,
@@ -165,6 +170,7 @@ impl ClientEvent {
             ClientEvent::PlaybackAsk { .. } => "playback_ask",
             ClientEvent::GrantControl { .. } => "grant_control",
             ClientEvent::SkipVote { .. } => "skip_vote",
+            ClientEvent::SubtitleShift { .. } => "subtitle_shift",
             ClientEvent::StartCountdown => "start_countdown",
             ClientEvent::Leave => "leave",
         }

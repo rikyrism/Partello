@@ -135,6 +135,7 @@ impl Limits {
             ClientEvent::PlaybackAsk { .. } => self.ask.try_take(),
             ClientEvent::SkipVote { .. } | ClientEvent::StartCountdown => self.playback.try_take(),
             ClientEvent::PlaybackControl { .. }
+            | ClientEvent::SubtitleShift { .. }
             | ClientEvent::QueuePlay { .. }
             | ClientEvent::QueueSkip
             | ClientEvent::QueueRemove { .. }

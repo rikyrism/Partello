@@ -39,6 +39,13 @@ pub struct Playback {
     /// room caught up with it; it continues by itself.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waiting: bool,
+    /// Seconds the subtitles of this item show later (negative: earlier).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub subtitle_shift: f64,
+}
+
+fn is_zero(n: &f64) -> bool {
+    *n == 0.0
 }
 
 impl Playback {
@@ -51,6 +58,7 @@ impl Playback {
             version: 0,
             duration: None,
             waiting: false,
+            subtitle_shift: 0.0,
         }
     }
 
@@ -116,6 +124,7 @@ impl Playback {
         self.position = item.start.map(f64::from).unwrap_or(0.0);
         self.item = Some(item);
         self.duration = None;
+        self.subtitle_shift = 0.0;
         self.status = if autoplay { PlayStatus::Playing } else { PlayStatus::Paused };
         self.bump(now);
     }
@@ -130,6 +139,7 @@ impl Playback {
     pub fn clear(&mut self, now: i64) {
         self.item = None;
         self.duration = None;
+        self.subtitle_shift = 0.0;
         self.position = 0.0;
         self.status = PlayStatus::Idle;
         self.bump(now);

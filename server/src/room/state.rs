@@ -134,6 +134,8 @@ pub struct RoomState {
     handed_off_from: Option<Uuid>,
 }
 
+/// Furthest the subtitles can be moved (seconds).
+const SUBTITLE_SHIFT_MAX: f64 = 600.0;
 const ONLY_HOST_PLAYBACK: &str = "Only the host can control playback in this room";
 
 impl RoomState {
@@ -870,6 +872,27 @@ impl RoomState {
             }
         }
         Ok(Vec::new())
+    }
+
+    /// Moves the subtitles in time for everyone. Time itself goes on unchanged,
+    /// so the playback version stays.
+    pub fn subtitle_shift(&mut self, actor: Uuid, item_id: Uuid, seconds: f64, now: i64) -> Result<Effects, AppError> {
+        if !self.require(actor)?.info.is_host {
+            return Err(AppError::forbidden("Only the host can change the subtitle timing"));
+        }
+        if !seconds.is_finite() || seconds.abs() > SUBTITLE_SHIFT_MAX {
+            return Err(AppError::validation("Shift by at most 600 seconds"));
+        }
+        let has_subtitles = self
+            .playback
+            .item
+            .as_ref()
+            .is_some_and(|i| i.id == item_id && i.subtitle_url.is_some());
+        if !has_subtitles || self.playback.subtitle_shift == seconds {
+            return Ok(Vec::new());
+        }
+        self.playback.subtitle_shift = seconds;
+        Ok(vec![self.playback_changed(Some(actor), now)])
     }
 
     /// A client's player reached the end. Controllers are trusted; others only
