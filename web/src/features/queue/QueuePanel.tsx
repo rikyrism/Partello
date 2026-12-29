@@ -56,7 +56,8 @@ export function QueuePanel() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <AddVideoForm songs={songs} />
-      <div ref={scroller} data-queue-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+      {/* `isolate`: what is pinned in here stays below the search results. */}
+      <div ref={scroller} data-queue-scroll className="scrollbar-thin isolate min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {!synced ? (
           <div className="mt-3 h-20 animate-pulse rounded-2xl bg-raised" aria-label={t('Loading queue')} />
         ) : (
