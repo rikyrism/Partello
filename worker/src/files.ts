@@ -38,6 +38,8 @@ interface Upload {
   done: boolean
   /** The language of each subtitle file. */
   tracks: { lang?: string }[]
+  /** The uploads `tracks` were made from. */
+  subtitles?: string[]
   info?: unknown
 }
 
@@ -360,11 +362,14 @@ export class Files {
     }
   }
 
-  /** Puts subtitle files on a film. Everything else about merging needs ffmpeg. */
+  /**
+   * Puts subtitle files on a film, also on one that is still arriving when it
+   * can be watched early. Everything else about merging needs ffmpeg.
+   */
   async addSubtitles(owner: string, req: Record<string, unknown>): Promise<{ id: string }> {
     const mine = (id: unknown, kind: string) => {
       const u = typeof id === 'string' ? this.uploads.get(id) : undefined
-      if (!u?.done || u.kind !== kind || u.owner !== owner) {
+      if (!u || !(u.done || this.playable(u.id) != null) || u.kind !== kind || u.owner !== owner) {
         throw errors.validation('A file to combine is missing or has expired; upload it again')
       }
       return u
@@ -375,6 +380,8 @@ export class Files {
     const video = mine(req.video, 'video')
     const ids = [...new Set([req.subtitle, ...(Array.isArray(req.subtitles) ? (req.subtitles as unknown[]) : [])].filter(Boolean))]
     if (ids.length > SUBTITLE_TRACKS_MAX) throw errors.validation('Add at most 6 subtitle files')
+    // Asked again because the reply got lost: they are on the film already.
+    if (ids.length && JSON.stringify(ids) === JSON.stringify(video.subtitles)) return { id: video.id }
     const subs = ids.map((id) => mine(id, 'subtitle'))
     const tracks: Upload['tracks'] = []
     for (const [n, s] of subs.entries()) {
@@ -390,6 +397,7 @@ export class Files {
       throw errors.conflict('That upload expired; start it again')
     }
     video.tracks = tracks
+    video.subtitles = subs.map((s) => s.id)
     this.store(video)
     for (const s of subs) await this.remove(s.id)
     return { id: video.id }
