@@ -58,6 +58,45 @@ function Friend({
   )
 }
 
+const FUR = '#ffa66b'
+
+/**
+ * The cat on top of the couch, tail hanging down. `watch`: follows the popcorn
+ * and swats at the piece that flies past. `bop`: nods along to the music.
+ */
+function Cat({ x, y, act }: { x: number; y: number; act: 'watch' | 'bop' }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <g className={`cat cat-${act}`}>
+        <g className="cat-tail">
+          <path d="M-10-3C-19 1-13 12-14 20q-1 5 4 5" fill="none" {...S} strokeWidth={8.5} />
+          <path d="M-10-3C-19 1-13 12-14 20q-1 5 4 5" fill="none" stroke={FUR} strokeWidth="3.8" strokeLinecap="round" />
+        </g>
+        <path className="cat-body" d="M-14 0C-16-14-9-21 0-21S15-14 13 0Z" fill={FUR} {...S} />
+        <path d="M-5 0v-5M3 0v-5" {...S} strokeWidth={2} />
+        <g className="cat-paw">
+          <path d="M9-10V-2" {...S} strokeWidth={8.5} />
+          <path d="M9-10V-2" stroke={FUR} strokeWidth="3.8" strokeLinecap="round" />
+        </g>
+        <g className="cat-head">
+          <path className="cat-ear" d="M-10-25L-11-37L-2-32Z" fill={FUR} {...S} />
+          <path d="M10-25L11-37L2-32Z" fill={FUR} {...S} />
+          <ellipse cx="0" cy="-23" rx="12.5" ry="10" fill={FUR} {...S} />
+          <path d="M-3-32v3M0-32.5v4M3-32v3" stroke="#d9703a" strokeWidth="1.8" strokeLinecap="round" />
+          <ellipse cx="0" cy="-18.6" rx="5.6" ry="3.8" fill="#fff" />
+          <g className="cat-eyes">
+            <circle cx="-5" cy="-24" r="2" fill={INK} />
+            <circle cx="5" cy="-24" r="2" fill={INK} />
+          </g>
+          <path d="M-1.4-21h2.8L0-19.6Z" fill="#ff7a7a" stroke="#ff7a7a" strokeWidth="1" strokeLinejoin="round" />
+          <path d="M-3.4-18q1.7 2 3.4 0q1.7 2 3.4 0" fill="none" {...S} strokeWidth={1.6} />
+          <path d="M-9-20l-7-1M-9-18l-6 2M9-20l7-1M9-18l6 2" {...S} strokeWidth={1.3} />
+        </g>
+      </g>
+    </g>
+  )
+}
+
 /** One friend alone, for moments where they move around the page. */
 export function FriendFace({ className }: { className?: string }) {
   return (
@@ -67,11 +106,12 @@ export function FriendFace({ className }: { className?: string }) {
   )
 }
 
-/** Three friends on a couch sharing popcorn. */
+/** Three friends and a cat on a couch, sharing popcorn (not with the cat). */
 export function CouchFriends({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 240 150" className={cx('h-auto', className)} aria-hidden="true">
       <path d="M22 70q0-18 18-18h160q18 0 18 18v18H22Z" fill="var(--color-brand-soft)" {...S} />
+      <Cat x={40} y={52} act="watch" />
       <Friend x={74} y={74} fill="var(--color-sun)" act="fidget" />
       <Friend x={166} y={74} fill="#8fe0bd" mood="sleepy" act="doze" />
       <Friend x={120} y={70} fill="#9fb2ff" mood="wow" s={1.05} act="munch" />
@@ -162,11 +202,12 @@ export function ListeningFriend({ className }: { className?: string }) {
   )
 }
 
-/** The three friends on their couch, dancing to a boombox. `still` while the song is paused. */
+/** The three friends and the cat on their couch, dancing to a boombox. `still` while the song is paused. */
 export function JamFriends({ className, still }: { className?: string; still?: boolean }) {
   return (
     <svg viewBox="0 0 240 150" className={cx('h-auto', still && 'doodle-still', className)} aria-hidden="true">
       <path d="M22 70q0-18 18-18h160q18 0 18 18v18H22Z" fill="var(--color-brand-soft)" {...S} />
+      <Cat x={38} y={52} act="bop" />
       <Friend x={70} y={74} fill="var(--color-sun)" act="groove" />
       <Friend x={170} y={74} fill="#8fe0bd" mood="happy" act="nod">
         <Headphones />
