@@ -50,6 +50,17 @@ export interface LyricLine {
   at: number
   /** Empty: nobody sings here. */
   text: string
+  /** When each piece of the line is really sung, where someone timed the words. */
+  words?: TimedWord[]
+}
+
+export interface TimedWord {
+  /** Seconds into the song. */
+  at: number
+  until: number
+  /** Letters of the line before and after this piece. */
+  from: number
+  to: number
 }
 
 /** LRC: "[01:23.45] words", possibly with several times for one line. */
@@ -70,15 +81,84 @@ export function parseLrc(lrc: string): LyricLine[] {
   return lines.sort((a, b) => a.at - b.at)
 }
 
+/** Without singing for this long (seconds), the line steps back. */
+const BREAK = 4
+
+/** A value in the file: bare, or in single or double quotes. */
+function unquote(value: string): string {
+  if (value.startsWith("'")) return value.slice(1, -1).replaceAll("''", "'")
+  if (!value.startsWith('"')) return value
+  try {
+    return String(JSON.parse(value))
+  } catch {
+    return value.slice(1, -1)
+  }
+}
+
+/**
+ * LRCLIB's own file, which knows the time of every word. It is YAML, of which
+ * only the regular part under `lines:` is read: a line's fields are indented
+ * by two, those of its words by four.
+ */
+export function parseTimedWords(file: string): LyricLine[] {
+  interface Piece { text: string; start: number }
+  const found: { text: string; start: number; end: number; pieces: Piece[] }[] = []
+  let inside = false
+  for (const row of file.split(/\r?\n/)) {
+    const field = /^( *)(- )?([a-z_]+):(?: (.*))?$/.exec(row)
+    if (!field) continue
+    const [, indent = '', item, key, value = ''] = field
+    if (!indent && !item) {
+      inside = key === 'lines'
+      continue
+    }
+    if (!inside) continue
+    const line = found.at(-1)
+    if (key === 'text' && !indent) found.push({ text: unquote(value), start: NaN, end: NaN, pieces: [] })
+    else if (key === 'text') line?.pieces.push({ text: unquote(value), start: NaN })
+    else if (line && key === 'start_ms') (indent.length > 2 ? (line.pieces.at(-1) ?? line) : line).start = Number(value) / 1000
+    else if (line && key === 'end_ms' && indent.length === 2) line.end = Number(value) / 1000
+  }
+  const sung = found.filter((l) => Number.isFinite(l.start) && l.text.trim()).sort((a, b) => a.start - b.start)
+  return sung.flatMap((l, i) => {
+    const next = sung[i + 1]?.start ?? Infinity
+    const end = l.end > l.start ? Math.min(l.end, Math.max(next, l.start)) : Math.min(next, l.start + 6)
+    const line: LyricLine = { at: l.start, text: l.text.trim() }
+    const words = timedWords(line.text, l.text.length - l.text.trimStart().length, l.pieces, end)
+    if (words) line.words = words
+    return next - end >= BREAK ? [line, { at: end, text: '' }] : [line]
+  })
+}
+
+/** Only when the pieces are the line and follow each other; else its words are guessed. */
+function timedWords(text: string, lead: number, pieces: { text: string; start: number }[], end: number): TimedWord[] | null {
+  if (!pieces.length || pieces.map((p) => p.text).join('').trim() !== text) return null
+  let letters = -lead
+  const words: TimedWord[] = []
+  for (const [i, piece] of pieces.entries()) {
+    if (!Number.isFinite(piece.start) || piece.start < (pieces[i - 1]?.start ?? 0)) return null
+    const from = Math.max(0, letters)
+    letters += piece.text.length
+    words.push({ at: piece.start, until: Math.max(piece.start, pieces[i + 1]?.start ?? end), from, to: Math.min(text.length, letters) })
+  }
+  return words
+}
+
 /** One answer of LRCLIB (https://lrclib.net/docs). */
 export interface LyricsMatch {
   trackName: string
   artistName: string
   duration: number
   syncedLyrics: string | null
+  /** The same with a time for every word, when `hasWordSync`. */
+  lyricsfile?: string | null
+  hasWordSync?: boolean
 }
 
-/** The same song in the version closest to this one's length. */
+/** Versions this close in length (seconds) are the same recording. */
+const SAME = 3
+
+/** The same song in the version closest to this one's length; of equals, one with timed words. */
 export function bestMatch(list: LyricsMatch[], song: Song, duration: number | null): LyricsMatch | null {
   const title = norm(song.title)
   const artist = norm(song.artist)
@@ -94,7 +174,9 @@ export function bestMatch(list: LyricsMatch[], song: Song, duration: number | nu
   })
   // A video with a long intro still has the song; a different cut by minutes doesn't.
   const close = fits.filter((m) => off(m) <= 90)
-  return close.sort((a, b) => off(a) - off(b))[0] ?? null
+  const far = (m: LyricsMatch) => Math.max(0, off(m) - SAME)
+  const plain = (m: LyricsMatch) => (m.hasWordSync && m.lyricsfile ? 0 : 1)
+  return close.sort((a, b) => far(a) - far(b) || plain(a) - plain(b) || off(a) - off(b))[0] ?? null
 }
 
 /** The line that is sung at `time`: its index, or -1 before the first. */
@@ -114,6 +196,18 @@ export function sungFor(lines: LyricLine[], i: number): number {
   const line = lines[i]!
   const gap = (lines[i + 1]?.at ?? line.at + 6) - line.at
   return Math.max(0.4, Math.min(gap * 0.92, 1.2 + line.text.length * 0.13))
+}
+
+/** How much of a line has been sung at `time`, 0 to 1, in the steps of `wordsOf`. */
+export function sungShare(lines: LyricLine[], i: number, time: number): number {
+  const line = lines[i]!
+  if (!line.words) return Math.min(1, Math.max(0, (time - line.at) / sungFor(lines, i)))
+  const word = line.words.findLast((w) => w.at <= time)
+  if (!word) return 0
+  if (word === line.words.at(-1) && time >= word.until) return 1
+  const through = word.until > word.at ? Math.min(1, (time - word.at) / (word.until - word.at)) : 1
+  const letters = word.from + (word.to - word.from) * through
+  return letters / (wordsOf(line.text).length === [...line.text].length ? line.text.length : line.text.length + 1)
 }
 
 /** Words with the share of the line at which each begins and ends. */
