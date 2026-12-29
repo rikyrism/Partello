@@ -1,9 +1,7 @@
-import { Monitor, Moon, Sun } from 'lucide-react'
+import { Moon, Sun } from 'lucide-react'
 import { useT } from '../i18n'
 import { cx } from '../lib/format'
-import { useTheme, type ThemeChoice } from '../lib/theme'
-
-const ORDER: ThemeChoice[] = ['light', 'dark', 'system']
+import { useTheme } from '../lib/theme'
 
 /** The same choice written out, for a panel with room for it. */
 export function ThemePicker() {
@@ -12,7 +10,6 @@ export function ThemePicker() {
   const options = [
     ['light', t('Light'), Sun],
     ['dark', t('Dark'), Moon],
-    ['system', t('Automatic'), Monitor],
   ] as const
   return (
     <div role="group" aria-label={t('Theme')} className="flex gap-1 rounded-full bg-raised p-1">
@@ -35,16 +32,16 @@ export function ThemePicker() {
   )
 }
 
-/** One round button that cycles light → dark → automatic. Light is the default. */
+/** One round button that switches between light and dark. Light is the default. */
 export function ThemeSwitch({ className }: { className?: string }) {
   const t = useT()
   const [choice, setChoice] = useTheme()
-  const label = choice === 'system' ? t('Theme: automatic') : choice === 'light' ? t('Theme: light') : t('Theme: dark')
-  const Icon = choice === 'system' ? Monitor : choice === 'light' ? Sun : Moon
+  const label = choice === 'light' ? t('Theme: light') : t('Theme: dark')
+  const Icon = choice === 'light' ? Sun : Moon
   return (
     <button
       type="button"
-      onClick={(e) => setChoice(ORDER[(ORDER.indexOf(choice) + 1) % ORDER.length]!, e.currentTarget)}
+      onClick={(e) => setChoice(choice === 'light' ? 'dark' : 'light', e.currentTarget)}
       aria-label={label}
       title={label}
       className={cx(
