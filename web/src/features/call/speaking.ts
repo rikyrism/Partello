@@ -25,8 +25,7 @@ export function useAnySpeaking(streams: MediaStream[], enabled: boolean, holdMs 
     const ac = ctx
     if (!enabled || !ac || streams.length === 0) return
     const probes = streams
-      .map((s) => s.getAudioTracks()[0])
-      .filter((t): t is MediaStreamTrack => !!t)
+      .flatMap((s) => s.getAudioTracks().slice(0, 1))
       .map((track) => {
         const source = ac.createMediaStreamSource(new MediaStream([track]))
         const analyser = ac.createAnalyser()
