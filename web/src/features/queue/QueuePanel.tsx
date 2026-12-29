@@ -6,6 +6,7 @@ import { useToast } from '../../components/Toast'
 import { useCanControl, useController, useRoom, useSelf } from '../../room/context'
 import type { QueueItem, Song } from '../../realtime/protocol'
 import { parseYouTubeId, playlistIdOf } from '../../lib/youtube'
+import { isMkv, mkvToMp4 } from '../../lib/mkv'
 import { cx, formatTime } from '../../lib/format'
 import { api, ApiError, type SearchResult } from '../../lib/api'
 import {
@@ -13,7 +14,7 @@ import {
   MERGE_SUBTITLE_ACCEPT,
   MERGE_VIDEO_ACCEPT,
   EARLY_SECONDS,
-  UPLOAD_ACCEPT,
+  MKV_ACCEPT,
   canStartEarly,
   earlyStartShare,
   mergeUploads,
@@ -444,6 +445,7 @@ function ResultRow(p: {
 }
 
 type Stage =
+  | { kind: 'prepare'; progress: number }
   | { kind: 'upload'; label: string; sent: number; total: number }
   | { kind: 'choose'; info: MediaInfo }
   | { kind: 'merge'; converting: boolean; progress?: number }
@@ -533,11 +535,31 @@ function UploadButton() {
       setStage({ kind: 'choose', info })
     })
 
-  const run = async (files: { video: File; audio?: File | null; subtitles?: File[] }) => {
+  const run = async (picked: { video: File; audio?: File | null; subtitles?: File[] }) => {
     const controller = new AbortController()
     abort.current = controller
     ctrl.setUpload(() => controller.abort())
     setError(null)
+    let files = picked
+    let release: (() => void) | undefined
+    if (!canMerge && isMkv(picked.video)) {
+      setStage({ kind: 'prepare', progress: 0 })
+      try {
+        const made = await mkvToMp4(picked.video, (progress) => setStage({ kind: 'prepare', progress }), controller.signal)
+        release = made.release
+        files = { ...picked, video: made.file }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          const message = (err as Error).message || t('Upload failed')
+          setError(message)
+          toast(t('Upload stopped: {reason}', { reason: message }), 'error')
+        }
+        setStage(null)
+        abort.current = null
+        ctrl.setUpload(null)
+        return
+      }
+    }
     const subs = files.subtitles ?? []
     const parts = [
       { file: files.video, kind: 'video' as const, label: t('Video') },
@@ -658,6 +680,7 @@ function UploadButton() {
         controller.abort()
       }
     } finally {
+      release?.()
       setStage(null)
       setEarly(null)
       startEarly.current = null
@@ -683,7 +706,7 @@ function UploadButton() {
       <input
         ref={quickInput}
         type="file"
-        accept={UPLOAD_ACCEPT}
+        accept={MKV_ACCEPT}
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0]
@@ -696,7 +719,7 @@ function UploadButton() {
       />
       <IconButton
         type="button"
-        label={busy ? t('Show the upload') : t('Upload a video file (MP4 or WebM)')}
+        label={busy ? t('Show the upload') : t('Upload a video file (MP4, WebM or MKV)')}
         active={open}
         disabled={!connected && !busy}
         className={busy ? 'tabular text-xs font-bold' : undefined}
@@ -717,8 +740,8 @@ function UploadButton() {
             <>
               <FilePick
                 label={t('Video')}
-                hint={canMerge ? t('MP4, WebM, MKV…') : t('MP4 or WebM')}
-                accept={canMerge ? MERGE_VIDEO_ACCEPT : UPLOAD_ACCEPT}
+                hint={canMerge ? t('MP4, WebM, MKV…') : t('MP4, WebM or MKV')}
+                accept={canMerge ? MERGE_VIDEO_ACCEPT : MKV_ACCEPT}
                 file={video}
                 onPick={setVideo}
               />
@@ -762,7 +785,16 @@ function UploadButton() {
           {stage?.kind === 'choose' && <ChooseConvert info={stage.info} onChoose={(c) => decide.current?.(c)} />}
           {stage && stage.kind !== 'choose' && (
             <div role="status">
-              {stage.kind === 'upload' ? (
+              {stage.kind === 'prepare' ? (
+                <>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-room-line" aria-hidden="true">
+                    <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${stage.progress * 100}%` }} />
+                  </div>
+                  <p className="tabular pt-1.5 text-xs text-room-muted">
+                    {t('Turning the MKV into an MP4 on this device… {pct}%', { pct: Math.floor(stage.progress * 100) })}
+                  </p>
+                </>
+              ) : stage.kind === 'upload' ? (
                 <>
                   <div className="h-1.5 overflow-hidden rounded-full bg-room-line" aria-hidden="true">
                     <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
