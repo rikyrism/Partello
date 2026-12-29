@@ -765,6 +765,7 @@ export const zh: Record<string, string> = {
   'Keep watching in other apps': '在其他应用中继续观看',
   'The small window did not open. Start the film first, then try again.': '小窗口没有打开。请先播放影片再试。',
   'The film can go on in a small window while you use other apps.': '使用其他应用时，影片可以在小窗口中继续播放。',
+  'Phones stop YouTube when you open another app. It goes on from where it stopped.': '打开其他应用时，手机会停止播放 YouTube。现在从停下的地方继续。',
   'Open small window': '打开小窗口',
   'Play on a TV (AirPlay)': '在电视上播放（AirPlay）',
   'Count down 3-2-1 together': '一起倒数 3-2-1',
