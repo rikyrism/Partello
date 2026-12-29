@@ -24,6 +24,7 @@ import { ReactionOverlay, ReactionPicker } from '../reactions/Reactions'
 import { Lyrics } from './Lyrics'
 import { useLyrics } from './useLyrics'
 import { songOf } from './song'
+import { SongSwap } from './SongSwap'
 import { Turntable } from './Turntable'
 
 /** One step of "lyrics earlier / later" (seconds). */
@@ -148,6 +149,7 @@ export function MusicStage({
   }, [ctrl, shiftBy, speaker])
 
   const position = usePosition(playback)
+  const stage = useRef<HTMLElement>(null)
 
   // The speaker reports the end. If it is gone, someone in charge moves on.
   // Its length comes from a player, or else from the lyrics.
@@ -172,6 +174,7 @@ export function MusicStage({
 
   return (
     <section
+      ref={stage}
       aria-label={t('Music')}
       onPointerMove={wake}
       onPointerDown={wake}
@@ -183,6 +186,7 @@ export function MusicStage({
         full && quiet && 'jam-quiet',
       )}
     >
+      <SongSwap id={item?.id ?? null} stage={stage} />
       {!speaker && <Asks />}
       <p className="sr-only" role="status">
         {song ? t('Now playing: {title}', { title: song.artist ? `${song.title}, ${song.artist}` : song.title }) : ''}
