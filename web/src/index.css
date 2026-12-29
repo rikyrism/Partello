@@ -1483,6 +1483,46 @@ video::cue {
   }
 }
 
+/* Between two songs: the old one leaves under a moment of TV snow. */
+@property --snow {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+.jam.is-swapping {
+  overflow-x: clip;
+}
+.jam-leaving {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.jam-snow {
+  position: absolute;
+  inset: -8rem;
+  background-size: 24rem;
+  image-rendering: pixelated;
+  opacity: calc(var(--snow) * 0.42);
+  animation: jam-snow 0.5s steps(1) infinite;
+}
+@keyframes jam-snow {
+  0% { transform: none; }
+  17% { transform: translate(-5rem, 3rem); }
+  34% { transform: translate(4rem, -6rem); }
+  50% { transform: translate(-2rem, -4rem); }
+  67% { transform: translate(6rem, 5rem); }
+  84% { transform: translate(-7rem, 1rem); }
+}
+/* The buttons stay sharp, and nothing covers a YouTube player that shows. */
+.is-swapping > .jam-bar,
+.is-swapping > .jam-video {
+  position: relative;
+  z-index: 6;
+}
+
 /* The record. The grooves are drawn once; only the turning layer moves. */
 .jam-record {
   aspect-ratio: 1;
