@@ -15,6 +15,7 @@ import {
   MERGE_VIDEO_ACCEPT,
   EARLY_SECONDS,
   MKV_ACCEPT,
+  attachSubtitles,
   canStartEarly,
   earlyStartShare,
   mergeUploads,
@@ -561,33 +562,63 @@ function UploadButton() {
       }
     }
     const subs = files.subtitles ?? []
+    const subtitleParts = subs.map((file) => ({
+      file,
+      kind: 'subtitle' as const,
+      label: t('Subtitles'),
+    }))
+    // Without ffmpeg, subtitles are put on the film as it is. They go first, so
+    // the film can have them while it is still uploading.
+    const subsFirst = !canMerge && subs.length > 0
     const parts = [
+      ...(subsFirst ? subtitleParts : []),
       { file: files.video, kind: 'video' as const, label: t('Video') },
       ...(files.audio ? [{ file: files.audio, kind: 'audio' as const, label: t('Sound') }] : []),
-      ...subs.map((file) => ({
-        file,
-        kind: 'subtitle' as const,
-        label: t('Subtitles'),
-      })),
+      ...(subsFirst ? [] : subtitleParts),
     ]
+    const ids = { video: '', audio: undefined as string | undefined, subtitle: [] as string[] }
     const total = parts.reduce((n, p) => n + p.file.size, 0)
     // A single MP4 every browser plays needs no work on the server, so the
     // room can start watching while the rest is on its way.
     let queued: Promise<boolean> | null = null
+    // Whether the subtitles are on the film; if not, they are tried again once it is complete.
+    let attached: Promise<boolean> | null = null
+    let attachFailed = false
     const onEarly = (e: EarlyProgress, share: number) => {
       const { info } = e
       if (queued || (canMerge && info && (!info.video_ok || !info.audio_ok || (info.kbps ?? 0) > HEAVY_KBPS))) return
+      if (subsFirst) {
+        attached ??= attachSubtitles(
+          ctrl.slug,
+          ctrl.token,
+          { video: e.id, subtitles: ids.subtitle, subtitle_offset: Number(subtitleOffset) || 0 },
+          controller.signal,
+        ).then(
+          () => true,
+          () => {
+            attachFailed = true
+            startEarly.current = null
+            setEarly(null)
+            return false
+          },
+        )
+        if (attachFailed) return
+      }
       const start = () => {
         startEarly.current = null
         if (queued || controller.signal.aborted) return
-        queued = ctrl.queueAddUpload(e.id).then(
-          () => {
-            setEarly({ on: true, atPct: 0, canStart: false })
-            return true
-          },
-          // Queued the usual way once it is complete.
-          () => false,
-        )
+        queued = (async () => {
+          if (attached && !(await attached)) return false
+          if (controller.signal.aborted) return false
+          try {
+            await ctrl.queueAddUpload(e.id)
+          } catch {
+            // Queued the usual way once it is complete.
+            return false
+          }
+          setEarly({ on: true, atPct: 0, canStart: false })
+          return true
+        })()
       }
       if (canStartEarly(e, share)) {
         start()
@@ -602,7 +633,6 @@ function UploadButton() {
       }
     }
     try {
-      const ids: string[] = []
       let info: MediaInfo | undefined
       let done = 0
       for (const part of parts) {
@@ -623,10 +653,11 @@ function UploadButton() {
           },
           controller.signal,
           part.kind,
-          parts.length === 1 ? (e) => onEarly(e, sent / total) : undefined,
+          parts.length === 1 || subsFirst ? (e) => onEarly(e, sent / part.file.size) : undefined,
         )
         done += part.file.size
-        ids.push(up.id)
+        if (part.kind === 'subtitle') ids.subtitle.push(up.id)
+        else ids[part.kind] = up.id
         if (part.kind === 'video') info = up.info
       }
       startEarly.current = null
@@ -639,7 +670,8 @@ function UploadButton() {
         setOpen(false)
         return
       }
-      let id = ids[0]!
+      let id = ids.video
+      const hasSubs = !!attached && (await attached)
       let convert: 'compatible' | 'light' | undefined
       const heavy = (info?.kbps ?? 0) > HEAVY_KBPS
       if (canMerge && info && (!info.video_ok || heavy)) {
@@ -648,16 +680,15 @@ function UploadButton() {
         if (choice !== 'as_is') convert = choice
       }
       const soundNeedsFix = canMerge && !!info && !info.audio_ok
-      if (convert || parts.length > 1 || !playsAsIs(files.video) || soundNeedsFix) {
+      if (convert || (parts.length > 1 && !hasSubs) || !playsAsIs(files.video) || soundNeedsFix) {
         setStage({ kind: 'merge', converting: !!convert })
-        const subIds = ids.slice(files.audio ? 2 : 1)
         id = await mergeUploads(
           ctrl.slug,
           ctrl.token,
           {
             video: id,
-            audio: files.audio ? ids[1] : undefined,
-            subtitles: subIds.length ? subIds : undefined,
+            audio: ids.audio,
+            subtitles: ids.subtitle.length ? ids.subtitle : undefined,
             convert,
             audio_offset: Number(audioOffset) || 0,
             subtitle_offset: Number(subtitleOffset) || 0,
