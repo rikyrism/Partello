@@ -641,7 +641,7 @@ export const id: Record<string, string> = {
   "Notifications from this browser aren't supported": 'Notifikasi dari browser ini belum didukung',
 
   // ---- uploaded videos and the volume booster
-  'Upload a video file (MP4 or WebM)': 'Upload file video (MP4 atau WebM)',
+  'Upload a video file (MP4, WebM or MKV)': 'Upload file video (MP4, WebM, atau MKV)',
   'Uploading {pct}% · {sent} of {total} MB': 'Mengupload {pct}% · {sent} dari {total} MB',
   'Cancel upload': 'Batalkan upload',
   'Upload failed': 'Upload gagal',
@@ -731,7 +731,12 @@ export const id: Record<string, string> = {
     'Konversi berjalan di server dan bisa agak lama untuk film panjang.',
   'Files stay unlisted and are deleted after {hours} hours.': 'File tidak dipublikasikan dan otomatis terhapus setelah {hours} jam.',
   'Some browsers may not play this file. MP4 with H.264 and AAC works everywhere.': 'Beberapa browser mungkin tidak bisa memutar file ini. MP4 dengan H.264 dan AAC bisa di mana saja.',
-  'MP4 or WebM': 'MP4 atau WebM',
+  'Turning the MKV into an MP4 on this device… {pct}%': 'Mengubah MKV jadi MP4 di perangkat ini… {pct}%',
+  'This device has too little free space to prepare the video.': 'Ruang kosong di perangkat ini kurang untuk menyiapkan videonya.',
+  'This browser cannot prepare such a large MKV. Try Chrome on a computer, or an MP4.': 'Browser ini tidak bisa menyiapkan MKV sebesar itu. Coba Chrome di komputer, atau pakai MP4.',
+  'The sound in this MKV is in a format browsers cannot read. Convert the video to MP4 with AAC sound first.': 'Format suara di MKV ini tidak bisa dibaca browser. Ubah dulu videonya ke MP4 dengan suara AAC.',
+  'This MKV cannot be put into an MP4. Convert it to MP4 with H.264 first.': 'MKV ini tidak bisa dijadikan MP4. Ubah dulu ke MP4 dengan H.264.',
+  'MP4, WebM or MKV': 'MP4, WebM, atau MKV',
   'Everyone watches the live moment': 'Semua menonton momen langsungnya',
   'This is a live stream, so everyone stays at the live moment': 'Ini siaran langsung, jadi semua tetap di momen langsungnya',
   'Friends on slower internet may keep buffering.': 'Teman dengan internet lebih lambat mungkin sering buffering.',
