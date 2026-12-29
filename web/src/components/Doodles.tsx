@@ -11,7 +11,7 @@ const INK = '#14172b'
 const S = { stroke: INK, strokeWidth: 2.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
 /** How a friend moves (see "Doodles" in index.css); without one they only breathe and blink. */
-type Act = 'fidget' | 'munch' | 'doze' | 'wave' | 'peek' | 'sad' | 'nod' | 'groove' | 'sing'
+type Act = 'fidget' | 'munch' | 'doze' | 'wave' | 'peek' | 'robbed' | 'nod' | 'groove' | 'sing'
 
 function Friend({
   x,
@@ -59,18 +59,23 @@ function Friend({
 }
 
 const FUR = '#ffa66b'
+/** Both cheeks, full of popcorn. */
+const CHEEKS = 'M-15.5-18.5a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0M4.5-18.5a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0'
 
 /**
  * The cat on top of the couch, tail hanging down. `watch`: follows the popcorn
  * and swats at the piece that flies past. `bop`: nods along to the music.
+ * `steal`: sits on the floor, turned to the left, and takes the last popcorn.
  */
-function Cat({ x, y, act }: { x: number; y: number; act: 'watch' | 'bop' }) {
+function Cat({ x, y, act }: { x: number; y: number; act: 'watch' | 'bop' | 'steal' }) {
+  // On the couch it hangs down, on the floor it curls up behind.
+  const tail = act === 'steal' ? 'M-10-4C-19-1-25-6-22-13q2-4 5-2' : 'M-10-3C-19 1-13 12-14 20q-1 5 4 5'
   return (
-    <g transform={`translate(${x} ${y})`}>
+    <g transform={`translate(${x} ${y})${act === 'steal' ? ' scale(-1.15 1.15)' : ''}`}>
       <g className={`cat cat-${act}`}>
         <g className="cat-tail">
-          <path d="M-10-3C-19 1-13 12-14 20q-1 5 4 5" fill="none" {...S} strokeWidth={8.5} />
-          <path d="M-10-3C-19 1-13 12-14 20q-1 5 4 5" fill="none" stroke={FUR} strokeWidth="3.8" strokeLinecap="round" />
+          <path d={tail} fill="none" {...S} strokeWidth={8.5} />
+          <path d={tail} fill="none" stroke={FUR} strokeWidth="3.8" strokeLinecap="round" />
         </g>
         <path className="cat-body" d="M-14 0C-16-14-9-21 0-21S15-14 13 0Z" fill={FUR} {...S} />
         <path d="M-5 0v-5M3 0v-5" {...S} strokeWidth={2} />
@@ -78,10 +83,19 @@ function Cat({ x, y, act }: { x: number; y: number; act: 'watch' | 'bop' }) {
           <path d="M9-10V-2" {...S} strokeWidth={8.5} />
           <path d="M9-10V-2" stroke={FUR} strokeWidth="3.8" strokeLinecap="round" />
         </g>
+        {act === 'steal' && (
+          <g className="cat-reach">
+            <path d="M9-10V11" {...S} strokeWidth={8.5} />
+            <path d="M9-10V11" stroke={FUR} strokeWidth="3.8" strokeLinecap="round" />
+          </g>
+        )}
         <g className="cat-head">
           <path className="cat-ear" d="M-10-25L-11-37L-2-32Z" fill={FUR} {...S} />
           <path d="M10-25L11-37L2-32Z" fill={FUR} {...S} />
+          {act === 'steal' && <path className="cat-cheek" d={CHEEKS} fill={FUR} {...S} />}
           <ellipse cx="0" cy="-23" rx="12.5" ry="10" fill={FUR} {...S} />
+          {/* Over the line of the head, so that cheeks and head are one. */}
+          {act === 'steal' && <path className="cat-cheek" d={CHEEKS} fill={FUR} />}
           <path d="M-3-32v3M0-32.5v4M3-32v3" stroke="#d9703a" strokeWidth="1.8" strokeLinecap="round" />
           <ellipse cx="0" cy="-18.6" rx="5.6" ry="3.8" fill="#fff" />
           <g className="cat-eyes">
@@ -135,18 +149,20 @@ export function CouchFriends({ className }: { className?: string }) {
   )
 }
 
-/** One friend holding an empty popcorn bucket: nothing queued yet. */
+/** Nothing queued yet: the cat takes the last popcorn, and blue wonders where it went. */
 export function EmptyBucket({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 120 110" className={cx('h-auto', className)} aria-hidden="true">
-      <ellipse cx="60" cy="100" rx="40" ry="5" fill="var(--color-room-line)" />
-      <Friend x={60} y={64} fill="#9fb2ff" mood="wow" s={1.3} act="sad" />
-      <g transform="translate(60 84) rotate(-8)">
+    <svg viewBox="0 0 140 110" className={cx('h-auto', className)} aria-hidden="true">
+      <ellipse cx="72" cy="100" rx="58" ry="5" fill="var(--color-room-line)" />
+      <Friend x={52} y={64} fill="#9fb2ff" mood="wow" s={1.3} act="robbed" />
+      <g transform="translate(52 84) rotate(-8)">
         <g className="bucket-shake">
-        <path d="M-15-8h30l-5 22h-20Z" fill="#fff" {...S} />
-        <path d="M-8-8l2 22M0-8v22M8-8l-2 22" stroke="#ff7a7a" strokeWidth="2.5" />
+          <path d="M-15-8h30l-5 22h-20Z" fill="#fff" {...S} />
+          <path d="M-8-8l2 22M0-8v22M8-8l-2 22" stroke="#ff7a7a" strokeWidth="2.5" />
         </g>
       </g>
+      <Cat x={104} y={100} act="steal" />
+      <circle className="corn-stolen" cx="63" cy="71" r="4" fill="#fff3c4" {...S} strokeWidth={2} />
     </svg>
   )
 }
