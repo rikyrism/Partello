@@ -164,7 +164,7 @@ Elevation:
 - brand glow: 0 1px 2px rgb(35 64 224 / 0.3), 0 6px 16px -4px rgb(51 85 255 / 0.45)
 Don't:
 - Don't use yellow or mint to mark an action; yellow is illustration, host, mention-of-you and the highlighter over sung lyrics (#ffc93c in both themes, with ink text), mint is live and presence.
-- Don't add gradients, glow backdrops or a dark cinema mood to the light theme; dark is the user's opt-in theme, never pure black.
+- Don't add gradients, glow backdrops or a dark cinema mood to the light theme; dark is the user's opt-in theme: a neutral graphite, never pure black.
 - Don't put small labels or kickers above headlines; the headline speaks first.
 - Don't use hard offset shadows or heavy borders.
 - Don't add a second display face or a system display font; Figtree carries every level.
