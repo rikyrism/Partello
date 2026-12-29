@@ -780,6 +780,11 @@ export const zh: Record<string, string> = {
   // ---- jam session
   'What the room is for': '房间用途',
   'Lyrics': '歌词',
+  'Only the host can change the subtitle timing': '只有房主可以调整字幕时间',
+  'Subtitle timing for everyone': '所有人的字幕时间',
+  'Subtitles earlier': '字幕提前',
+  'Subtitles later': '字幕延后',
+  'Back to the original timing': '恢复原始时间',
   'Lyrics timing': '歌词时间',
   'Lyrics later': '歌词延后',
   'Lyrics earlier': '歌词提前',

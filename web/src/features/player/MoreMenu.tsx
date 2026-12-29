@@ -23,7 +23,16 @@ export interface MenuAction {
 
 type AirPlayVideo = HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => void }
 
-export function MoreMenu({ actions, getVideo }: { actions: MenuAction[]; getVideo: { current: HTMLVideoElement | null } | null }) {
+export function MoreMenu({
+  actions,
+  getVideo,
+  extra,
+}: {
+  actions: MenuAction[]
+  getVideo: { current: HTMLVideoElement | null } | null
+  /** Shown below the actions. */
+  extra?: ReactNode
+}) {
   const t = useT()
   const toast = useToast()
   const { open, setOpen, root, button, onKeyDown } = usePopover()
@@ -80,6 +89,7 @@ export function MoreMenu({ actions, getVideo }: { actions: MenuAction[]; getVide
             </button>
           ))}
           {video && <SubtitleChoice video={video} />}
+          {extra && <div className="px-3 py-1.5">{extra}</div>}
         </div>
       )}
     </div>

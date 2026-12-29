@@ -804,6 +804,11 @@ export const id: Record<string, string> = {
   // ---- jam session
   'What the room is for': 'Room ini untuk apa',
   'Lyrics': 'Lirik',
+  'Only the host can change the subtitle timing': 'Hanya host yang bisa mengatur waktu subtitle',
+  'Subtitle timing for everyone': 'Waktu subtitle untuk semua orang',
+  'Subtitles earlier': 'Subtitle lebih cepat',
+  'Subtitles later': 'Subtitle lebih lambat',
+  'Back to the original timing': 'Kembali ke waktu asli',
   'Lyrics timing': 'Waktu lirik',
   'Lyrics later': 'Lirik lebih lambat',
   'Lyrics earlier': 'Lirik lebih cepat',

@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CloudOff, CloudUpload, Lock, Maximize, Mic, MicOff, Minimize, MonitorPlay, Pause, Phone, Play, Popcorn, RefreshCw, SkipForward, Timer, Volume2 } from 'lucide-react'
 import type { Playback, QueueItem, SubtitleTrack, UploadView } from '../../realtime/protocol'
-import { useCanControl, useController, useRoom } from '../../room/context'
+import { useCanControl, useController, useRoom, useSelf } from '../../room/context'
 import { useToast } from '../../components/Toast'
 import { useCall } from '../call/CallProvider'
 import { translate, useI18n, useT } from '../../i18n'
@@ -48,6 +48,8 @@ import { CountdownOverlay } from './Countdown'
 import { useWakeLock } from './useWakeLock'
 import { canFloat, float, floatOnLeave, isFloating, setHandler } from './pictureInPicture'
 import { MoreMenu, type MenuAction } from './MoreMenu'
+import { SubtitleShift } from './SubtitleShift'
+import { followShift } from './subtitles'
 import { CinemaButton } from '../theater/CinemaOverlay'
 
 const POLL_MS = 500
@@ -941,6 +943,11 @@ export function SyncedPlayer({
     return item?.media_url ? s.uploads.find((u) => u.video_id === item.video_id) : undefined
   })
   const boost = useBoost(fileRef)
+  const subtitleShift = playback?.subtitle_shift ?? 0
+  useEffect(() => {
+    const v = videoRef.current
+    return v && isFile ? followShift(v, subtitleShift) : undefined
+  }, [isFile, subtitleShift])
   const idle = !playback?.item || playback.status === 'idle'
   const ended = !idle && !music && playback.status === 'ended'
   // Nothing left to watch: the friends come back instead of YouTube's last frame.
@@ -1218,6 +1225,7 @@ function PlaybackBar({
   const t = useT()
   const ctrl = useController()
   const canControl = useCanControl()
+  const isHost = !!useSelf()?.is_host
   const [now, setNow] = useState(() => ctrl.clock.now())
   const [scrub, setScrub] = useState<number | null>(null)
 
@@ -1272,6 +1280,8 @@ function PlaybackBar({
         ...(onToggleCinema ? [{ icon: <Popcorn className="size-[18px]" />, label: t('Cinema mode'), onSelect: onToggleCinema }] : []),
       ]
   const share = (seconds: number) => `${Math.min(100, (seconds / max) * 100)}%`
+
+  const timing = isHost && hasItem && playback.item?.subtitle_url ? <SubtitleShift key={playback.item.id} itemId={playback.item.id} /> : null
 
   const toggle = () => {
     if (!playback) return
@@ -1359,6 +1369,7 @@ function PlaybackBar({
           </IconButton>
         )}
         {!phone && boost && <BoostButton {...boost} />}
+        {!phone && timing}
         {!canControl && (
           <span
             className="hidden items-center gap-1.5 px-1 text-small text-room-muted xl:inline-flex"
@@ -1377,7 +1388,7 @@ function PlaybackBar({
               {theater ? <Minimize className="size-[18px]" /> : <Maximize className="size-[18px]" />}
             </IconButton>
           )}
-          {(phone || (touch && video)) && <MoreMenu actions={menu} getVideo={touch ? video : null} />}
+          {(phone || (touch && video)) && <MoreMenu actions={menu} getVideo={touch ? video : null} extra={phone && timing} />}
         </div>
       </div>
     </div>

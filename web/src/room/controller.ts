@@ -274,6 +274,11 @@ export class RoomController {
     this.send({ type: 'skip_vote', item_id: itemId, vote })
   }
 
+  /** Moves the subtitles in time for everyone (host only; positive: later). */
+  shiftSubtitles(itemId: string, seconds: number): void {
+    this.send({ type: 'subtitle_shift', item_id: itemId, seconds })
+  }
+
   /** Pause, count down 3-2-1 for everyone, then play. */
   startCountdown(): void {
     this.send({ type: 'start_countdown' })

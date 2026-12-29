@@ -84,6 +84,8 @@ export interface Playback {
   duration: number | null
   /** Paused by the server until more of an unfinished upload has arrived. */
   waiting?: boolean
+  /** Seconds the subtitles show later (negative: earlier); absent when 0. */
+  subtitle_shift?: number
   /** Worked out here, not sent: the room's one speaker is stuck, everyone waits with it. */
   holds?: boolean
 }
@@ -225,6 +227,7 @@ export type ClientEvent =
   | { type: 'grant_control'; participant_id: string; allowed: boolean }
   | { type: 'react'; emoji: string }
   | { type: 'skip_vote'; item_id: string; vote: boolean }
+  | { type: 'subtitle_shift'; item_id: string; seconds: number }
   | { type: 'start_countdown' }
   | { type: 'leave' }
 
