@@ -705,10 +705,8 @@ export const id: Record<string, string> = {
   'Type your name': 'Ketik namamu',
   Light: 'Terang',
   Dark: 'Gelap',
-  Automatic: 'Otomatis',
   'On this device': 'Di perangkat ini',
   Theme: 'Tema',
-  'Theme: automatic': 'Tema: otomatis',
   'Theme: light': 'Tema: terang',
   'Theme: dark': 'Tema: gelap',
   // ---- landing: own videos
