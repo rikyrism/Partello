@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useT } from '../../i18n'
 import { cx } from '../../lib/format'
-import { lineAt, sungFor, wordsOf, type LyricLine } from './song'
+import { lineAt, sungShare, wordsOf, type LyricLine } from './song'
+
+/** Lines come a moment early, to be read; a word with its own time lights up as it is sung (seconds). */
+const WORD_LAG = 0.15
 
 /** Long lines get smaller type instead of a fourth row. */
 const fit = (text: string) => (text.length > 60 ? 0.62 : text.length > 42 ? 0.74 : text.length > 28 ? 0.87 : 1)
@@ -25,7 +28,7 @@ export function Lyrics({ lines, time, playing, className }: { lines: LyricLine[]
       const el = current.current
       // The element of the line before is still there for one frame.
       if (line && el && el.dataset.line === String(i)) {
-        el.style.setProperty('--sung', Math.min(1, (now - line.at) / sungFor(lines, i)).toFixed(3))
+        el.style.setProperty('--sung', sungShare(lines, i, line.words ? now - WORD_LAG : now).toFixed(4))
       }
     }
     const loop = () => {
