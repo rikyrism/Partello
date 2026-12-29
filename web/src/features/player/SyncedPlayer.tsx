@@ -69,6 +69,9 @@ const ANSWER_MS = 1200
 const GOAL_MS = 4000
 /** The hint about the small window comes once per visit. */
 let tipShown = false
+let backTold = false
+/** Away for less than this, nothing is worth going back for. */
+const AWAY_MS = 3000
 const playerLanguage = (navigator.language || 'en').split('-')[0] ?? 'en'
 type Blocked = 'none' | 'muted' | 'needs_click'
 
@@ -781,15 +784,57 @@ export function SyncedPlayer({
   }, [ready, ctrl, toast, checkLive, goLive, anchor, reportDuration, music, onHeard, follower, moveTo, apply])
 
   // Back from another app or a locked screen: catch up with the room at once.
+  // Phones stop YouTube meanwhile, so someone alone goes on where it stopped.
   useEffect(() => {
+    let left: { item: string; time: number; at: number } | null = null
+    let timer: ReturnType<typeof setInterval> | undefined
+    const alone = () => ctrl.store.getState().participants.length === 1
     const onChange = () => {
       // A pause just before the page went away was the phone, not the person.
       clearTimeout(tapTimerRef.current)
-      if (document.visibilityState === 'visible') apply()
+      clearInterval(timer)
+      const p = playerRef.current
+      const pb = playbackRef.current
+      if (document.visibilityState !== 'visible') {
+        const watched = touchRef.current && p && pb?.item && !pb.item.media_url && pb.status === 'playing' && canControlRef.current && !checkLive()
+        const mine = watched && loadedItemRef.current === pb.item!.id && (leadRef.current || alone())
+        left = mine ? { item: pb.item!.id, time: goalRef.current ?? p.getCurrentTime(), at: Date.now() } : null
+        return
+      }
+      const was = left
+      left = null
+      const back = Date.now()
+      const from = was && p ? Math.max(was.time, p.getCurrentTime()) : 0
+      if (!was || pb?.item?.id !== was.item || back - was.at - (from - was.time) * 1000 < AWAY_MS) return apply()
+      if (!backTold) {
+        backTold = true
+        toast(translate('Phones stop YouTube when you open another app. It goes on from where it stopped.'))
+      }
+      // The leading player moves the room by itself.
+      if (leadRef.current) return apply()
+      let sent = 0
+      const rewind = () => {
+        const now = playbackRef.current
+        const ahead = now ? expectedPosition(now, ctrl.clock.now()) - from : 0
+        const done = now?.item?.id !== was.item || now.status !== 'playing' || !alone() || ahead < (Date.now() - back) / 1000 + 2
+        if (done || Date.now() - back > 15_000) {
+          clearInterval(timer)
+          apply()
+        } else if (Date.now() - sent > 1500) {
+          // Said again until the room agrees: the connection may have to come back first.
+          sent = Date.now()
+          ctrl.control('seek', from, was.item)
+        }
+      }
+      timer = setInterval(rewind, 300)
+      rewind()
     }
     document.addEventListener('visibilitychange', onChange)
-    return () => document.removeEventListener('visibilitychange', onChange)
-  }, [apply])
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onChange)
+    }
+  }, [apply, checkLive, ctrl, toast])
 
   // An uploaded film goes on in a small window over other apps, and the lock
   // screen gets its title and buttons.
