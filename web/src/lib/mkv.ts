@@ -4,6 +4,7 @@
 // disk space, so a film never has to fit in memory.
 
 import { translate } from '../i18n'
+import { loadDecoder } from './decoders'
 
 export const isMkv = (file: File) => /\.mkv$/i.test(file.name)
 
@@ -69,6 +70,9 @@ export async function mkvToMp4(file: File, onProgress: (fraction: number) => voi
       target: memory ?? new StreamTarget(disk!.writable, { chunked: true }),
     })
     const codec = await getFirstEncodableAudioCodec(['aac', 'opus'])
+    const [sound] = await input.getAudioTracks()
+    if (sound && !(await sound.canDecode())) await loadDecoder(await sound.getCodec())
+    signal.throwIfAborted()
     const conversion = await Conversion.init({
       input,
       output,
