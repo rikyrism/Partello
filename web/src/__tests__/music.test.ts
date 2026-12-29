@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bestMatch, lineAt, parseLrc, songOf, sungFor, wordsOf, type LyricsMatch } from '../features/music/song'
+import { bestMatch, lineAt, parseLrc, parseTimedWords, songOf, sungFor, sungShare, wordsOf, type LyricsMatch } from '../features/music/song'
 import { qrCode } from '../lib/qr'
 
 describe('songOf', () => {
@@ -51,6 +51,75 @@ describe('lyrics', () => {
     expect(bestMatch(list, song, 900)).toBeNull()
     expect(bestMatch([m('Satu Bulan', 'Orang Lain', 199)], song, 199)).toBeNull()
     expect(bestMatch([m('Bernadya - Satu Bulan', 'uploader', 199)], song, null)).not.toBeNull()
+  })
+})
+
+describe('timed words', () => {
+  const file = `version: '1.0'
+metadata:
+  title: Test
+lines:
+- text: 'Red: it''s blue'
+  start_ms: 1000
+  end_ms: 4000
+  words:
+  - text: 'Red: '
+    start_ms: 1000
+  - text: 'it''s '
+    start_ms: 3000
+  - text: blue
+    start_ms: 3500
+- text: 紅藍
+  start_ms: 12000
+  end_ms: 14000
+  words:
+  - text: 紅
+    start_ms: 12000
+  - text: 藍
+    start_ms: 13000
+- text: green tea
+  start_ms: 14000
+  end_ms: 16000
+  words:
+  - text: something else
+    start_ms: 14000
+plain: |-
+  text: not a line
+`
+  const lines = parseTimedWords(file)
+
+  it('reads lines, words and the breaks between them', () => {
+    expect(lines.map((l) => [l.at, l.text])).toEqual([[1, "Red: it's blue"], [4, ''], [12, '紅藍'], [14, 'green tea'], [16, '']])
+    expect(lines[0]!.words).toEqual([
+      { at: 1, until: 3, from: 0, to: 5 },
+      { at: 3, until: 3.5, from: 5, to: 10 },
+      { at: 3.5, until: 4, from: 10, to: 14 },
+    ])
+  })
+
+  it('guesses when the words are not those of the line', () => {
+    expect(lines[3]!.words).toBeUndefined()
+    expect(sungShare(lines, 3, 14)).toBe(0)
+    expect(sungShare(lines, 3, 30)).toBe(1)
+  })
+
+  it('has a word done exactly when the next one starts', () => {
+    const [red, its, blue] = wordsOf(lines[0]!.text)
+    expect(sungShare(lines, 0, 0.5)).toBe(0)
+    expect(sungShare(lines, 0, 2)).toBeCloseTo(red!.len / 2)
+    expect(sungShare(lines, 0, 3)).toBeCloseTo(its!.from)
+    expect(sungShare(lines, 0, 3.5)).toBeCloseTo(blue!.from)
+    expect(sungShare(lines, 0, 4)).toBe(1)
+    expect(sungShare(lines, 2, 13)).toBeCloseTo(wordsOf('紅藍')[1]!.from)
+  })
+
+  it('prefers timed words among versions of the same length', () => {
+    const version = (duration: number, hasWordSync: boolean): LyricsMatch => ({
+      trackName: 'December', artistName: 'Neck Deep', duration, syncedLyrics: '[00:01]x', lyricsfile: file, hasWordSync,
+    })
+    const song = { title: 'December', artist: 'Neck Deep' }
+    expect(bestMatch([version(219, false), version(221, true)], song, 219)?.duration).toBe(221)
+    expect(bestMatch([version(219, false), version(240, true)], song, 219)?.duration).toBe(219)
   })
 })
 
