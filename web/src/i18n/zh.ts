@@ -252,6 +252,7 @@ export const zh: Record<string, string> = {
 
   // ---- player
   'Video player': '视频播放器',
+  'That was the last video': '视频播完了',
   'Nothing on screen yet': '还没有播放内容',
   'Paste a YouTube link in the queue and it starts playing for everyone.': '在队列中粘贴 YouTube 链接，就会为所有人开始播放。',
   'Playing without sound because your browser blocked autoplay.': '浏览器阻止了自动播放，因此正在静音播放。',
