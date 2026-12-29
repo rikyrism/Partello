@@ -263,6 +263,25 @@ export interface MergeParts {
   subtitle_offset?: number
 }
 
+/**
+ * Puts subtitles on a film that is still uploading, for servers without ffmpeg
+ * (they answer once it is done). The film keeps its id.
+ */
+export async function attachSubtitles(
+  slug: string,
+  token: string,
+  parts: Pick<MergeParts, 'video' | 'subtitles' | 'subtitle_offset'>,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch(`/api/rooms/${encodeURIComponent(slug)}/uploads/merge`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(parts),
+    signal,
+  })
+  if (!res.ok) throw await errorOf(res)
+}
+
 type MergeStatus = { state: 'working'; progress?: number } | { state: 'done' } | { state: 'failed'; message: string }
 
 /**

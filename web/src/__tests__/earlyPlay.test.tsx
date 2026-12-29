@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { indexFirst } from '../lib/mp4'
-import { canStartEarly, earlyStartShare, type EarlyProgress } from '../lib/upload'
+import { attachSubtitles, canStartEarly, earlyStartShare, type EarlyProgress } from '../lib/upload'
 import { storage } from '../lib/storage'
 import { RoomController } from '../room/controller'
 import { RoomContext } from '../room/context'
@@ -55,6 +55,19 @@ describe('starting before the upload is complete', () => {
     const start = earlyStartShare(at(0.1), 0.1)
     expect(canStartEarly(at(start - 0.02), start - 0.02)).toBe(false)
     expect(canStartEarly(at(start + 0.02), start + 0.02)).toBe(true)
+  })
+})
+
+describe('subtitles on a film that is still uploading', () => {
+  it('are sent for that film, and a refusal is reported', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response('{"id":"film"}', { status: 202 })).mockResolvedValueOnce(new Response('{}', { status: 422 }))
+    vi.stubGlobal('fetch', fetch)
+    const parts = { video: 'film', subtitles: ['a', 'b'], subtitle_offset: 2 }
+    await attachSubtitles('room', 'secret', parts)
+    expect(fetch.mock.calls[0]![0]).toBe('/api/rooms/room/uploads/merge')
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual(parts)
+    await expect(attachSubtitles('room', 'secret', parts)).rejects.toThrow()
+    vi.unstubAllGlobals()
   })
 })
 
