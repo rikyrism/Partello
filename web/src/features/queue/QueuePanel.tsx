@@ -104,7 +104,7 @@ export function QueuePanel() {
                 </h3>
                 {queue.length === 0 ? (
                   <div>
-                    {music ? <ListeningFriend className="mx-auto mt-4 w-32" /> : <EmptyBucket className="mx-auto mt-4 w-24" />}
+                    {music ? <ListeningFriend className="mx-auto mt-4 w-32" /> : <EmptyBucket className="mx-auto mt-4 w-32" />}
                     <p className="pt-3 text-center text-room-muted">
                       {music
                         ? t('The queue is empty. Add a song above and it plays next.')
