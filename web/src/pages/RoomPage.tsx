@@ -14,6 +14,9 @@ import { JoinGate } from './JoinGate'
 import { RoomLayout } from './RoomLayout'
 import { useT } from '../i18n'
 
+/** How often the join page looks for a new name, PIN or mode. */
+const FOLLOW_EVERY_MS = 3_000
+
 type Fatal = 'not_found' | 'room_full' | 'kicked' | 'too_many_tabs' | null
 
 /** Reads `#host=<key>` (from the developer API's host_url) once and hides it from the address bar. */
@@ -40,6 +43,8 @@ export function RoomPage() {
     queryKey: ['room', slug],
     queryFn: () => api.getRoom(slug),
     retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 2,
+    // In the room the socket tells; before joining nothing else would.
+    refetchInterval: (q) => (session || (q.state.error instanceof ApiError && q.state.error.status === 404) ? false : FOLLOW_EVERY_MS),
   })
 
   const joinAs = useCallback(
