@@ -2,6 +2,7 @@
 
 import type { RoomInfo, RoomSettings, Song } from '../realtime/protocol'
 import { translate } from '../i18n'
+import { storage } from './storage'
 
 export class ApiError extends Error {
   constructor(
@@ -97,7 +98,7 @@ export const api = {
   joinRoom: (slug: string, displayName: string, hostKey?: string | null, pin?: string) =>
     request<JoinResponse>(`/api/rooms/${encodeURIComponent(slug)}/join`, {
       method: 'POST',
-      body: JSON.stringify({ display_name: displayName, host_key: hostKey ?? undefined, pin: pin || undefined }),
+      body: JSON.stringify({ display_name: displayName, host_key: hostKey ?? undefined, pin: pin || undefined, device: storage.getDevice() }),
     }),
 
   updateSettings: (slug: string, token: string, patch: Partial<RoomSettings> & { name?: string; pin?: string }) =>

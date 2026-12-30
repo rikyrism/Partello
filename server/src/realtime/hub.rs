@@ -63,8 +63,8 @@ pub struct Session {
     pub display_name: String,
     pub is_creator: bool,
     pub expires_at: i64,
-    /// Address the session joined from (rate-limit form), used for kick bans.
-    pub ip: IpAddr,
+    /// The random name of the browser it joined from, used for kick bans.
+    pub device: Option<String>,
     /// Hash of its token: its key among the live sessions.
     key: Vec<u8>,
 }
@@ -72,7 +72,7 @@ pub struct Session {
 /// Wrong PINs a room tolerates before its PIN stops working until the host
 /// sets a new one. With 10,000 possible PINs this caps a guesser's odds at 0.2%.
 pub const PIN_LOCK_AFTER: u32 = 20;
-/// How long a kicked person's address may not rejoin that room.
+/// How long a kicked person's device may not rejoin that room.
 pub const KICK_BAN_MS: i64 = 15 * 60 * 1000;
 
 /// Tabs one session may have open at once; more would multiply its rate limits.
@@ -113,8 +113,9 @@ struct LiveInner {
     /// Event budgets by participant, shared by their tabs and kept while they
     /// reconnect, so neither multiplies them.
     budgets: HashMap<Uuid, Arc<Mutex<Limits>>>,
-    /// Addresses of kicked people and when their ban ends (ms).
-    bans: HashMap<IpAddr, i64>,
+    /// Devices of kicked people and when their ban ends (ms). Not addresses:
+    /// a whole office may share one.
+    bans: HashMap<String, i64>,
     /// Recent queue_add requests by (participant, nonce), so a request the
     /// client re-sends after a dropped connection is not added twice.
     adds: VecDeque<((Uuid, String), AddState)>,
@@ -419,6 +420,7 @@ impl Hub {
         host_key: Option<&str>,
         pin: Option<&str>,
         ip: IpAddr,
+        device: Option<&str>,
     ) -> Result<JoinOutcome, AppError> {
         let display_name = validation::display_name(display_name)?;
         let room = self.load(slug).await?;
@@ -428,7 +430,7 @@ impl Hub {
             let holds = host_key.is_some_and(|k| security::digest_eq(&security::hash_secret(k), &inner.state.host_key_hash));
             let now = now_ms();
             inner.bans.retain(|_, until| *until > now);
-            if !holds && inner.bans.contains_key(&ip) {
+            if !holds && device.is_some_and(|d| inner.bans.contains_key(d)) {
                 return Err(AppError::forbidden("The host removed you from this room. Try again later."));
             }
             (inner.state.password_hash.clone(), holds)
@@ -485,7 +487,7 @@ impl Hub {
             display_name,
             is_creator,
             expires_at: now_ms() + self.config.limits.session_ttl.as_millis() as i64,
-            ip,
+            device: device.map(str::to_string),
             key: key.clone(),
         };
         self.sessions.lock().unwrap().insert(key, session);
@@ -558,10 +560,14 @@ impl Hub {
             }
             // Checked under the room lock, which a kick holds while it revokes
             // sessions: a kicked person cannot slip back in with this one, nor
-            // with a spare one from the same address.
+            // with a spare one from the same device.
             let now = now_ms();
             let banned = !session.is_creator
-                && inner.bans.get(&session.ip).is_some_and(|until| *until > now)
+                && session
+                    .device
+                    .as_ref()
+                    .and_then(|d| inner.bans.get(d))
+                    .is_some_and(|until| *until > now)
                 && !inner.state.participants().iter().any(|p| p.id == pid);
             if banned || !self.sessions.lock().unwrap().contains_key(&session.key) {
                 return Err(AppError::Unauthorized);
@@ -670,22 +676,27 @@ impl Hub {
         inner.dispatch(effects);
         // Revoke while still holding the room lock, so a connection that is
         // authenticating right now cannot re-reserve the seat; and keep the
-        // address out of this room for a while.
-        let ips: Vec<IpAddr> = {
+        // device out of this room for a while.
+        let devices: Vec<String> = {
             let mut sessions = self.sessions.lock().unwrap();
-            let ips: Vec<IpAddr> = sessions.values().filter(|s| s.participant_id == target).map(|s| s.ip).collect();
-            // Spare sessions from the same address go too, but not people who
-            // are in the room (a household shares one address).
+            let devices: Vec<String> = sessions
+                .values()
+                .filter(|s| s.participant_id == target)
+                .filter_map(|s| s.device.clone())
+                .collect();
+            // Spare sessions of the same device go too, but not other tabs
+            // that are in the room as someone else.
             let here: Vec<Uuid> = inner.state.participants().iter().map(|p| p.id).collect();
             sessions.retain(|_, s| {
-                let spare = s.slug == room.slug && ips.contains(&s.ip) && !s.is_creator && !here.contains(&s.participant_id);
+                let same_device = s.device.as_ref().is_some_and(|d| devices.contains(d));
+                let spare = s.slug == room.slug && same_device && !s.is_creator && !here.contains(&s.participant_id);
                 s.participant_id != target && !spare
             });
-            ips
+            devices
         };
         let until = now_ms() + KICK_BAN_MS;
-        for ip in ips {
-            inner.bans.insert(ip, until);
+        for device in devices {
+            inner.bans.insert(device, until);
         }
         if let Some(conns) = inner.conns.remove(&target) {
             for c in conns {

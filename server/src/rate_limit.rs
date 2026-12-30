@@ -95,7 +95,7 @@ impl<K: Eq + Hash + Clone> KeyedLimiter<K> {
     }
 }
 
-/// The client address used for rate limits and bans: the socket peer, or,
+/// The client address used for rate limits: the socket peer, or,
 /// behind one trusted reverse proxy, the right-most `X-Forwarded-For` entry
 /// (the one that proxy appended; entries to its left come from the client),
 /// or a dedicated header such as `CF-Connecting-IP`. IPv6 addresses are

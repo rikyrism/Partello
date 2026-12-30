@@ -218,7 +218,7 @@ docs/            Architecture, protocol, OpenAPI, testing, deployment (docs/id: 
 - Without an SFU, calls are a peer-to-peer mesh: great for small groups, heavy beyond about 8 cameras. Set up LiveKit for more.
 - Video quality cannot be forced by the app; each viewer picks it in YouTube's player.
 - In a jam session, YouTube's player is hidden by default and still loads the video; "Show the video" in the sound menu brings it back, for example when an ad needs a click. YouTube's terms ask for a visible player, so keep it shown if that matters to you. Lyrics come timed per line; the highlighting inside a line is an estimate, and some songs have none.
-- No user accounts yet. Kicked people are blocked from rejoining for 15 minutes by address.
+- No user accounts yet. Kicked people are blocked from rejoining for 15 minutes by browser, not by address, so others on the same network can still join; a private window gets around it.
 
 ## Contributing
 

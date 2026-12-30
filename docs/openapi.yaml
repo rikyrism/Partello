@@ -198,6 +198,7 @@ paths:
                 display_name: { type: string, minLength: 1, maxLength: 32 }
                 host_key: { type: string, description: The room's host key, if you created it. }
                 pin: { type: string, description: Required when the room has a PIN (unless host_key is valid). 10 attempts per 5 min per address, 30 per 10 min per room. }
+                device: { type: string, maxLength: 64, description: A random name the browser keeps for itself. After a kick it cannot rejoin for 15 minutes. }
       responses:
         '200':
           description: Joined

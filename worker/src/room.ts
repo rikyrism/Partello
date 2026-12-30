@@ -51,7 +51,8 @@ interface Session {
   name: string
   creator: boolean
   expires: number
-  ip: string
+  /** The random name of the browser it joined from. */
+  device?: string
 }
 
 interface Conn {
@@ -90,6 +91,7 @@ export class Room extends DurableObject<Env> {
   private closing = false
   private conns = new Map<string, Conn[]>()
   private budgets = new Map<string, EventLimits>()
+  /** Devices of kicked people, not addresses: a whole office may share one. */
   private bans = new Map<string, number>()
   private adds = new Map<string, 'busy' | 'done'>()
   private told = '[]'
@@ -301,8 +303,8 @@ export class Room extends DurableObject<Env> {
     for (const s of this.sessions()) if (which(s)) this.sql.exec('DELETE FROM sessions WHERE hash = ?', s.hash)
   }
 
-  private banned(ip: string): boolean {
-    return (this.bans.get(ip) ?? 0) > Date.now()
+  private banned(device?: string): boolean {
+    return !!device && (this.bans.get(device) ?? 0) > Date.now()
   }
 
   summary(): Promise<Result<object>> {
@@ -318,19 +320,20 @@ export class Room extends DurableObject<Env> {
     })
   }
 
-  join(ip: string, req: { display_name?: unknown; host_key?: unknown; pin?: unknown }): Promise<Result<object>> {
+  join(ip: string, req: { display_name?: unknown; host_key?: unknown; pin?: unknown; device?: unknown }): Promise<Result<object>> {
     return guard(async () => {
       this.joins.check(ip)
       if (typeof req.display_name !== 'string') throw errors.validation('Display name is required')
       const name = display_name(req.display_name)
       const rules = await this.load()
       const creator = typeof req.host_key === 'string' && req.host_key.length <= 200 && rules.is_host_key(req.host_key)
-      if (!creator && this.banned(ip)) throw errors.forbidden('The host removed you from this room. Try again later.')
+      const device = typeof req.device === 'string' && req.device && req.device.length <= 64 ? req.device : undefined
+      if (!creator && this.banned(device)) throw errors.forbidden('The host removed you from this room. Try again later.')
       if (!creator && rules.has_pin()) this.checkPin(rules, ip, req.pin)
       const pid = crypto.randomUUID()
       rules.reserve(pid, name, creator, Date.now())
       const token = new_secret('pts_')
-      const session: Session = { pid, name, creator, expires: Date.now() + SESSION_MS, ip }
+      const session: Session = { pid, name, creator, expires: Date.now() + SESSION_MS, device }
       this.sql.exec('INSERT INTO sessions VALUES (?, ?)', hash_secret(token), JSON.stringify(session))
       this.start()
       return { participant_id: pid, session_token: token, is_creator: creator, room: JSON.parse(rules.info()) as object }
@@ -425,7 +428,7 @@ export class Room extends DurableObject<Env> {
     // Nothing waits from here on. A kick may have ended the session meanwhile.
     const s = this.session(token)
     const now = Date.now()
-    if (!s.creator && this.banned(s.ip) && !this.view().participants.includes(s.pid)) throw errors.unauthorized()
+    if (!s.creator && this.banned(s.device) && !this.view().participants.includes(s.pid)) throw errors.unauthorized()
     if (ws.readyState !== WebSocket.OPEN) throw errors.unauthorized()
     if (!rules.is_member(s.pid)) rules.reserve(s.pid, s.name, s.creator, now)
     const quiet = this.view().connected === 0
@@ -533,11 +536,11 @@ export class Room extends DurableObject<Env> {
 
   private kick(actor: string, target: string) {
     this.apply(this.rules!.kick(actor, target))
-    const ips = new Set(this.sessions().filter((s) => s.pid === target).map((s) => s.ip))
+    const devices = new Set(this.sessions().filter((s) => s.pid === target && s.device).map((s) => s.device!))
     const here = new Set(this.view().participants)
-    // Spare sessions of the same address go too, but not people in the room.
-    this.revoke((s) => s.pid === target || (ips.has(s.ip) && !s.creator && !here.has(s.pid)))
-    for (const ip of ips) this.bans.set(ip, Date.now() + KICK_BAN_MS)
+    // Spare sessions of the same device go too, but not tabs in the room as someone else.
+    this.revoke((s) => s.pid === target || (!!s.device && devices.has(s.device) && !s.creator && !here.has(s.pid)))
+    for (const device of devices) this.bans.set(device, Date.now() + KICK_BAN_MS)
     this.closeAll(target, CLOSE.kicked, JSON.stringify({ type: 'error', code: 'kicked', message: 'The host removed you from this room' }))
   }
 
@@ -711,7 +714,7 @@ export class Room extends DurableObject<Env> {
       if (this.beat++ % 60 === 0) {
         if (this.conns.size) this.put('active', now)
         for (const pid of this.budgets.keys()) if (!this.rules.is_member(pid)) this.budgets.delete(pid)
-        for (const [ip, until] of this.bans) if (until < now) this.bans.delete(ip)
+        for (const [device, until] of this.bans) if (until < now) this.bans.delete(device)
       }
       if (!this.view().occupancy && !this.files.hasPending()) {
         clearInterval(this.ticker!)

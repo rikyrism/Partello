@@ -15,6 +15,11 @@ const hostKey = (slug: string) => `partello:host:${slug}`
 const sessionKey = (slug: string) => `partello:session:${slug}`
 const pinKey = (slug: string) => `partello:pin:${slug}`
 const SOUNDS_KEY = 'partello:chat-sounds'
+const DEVICE_KEY = 'partello:device'
+
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+/** For browsers that store nothing: lasts as long as the page. */
+let pageDevice: string | undefined
 
 export interface StoredSession {
   token: string
@@ -32,6 +37,18 @@ export const storage = {
 
   getName: () => safe(() => localStorage.getItem(NAME_KEY) ?? '', ''),
   setName: (name: string) => safe(() => localStorage.setItem(NAME_KEY, name), undefined),
+
+  /**
+   * A random name for this browser. Being removed from a room counts for it,
+   * not for the address, which a whole office may share.
+   */
+  getDevice: (): string => {
+    const kept = safe(() => localStorage.getItem(DEVICE_KEY), null)
+    if (kept) return kept
+    pageDevice ??= randomId()
+    safe(() => localStorage.setItem(DEVICE_KEY, pageDevice!), undefined)
+    return pageDevice
+  },
 
   getHostKey: (slug: string) => safe(() => localStorage.getItem(hostKey(slug)) ?? sessionStorage.getItem(hostKey(slug)), null),
   setHostKey: (slug: string, key: string) => safe(() => localStorage.setItem(hostKey(slug), key), undefined),

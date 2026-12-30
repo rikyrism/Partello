@@ -52,6 +52,8 @@ pub struct JoinRequest {
     pub display_name: String,
     pub host_key: Option<String>,
     pub pin: Option<String>,
+    /// A random name the browser made up for itself; a kick counts for it.
+    pub device: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -141,7 +143,8 @@ pub async fn join_room(
     // the hub, where only rooms that really have a PIN are counted.
     let pin = req.pin.as_deref().filter(|p| !p.is_empty() && p.len() <= 16);
     let host_key = req.host_key.as_deref().filter(|k| k.len() <= 200);
-    let out = app.hub.join(&slug, &req.display_name, host_key, pin, client).await?;
+    let device = req.device.as_deref().filter(|d| !d.is_empty() && d.len() <= 64);
+    let out = app.hub.join(&slug, &req.display_name, host_key, pin, client, device).await?;
     Ok(Json(JoinResponse {
         participant_id: out.participant_id,
         session_token: out.token,

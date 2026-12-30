@@ -80,11 +80,15 @@ impl Server {
         )
     }
 
-    async fn socket(&self, slug: &str, token: &str) -> (Ws, Value) {
+    async fn raw_socket(&self, slug: &str) -> Ws {
         let mut req = format!("ws://{}/api/rooms/{slug}/ws", self.addr).into_client_request().unwrap();
         req.headers_mut()
             .insert("origin", HeaderValue::from_static("http://localhost:5173"));
-        let (mut ws, _) = connect_async(req).await.unwrap();
+        connect_async(req).await.unwrap().0
+    }
+
+    async fn socket(&self, slug: &str, token: &str) -> (Ws, Value) {
+        let mut ws = self.raw_socket(slug).await;
         send(&mut ws, json!({ "type": "auth", "token": token })).await;
         let sync = next_of(&mut ws, "room_state_sync").await;
         (ws, sync)
@@ -674,7 +678,21 @@ async fn pin_rooms() {
 #[tokio::test]
 async fn host_can_kick_and_sessions_are_capped() {
     let s = spawn().await;
-    let (slug, mut host, mut guest, _, guest_id) = s.pair().await;
+    let (slug, host_key) = s.create_room("Host").await;
+    let (host_token, _) = s.join(&slug, "Host", Some(&host_key)).await;
+    let (mut host, _) = s.socket(&slug, &host_token).await;
+    let join_from = async |device: &str| {
+        s.post(
+            &format!("/api/rooms/{slug}/join"),
+            json!({ "display_name": "Guest", "device": device }),
+        )
+        .await
+    };
+    let (_, joined) = join_from("phone").await;
+    let guest_id = joined["participant_id"].as_str().unwrap().to_string();
+    let (mut guest, _) = s.socket(&slug, joined["session_token"].as_str().unwrap()).await;
+    // A second session of the same device, not in the room yet.
+    let (_, spare) = join_from("phone").await;
     next_of(&mut host, "participant_joined").await;
     send(&mut host, json!({ "type": "kick", "participant_id": guest_id })).await;
     let left = next_of(&mut host, "participant_left").await;
@@ -695,11 +713,19 @@ async fn host_can_kick_and_sessions_are_capped() {
         Err(_) => panic!("guest socket not closed"),
     }
 
-    // The kicked address cannot rejoin this room for a while...
-    let (status, body) = s
-        .post(&format!("/api/rooms/{slug}/join"), json!({ "display_name": "Guest again" }))
-        .await;
+    // The kicked device cannot rejoin this room for a while...
+    let (status, body) = join_from("phone").await;
     assert_eq!((status, body["error"]["code"].as_str()), (403, Some("forbidden")));
+    // ...nor with the session it had in reserve.
+    let mut ws = s.raw_socket(&slug).await;
+    send(&mut ws, json!({ "type": "auth", "token": spare["session_token"] })).await;
+    assert_eq!(next_of(&mut ws, "error").await["code"], "unauthorized");
+
+    // Others behind the same address (an office, a home) still can.
+    let (status, body) = join_from("laptop").await;
+    assert_eq!(status, 200, "{body}");
+    let (_, sync) = s.socket(&slug, body["session_token"].as_str().unwrap()).await;
+    assert_eq!(sync["type"], "room_state_sync");
 }
 
 #[tokio::test]
@@ -740,7 +766,7 @@ async fn pin_locks_after_repeated_misses_until_the_host_resets_it() {
     for n in 0..partello::realtime::hub::PIN_LOCK_AFTER {
         let ip = std::net::IpAddr::from([198, 51, 100, n as u8]);
         let err = hub
-            .join(&slug, "Guesser", None, Some("1111"), ip)
+            .join(&slug, "Guesser", None, Some("1111"), ip, None)
             .await
             .err()
             .expect("join must fail");
@@ -748,13 +774,13 @@ async fn pin_locks_after_repeated_misses_until_the_host_resets_it() {
     }
     let friend = std::net::IpAddr::from([203, 0, 113, 7]);
     let err = hub
-        .join(&slug, "Riky", None, Some("0420"), friend)
+        .join(&slug, "Riky", None, Some("0420"), friend, None)
         .await
         .err()
         .expect("join must fail");
     assert_eq!(err.code(), "pin_locked", "even the right PIN is refused once locked");
     // The host still gets in and sets a new PIN, which unlocks the room.
-    let Ok(host) = hub.join(&slug, "Nita", Some(&host_key), None, friend).await else {
+    let Ok(host) = hub.join(&slug, "Nita", Some(&host_key), None, friend, None).await else {
         panic!("host joins")
     };
     let (_ws, _) = s.socket(&slug, &host.token).await;
@@ -768,7 +794,7 @@ async fn pin_locks_after_repeated_misses_until_the_host_resets_it() {
     )
     .await
     .unwrap();
-    assert!(hub.join(&slug, "Riky", None, Some("2468"), friend).await.is_ok());
+    assert!(hub.join(&slug, "Riky", None, Some("2468"), friend, None).await.is_ok());
 }
 
 #[tokio::test]
@@ -1284,7 +1310,7 @@ async fn pin_guesses_sent_at_once_and_idle_rooms_do_not_reset_the_lock() {
     let hub = &s.app.hub;
     let ip = |n: u8| std::net::IpAddr::from([198, 51, 100, n]);
     let code = async |pin: &'static str, n: u8| {
-        hub.join(&slug, "G", None, Some(pin), ip(n))
+        hub.join(&slug, "G", None, Some(pin), ip(n), None)
             .await
             .err()
             .map(|e| e.code().to_string())
@@ -1309,22 +1335,23 @@ async fn pin_guesses_sent_at_once_and_idle_rooms_do_not_reset_the_lock() {
 async fn a_kick_also_ends_spare_sessions() {
     let s = spawn().await;
     let (slug, host_key) = s.create_room("Host").await;
-    let ip = |n: u8| std::net::IpAddr::from([198, 51, 100, n]);
+    let ip = std::net::IpAddr::from([198, 51, 100, 1]);
     let hub = &s.app.hub;
-    let join = async |name: &'static str, key: Option<&str>, n: u8| hub.join(&slug, name, key, None, ip(n)).await.ok().unwrap();
-    let host = join("Host", Some(&host_key), 1).await;
+    let join =
+        async |name: &'static str, key: Option<&str>, device: &str| hub.join(&slug, name, key, None, ip, Some(device)).await.ok().unwrap();
+    let host = join("Host", Some(&host_key), "desk").await;
     let (mut ws, _) = s.socket(&slug, &host.token).await;
-    let bad = join("Bad", None, 2).await;
-    let spare = join("Spare", None, 2).await;
-    let housemate = join("Housemate", None, 2).await;
+    let bad = join("Bad", None, "phone").await;
+    let spare = join("Spare", None, "phone").await;
+    let other_tab = join("Other tab", None, "phone").await;
     let _bad = s.socket(&slug, &bad.token).await;
-    let _mate = s.socket(&slug, &housemate.token).await;
+    let _mate = s.socket(&slug, &other_tab.token).await;
     send(&mut ws, json!({ "type": "kick", "participant_id": bad.participant_id })).await;
     next_of(&mut ws, "participant_left").await;
     assert!(hub.authenticate(&slug, &bad.token).is_err());
     assert!(hub.authenticate(&slug, &spare.token).is_err());
     // Someone who is in the room from the same address stays and can reconnect.
-    let (_again, sync) = s.socket(&slug, &housemate.token).await;
+    let (_again, sync) = s.socket(&slug, &other_tab.token).await;
     assert_eq!(sync["type"], "room_state_sync");
 }
 
