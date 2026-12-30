@@ -4,7 +4,7 @@
 export type ControlMode = 'host_only' | 'everyone'
 export type QueueMode = 'host_only' | 'everyone'
 
-/** `music`: a jam session with turns in the queue, a record player and lyrics. */
+/** `music`: a jam session with a record player and lyrics. */
 export type RoomMode = 'watch' | 'music'
 export type RoomModes = 'both' | RoomMode
 /** Whose devices play the songs in music mode. */

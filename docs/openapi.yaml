@@ -61,7 +61,7 @@ components:
         queue_mode: { type: string, enum: [everyone, host_only], default: everyone, description: Who may add videos. }
         order_mode: { type: string, enum: [host_only, everyone], default: host_only, description: Who may change the order of the queue. }
         permanent: { type: boolean, default: false, description: Never deleted for inactivity, so the link keeps working. }
-        mode: { type: string, enum: [watch, music], default: watch, description: "`music` makes the room a jam session: turns in the queue, a record player and timed lyrics." }
+        mode: { type: string, enum: [watch, music], default: watch, description: "`music` makes the room a jam session: a record player and timed lyrics." }
         modes: { type: string, enum: [both, watch, music], default: both, description: "Which modes the host may switch between; with one, the room stays in it." }
         sound: { type: string, enum: [host, everyone], default: host, description: "In `music` mode, whose devices play the songs." }
     RoomInfo:

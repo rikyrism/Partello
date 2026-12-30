@@ -592,17 +592,6 @@ impl RoomState {
         })
     }
 
-    /// Puts an item in the queue; in music mode people take turns.
-    fn push(&mut self, item: QueueItem) -> bool {
-        let max = self.limits.max_queue;
-        if self.is_music() {
-            let playing = self.playback.item.as_ref().map(|i| i.added_by);
-            self.queue.push_in_turn(item, playing, max)
-        } else {
-            self.queue.push(item, max)
-        }
-    }
-
     // ---------------------------------------------------------------- chat
 
     pub fn chat(&mut self, actor: Uuid, body: &str, nonce: Option<String>, reply_to: Option<Uuid>, now: i64) -> Result<Effects, AppError> {
@@ -1008,7 +997,7 @@ impl RoomState {
             self.playback.load(item, true, now);
             return vec![self.playback_changed(actor, now)];
         }
-        if !self.push(item) {
+        if !self.queue.push(item, self.limits.max_queue) {
             return Vec::new();
         }
         vec![self.queue_updated(actor)]
@@ -1029,7 +1018,7 @@ impl RoomState {
             }
         }
         for item in items {
-            if !self.push(item) {
+            if !self.queue.push(item, self.limits.max_queue) {
                 break;
             }
             added += 1;

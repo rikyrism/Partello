@@ -131,7 +131,7 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
 
 Posisi saat ini dihitung klien: `position + (status == "playing" ? (server_now - updated_at)/1000 : 0)`, dengan `server_now = Date.now() + offset` dari ping/pong.
 
-Dengan `settings.mode` = `music`, lagu baru masuk antrean secara bergiliran (satu per orang, putaran demi putaran). `playback_changed` juga dikirim, dengan `version` yang sama, ketika durasi lagu mulai diketahui. Dengan `sound` = `host` hanya satu perangkat yang berbunyi; selama masih memuat, perangkat itu menahan room dengan `playback_control` `seek`. Perintah otomatis seperti ini membawa `item_id`, sehingga diabaikan kalau lagunya sudah berganti.
+Item baru selalu masuk paling akhir di antrean, siapa pun yang menambahkannya. Dengan `settings.mode` = `music`, `playback_changed` juga dikirim, dengan `version` yang sama, ketika durasi lagu mulai diketahui. Dengan `sound` = `host` hanya satu perangkat yang berbunyi; selama masih memuat, perangkat itu menahan room dengan `playback_control` `seek`. Perintah otomatis seperti ini membawa `item_id`, sehingga diabaikan kalau lagunya sudah berganti.
 
 `limits.call_mode` memberi tahu klien cara menjalankan call: `mesh` (peer-to-peer, signaling lewat `voice_signal`) atau `sfu` (LiveKit, kredensial lewat `call_token`). `limits.playlist_import` dan `limits.search_enabled` bernilai true jika server punya `YOUTUBE_API_KEY`. `limits.uploads` bernilai true jika server menerima video upload, `limits.merge` jika server juga bisa menggabungkan suara dan subtitle terpisah (ffmpeg).
 

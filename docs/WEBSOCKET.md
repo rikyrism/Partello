@@ -131,7 +131,7 @@ A participant who loses all their connections is automatically taken out of the 
 
 The client computes the current position: `position + (status == "playing" ? (server_now - updated_at)/1000 : 0)`, with `server_now = Date.now() + offset` from ping/pong.
 
-With `settings.mode` = `music`, new songs are queued in turns (one per person, round after round). `playback_changed` is also sent, with an unchanged `version`, when the length of the song becomes known. With `sound` = `host` only one device plays; while it loads, it holds the room back with `playback_control` `seek`. Such automatic commands carry `item_id`, so they are ignored once another song is on.
+New items go to the end of the queue, whoever adds them. With `settings.mode` = `music`, `playback_changed` is also sent, with an unchanged `version`, when the length of the song becomes known. With `sound` = `host` only one device plays; while it loads, it holds the room back with `playback_control` `seek`. Such automatic commands carry `item_id`, so they are ignored once another song is on.
 
 `limits.call_mode` tells the client how to run the call: `mesh` (peer-to-peer, signaling through `voice_signal`) or `sfu` (LiveKit, credentials through `call_token`). `limits.playlist_import` and `limits.search_enabled` are true when the server has `YOUTUBE_API_KEY`. `limits.uploads` is true when the server accepts uploaded videos, `limits.merge` when it can also combine separate sound and subtitles (ffmpeg).
 

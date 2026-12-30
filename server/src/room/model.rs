@@ -27,8 +27,8 @@ pub enum QueueMode {
 pub enum RoomMode {
     #[default]
     Watch,
-    /// A jam session: people take turns in the queue, and earlier songs come
-    /// back when it runs out.
+    /// A jam session: a record player with lyrics, and the music stops when
+    /// the queue runs out.
     Music,
 }
 

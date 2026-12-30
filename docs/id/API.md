@@ -31,7 +31,7 @@ API ini memungkinkan produk lain (situs, bot Discord/Telegram, aplikasi) membuka
 | `queue_mode` | `everyone` / `host_only` | `everyone` | Siapa yang boleh menambah video |
 | `order_mode` | `host_only` / `everyone` | `host_only` | Siapa yang boleh mengubah urutan antrean (geser); host dan orang yang diberi kontrol selalu boleh |
 | `permanent` | `true` / `false` | `false` | Simpan room selamanya: room tidak pernah dihapus karena tidak aktif (`ROOM_RETENTION_DAYS`), sehingga link-nya tetap berlaku |
-| `mode` | `watch` / `music` | `watch` | `music` menjadikan room sesi jam: antrean bergiliran antarorang, dan layar menampilkan piringan hitam dengan lirik berjalan |
+| `mode` | `watch` / `music` | `watch` | `music` menjadikan room sesi jam: layar menampilkan piringan hitam dengan lirik berjalan |
 | `modes` | `both` / `watch` / `music` | `both` | Mode yang bisa dipilih host; kalau hanya satu, room tetap di mode itu |
 | `sound` | `host` / `everyone` | `host` | Pada mode `music`: lagu hanya berbunyi di perangkat host, atau di perangkat semua orang |
 

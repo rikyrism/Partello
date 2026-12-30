@@ -654,7 +654,7 @@ fn viewers_ask_the_host_to_pause_or_play() {
 }
 
 #[test]
-fn a_jam_session_takes_turns_and_stops_after_the_last_song() {
+fn a_jam_session_plays_in_the_order_added_and_stops_after_the_last_song() {
     let mut r = room(8);
     let host = join(&mut r, "Ana", true);
     let guest = join(&mut r, "Budi", false);
@@ -668,7 +668,7 @@ fn a_jam_session_takes_turns_and_stops_after_the_last_song() {
         r.queue_add(by, item(n, by), 0).unwrap();
     }
     let next = |r: &RoomState| r.queue.items().iter().map(|i| i.title.clone()).collect::<Vec<_>>();
-    assert_eq!(next(&r), ["Video 4", "Video 2", "Video 3"]);
+    assert_eq!(next(&r), ["Video 2", "Video 3", "Video 4"], "a new song goes last, whoever adds it");
 
     // After the last song it is quiet, also after a restart, until someone adds one.
     for n in 1..=4 {
