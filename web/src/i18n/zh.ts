@@ -555,6 +555,8 @@ export const zh: Record<string, string> = {
   'Press Ctrl+C (or ⌘C) to copy the selected text.': '按 Ctrl+C（或 ⌘C）复制选中的文字。',
   "This room's PIN is locked after too many wrong tries. Ask the host to set a new one.":
     '错误次数过多，房间 PIN 码已锁定。请让房主设置新的 PIN 码。',
+  'A new version of Partello is ready.': 'Partello 新版本已就绪。',
+  Refresh: '刷新',
   'The host removed you from this room. Try again later.': '房主已将你移出这个房间，请稍后再试。',
 
   // ---- reactions, skip votes, playlists, replies, permanent rooms, SFU calls

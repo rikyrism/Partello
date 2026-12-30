@@ -569,6 +569,8 @@ export const id: Record<string, string> = {
   'Press Ctrl+C (or ⌘C) to copy the selected text.': 'Tekan Ctrl+C (atau ⌘C) untuk menyalin teks yang dipilih.',
   "This room's PIN is locked after too many wrong tries. Ask the host to set a new one.":
     'PIN room ini terkunci karena terlalu banyak percobaan salah. Minta host membuat PIN baru.',
+  'A new version of Partello is ready.': 'Versi baru Partello sudah siap.',
+  Refresh: 'Muat ulang',
   'The host removed you from this room. Try again later.': 'Host mengeluarkan Anda dari room ini. Coba lagi nanti.',
 
   // ---- reactions, skip votes, playlists, replies, permanent rooms, SFU calls

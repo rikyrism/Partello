@@ -10,6 +10,8 @@ export interface ToastAction {
   onClick: () => void
   /** What it acts on: two messages with the same words but another subject both show. */
   about?: string
+  /** Stays until it is used or dismissed. */
+  stay?: boolean
 }
 interface Toast {
   id: number
@@ -47,8 +49,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       seq.current += 1
       const id = seq.current
       // Collapse identical messages fired in quick succession.
-      setToasts((t) => (t.some((x) => x.message === message && x.action?.about === action?.about) ? t : [...t.slice(-3), { id, message, tone, action }]))
-      setTimeout(() => dismiss(id), action ? 12_000 : tone === 'error' ? 6000 : 3500)
+      setToasts((t) => (t.some((x) => x.message === message && x.action?.about === action?.about) ? t : [...t.filter((x) => x.action?.stay), ...t.filter((x) => !x.action?.stay).slice(-3), { id, message, tone, action }]))
+      if (!action?.stay) setTimeout(() => dismiss(id), action ? 12_000 : tone === 'error' ? 6000 : 3500)
     },
     [dismiss],
   )

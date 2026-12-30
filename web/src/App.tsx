@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ToastProvider } from './components/Toast'
+import { UpdateNotice } from './components/UpdateNotice'
 import { I18nProvider } from './i18n'
 import { Landing } from './pages/Landing'
 import { NotFound } from './pages/NotFound'
@@ -44,6 +45,7 @@ export function App() {
     <I18nProvider>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
+          <UpdateNotice />
           <RouterProvider router={router} />
         </ToastProvider>
       </QueryClientProvider>
