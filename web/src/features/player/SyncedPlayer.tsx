@@ -41,6 +41,7 @@ import {
 import { isIos } from '../../lib/pwa'
 import { YTState, loadYouTubeApi, type YTPlayer } from './youtubeApi'
 import { FilePlayer } from './filePlayer'
+import { useLeak } from '../call/leak'
 import { ReactionOverlay, ReactionPicker } from '../reactions/Reactions'
 import { SkipVoteButton } from './SkipVote'
 import { AskHostButton, askLabel, useAskHost, useHostAsks } from './AskHost'
@@ -943,6 +944,7 @@ export function SyncedPlayer({
     return item?.media_url ? s.uploads.find((u) => u.video_id === item.video_id) : undefined
   })
   const boost = useBoost(fileRef)
+  useLeak(videoRef, call.localStream, call.status === 'joined' && isFile && playback?.status === 'playing', call.reportLeak)
   const subtitleShift = playback?.subtitle_shift ?? 0
   useEffect(() => {
     const v = videoRef.current
