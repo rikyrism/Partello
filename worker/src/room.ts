@@ -712,7 +712,11 @@ export class Room extends DurableObject<Env> {
       this.follow()
       for (const list of [...this.conns.values()]) for (const c of [...list]) if (now - c.seen > IDLE_MS) this.drop(c, 1001)
       if (this.beat++ % 60 === 0) {
-        if (this.conns.size) this.put('active', now)
+        if (this.conns.size) {
+          this.put('active', now)
+          // A deploy restarts the room at any moment: the song goes on only from a recent note.
+          this.put('state', this.rules.save(now))
+        }
         for (const pid of this.budgets.keys()) if (!this.rules.is_member(pid)) this.budgets.delete(pid)
         for (const [device, until] of this.bans) if (until < now) this.bans.delete(device)
       }
