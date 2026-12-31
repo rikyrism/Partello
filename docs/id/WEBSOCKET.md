@@ -52,7 +52,7 @@ Setiap frame adalah objek JSON dengan field `type`. Tipe Rust ada di `server/src
 | `react` | `emoji` | Hanya salah satu dari 😂 🔥 😱 ❤️ 👏 😭 🤯 👀; selain itu `validation_failed` |
 | `playback_ask` | `action`: `pause`/`play`/`control` | Untuk orang yang tidak bisa mengontrol playback: meminta host menjeda, memutar, atau memberi akses kontrol. Host menerima `playback_asked`. Diabaikan jika tidak ada yang perlu diminta; `conflict` jika host sedang tidak ada |
 | `voice_join` | `muted`, `camera` | Maks. `limits.max_voice_participants` orang dalam call; jika penuh: "The call is full (N people)" |
-| `voice_update` | `muted`, `camera` | Harus sudah di call |
+| `voice_update` | `muted`, `camera` | Harus sudah di call; `leaking?` (bool): suara film terdengar di mikrofon orang ini, jadi suaranya tidak mengecilkan film orang lain |
 | `voice_leave` | – | |
 | `voice_signal` | `to`, `data` | Kedua pihak di call; `data.kind` = `description`/`candidate`; maks. 24 KB. Hanya dipakai di mode mesh |
 | `host_transfer` | `to` | Hanya host |
@@ -93,7 +93,7 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
 ```jsonc
 // participant
 { "id": "uuid", "display_name": "Ana", "is_host": true, "can_control": false, "connected": true,
-  "joined_at": 1793113547445, "voice": { "muted": false, "camera": true } | null }
+  "joined_at": 1793113547445, "voice": { "muted": false, "camera": true, "leaking": false } | null }
 
 // playback
 { "item": QueueItem | null, "status": "idle|playing|paused|ended",
@@ -120,7 +120,8 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
 // room
 { "slug": "k7Qm2xPa9Rt4", "name": "Nobar",
   "settings": { "control_mode": "host_only", "queue_mode": "everyone", "order_mode": "host_only", "permanent": false,
-                "mode": "watch" | "music", "modes": "both" | "watch" | "music", "sound": "host" | "everyone" },
+                "mode": "watch" | "music", "modes": "both" | "watch" | "music", "sound": "host" | "everyone",
+                "duck": "off" | "light" | "strong" },
   "max_participants": 16, "created_at": 1793113547445, "has_password": false }
 
 // limits
