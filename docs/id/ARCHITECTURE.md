@@ -183,7 +183,7 @@ Partello tetap yang menentukan siapa yang ada di call:
 
 - Izin mikrofon diminta hanya saat menekan "Join call"; izin kamera hanya saat menyalakan kamera.
 - Indikator bicara dihitung lokal dari level audio (WebAudio), tanpa trafik tambahan.
-- **Kebocoran suara video ke mikrofon.** Echo cancellation browser hanya menghapus audio call, bukan audio iframe YouTube yang keluar dari speaker yang sama. Mitigasi berlapis: (1) constraint `echoCancellation: 'all'` (pembatalan semua audio sistem di Chromium baru; browser lama membacanya sebagai `true`) dan `voiceIsolation`; (2) **auto-ducking**: volume video turun ke 65% selama call dan ke 20% saat ada yang bicara, lalu dikembalikan; (3) **push-to-talk** (tahan tombol/Spasi), mikrofon hanya aktif saat ditahan; (4) anjuran headset di UI.
+- **Kebocoran suara video ke mikrofon.** Echo cancellation browser hanya menghapus audio call, bukan audio iframe YouTube yang keluar dari speaker yang sama. Mitigasi berlapis: (1) constraint `echoCancellation: 'all'` (pembatalan semua audio sistem di Chromium baru; browser lama membacanya sebagai `true`) dan `voiceIsolation`; (2) **auto-ducking**: video sedikit lebih pelan selama call dan lebih pelan lagi saat teman bicara, sesuai pilihan host untuk room (`duck`); (3) **push-to-talk** (tahan tombol/Spasi), mikrofon hanya aktif saat ditahan; (4) anjuran headset di UI; (5) **deteksi kebocoran** (`call/leak.ts`, film upload di Chromium): jika keras-pelannya mikrofon mengikuti film selama beberapa detik, orang itu diberi tahu, mikrofonnya lanjut tanpa penguat otomatis, dan `voice.leaking` mencegahnya mengecilkan film orang lain.
 - Semua track, peer connection, dan listener dibersihkan saat keluar call, meninggalkan room, atau unmount.
 
 ### TURN
