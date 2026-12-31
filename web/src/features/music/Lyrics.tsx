@@ -71,10 +71,10 @@ export function Lyrics({ lines, time, playing, className }: { lines: LyricLine[]
           className={cx('jam-lyric', !singing && 'text-room-muted')}
           style={{ '--fit': fit(main.text), '--sung': 0 } as CSSProperties}
         >
-          {wordsOf(main.text).map((w, i, all) => (
+          {wordsOf(main.text).map((w, i) => (
             <span key={i} className={singing ? 'jam-word' : undefined} style={{ '--from': w.from, '--len': w.len } as CSSProperties}>
               {w.word}
-              {i < all.length - 1 && /\s/.test(main.text) ? ' ' : ''}
+              {w.space && ' '}
             </span>
           ))}
         </p>

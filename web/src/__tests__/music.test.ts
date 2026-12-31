@@ -43,6 +43,21 @@ describe('lyrics', () => {
     expect(wordsOf('故事的小黄花')).toHaveLength(6)
   })
 
+  // A step that wraps in the middle loses its highlight, so steps end where a line may break.
+  it.each([
+    ['Korean by word', '어떤 음이 좋을까', ['어떤', '음이', '좋을까']],
+    ['Japanese by character, also around spaces', '夢ならば どれ　ほど', [...'夢ならばどれほど']],
+    ['Latin words inside Japanese whole', '君とLove songを', ['君', 'と', 'Love', 'song', 'を']],
+    ['Thai by word', 'ฉันรักเธอ', ['ฉัน', 'รัก', 'เธอ']],
+    ['hyphens', 'fah-fah, no', ['fah-', 'fah,', 'no']],
+  ])('steps through %s', (_, text, words) => {
+    const steps = wordsOf(text)
+    expect(steps.map((w) => w.word)).toEqual(words)
+    // Together they are the whole line, without holes.
+    steps.forEach((w, i) => expect(w.from + w.len).toBeCloseTo(steps[i + 1]?.from ?? 1))
+    expect(steps.map((w) => w.word + (w.space ? ' ' : '')).join('')).toBe(text.replace(/\s/g, ' '))
+  })
+
   it('picks the closest version by the same artist', () => {
     const m = (trackName: string, artistName: string, duration: number, syncedLyrics: string | null = '[00:01]x'): LyricsMatch => ({ trackName, artistName, duration, syncedLyrics })
     const song = { title: 'Satu Bulan', artist: 'Bernadya' }

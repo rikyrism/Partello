@@ -1731,6 +1731,11 @@ video::cue {
 .jam-lyric {
   isolation: isolate;
 }
+/* Korean would wrap inside a word, where the highlight cannot follow. */
+.jam-lyric span {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
 .jam-word {
   --done: clamp(0, calc((var(--sung) - var(--from)) / var(--len)), 1);
   position: relative;

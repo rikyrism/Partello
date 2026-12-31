@@ -206,20 +206,35 @@ export function sungShare(lines: LyricLine[], i: number, time: number): number {
   if (!word) return 0
   if (word === line.words.at(-1) && time >= word.until) return 1
   const through = word.until > word.at ? Math.min(1, (time - word.at) / (word.until - word.at)) : 1
-  const letters = word.from + (word.to - word.from) * through
-  return letters / (wordsOf(line.text).length === [...line.text].length ? line.text.length : line.text.length + 1)
+  return (word.from + (word.to - word.from) * through) / line.text.length
 }
 
-/** Words with the share of the line at which each begins and ends. */
-export function wordsOf(text: string): { word: string; from: number; len: number }[] {
-  // Chinese and Japanese have no spaces: every character is a step.
-  const words = /\s/.test(text) ? text.split(' ') : /[\u3040-\u30ff\u3400-\u9fff]/.test(text) ? [...text] : [text]
-  const total = words.reduce((n, w) => n + w.length + 1, 0)
-  let at = 0
-  return words.map((word) => {
-    const from = at / total
-    const len = (word.length + 1) / total
-    at += word.length + 1
-    return { word, from, len }
+/** Chinese and Japanese may wrap after any character, a hyphenated word after its hyphens. */
+const STEP = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]\p{M}*|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー‐–—-]*[‐–—-]+|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー‐–—-]+/gu
+/** These wrap between words too, but write no spaces: only a dictionary knows where. */
+const UNSPACED = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+
+function dictionaryWords(run: string): string[] {
+  if (!UNSPACED.test(run) || typeof Intl.Segmenter !== 'function') return [run]
+  return Array.from(new Intl.Segmenter(undefined, { granularity: 'word' }).segment(run), (s) => s.segment)
+}
+
+/**
+ * The steps of the highlighter, with the share of the line at which each
+ * begins and ends. A line may only wrap between two steps: the highlight is
+ * one box per step and cannot follow half a word to the next row.
+ */
+export function wordsOf(text: string): { word: string; from: number; len: number; space: boolean }[] {
+  const steps = Array.from(text.matchAll(STEP), (m) => {
+    let at = m.index
+    return dictionaryWords(m[0]).map((word) => {
+      const step = { word, at }
+      at += word.length
+      return step
+    })
+  }).flat()
+  return steps.map(({ word, at }, i) => {
+    const next = steps[i + 1]?.at ?? text.length
+    return { word, from: at / text.length, len: (next - at) / text.length, space: next > at + word.length }
   })
 }
