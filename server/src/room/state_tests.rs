@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
 use super::{
-    model::{ControlMode, QueueMode, RoomMode, RoomModes, RoomRecord, RoomSettings, SoundMode, VoiceState},
+    model::{ControlMode, DuckLevel, QueueMode, RoomMode, RoomModes, RoomRecord, RoomSettings, SoundMode, VoiceState},
     playback::PlayStatus,
     queue::QueueItem,
     state::{Effect, RoomLimits, RoomState},
@@ -284,6 +284,7 @@ fn voice_limits_and_signaling() {
     let on = VoiceState {
         muted: false,
         camera: false,
+        leaking: false,
     };
     let offer = serde_json::json!({"kind": "description", "description": {"type": "offer", "sdp": "v=0"}});
 
@@ -301,8 +302,23 @@ fn voice_limits_and_signaling() {
     assert!(r.voice_signal(a, b, huge).is_err());
 
     assert!(r.voice_update(a, on).unwrap().is_empty(), "no-op updates are not broadcast");
-    r.voice_update(a, VoiceState { muted: true, camera: true }).unwrap();
-    assert_eq!(r.participant(a).unwrap().voice, Some(VoiceState { muted: true, camera: true }));
+    r.voice_update(
+        a,
+        VoiceState {
+            muted: true,
+            camera: true,
+            leaking: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        r.participant(a).unwrap().voice,
+        Some(VoiceState {
+            muted: true,
+            camera: true,
+            leaking: true
+        })
+    );
     r.voice_leave(b).unwrap();
     r.voice_join(c, on).unwrap();
 }
@@ -336,6 +352,7 @@ fn host_kicks_and_voice_seat_frees_on_disconnect() {
         VoiceState {
             muted: false,
             camera: false,
+            leaking: false,
         },
     )
     .unwrap();
@@ -835,4 +852,16 @@ fn a_removed_song_can_be_put_back_in_its_place() {
     r.queue_restore(host, last, 83_000).unwrap();
     assert_eq!(r.playback.item.as_ref().unwrap().id, last);
     assert_eq!(r.playback.status, PlayStatus::Playing);
+}
+
+#[test]
+fn only_the_host_sets_how_far_the_film_gives_way() {
+    let mut r = room(4);
+    let host = join(&mut r, "H", false);
+    let guest = join(&mut r, "G", false);
+    assert_eq!(r.settings.duck, DuckLevel::Light);
+    assert!(r.set_duck(guest, DuckLevel::Off).is_err());
+    assert_eq!(kinds(&r.set_duck(host, DuckLevel::Off).unwrap()), ["room_settings_changed"]);
+    assert!(r.set_duck(host, DuckLevel::Off).unwrap().is_empty());
+    assert_eq!(r.settings.duck, DuckLevel::Off);
 }
