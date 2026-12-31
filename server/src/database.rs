@@ -13,7 +13,9 @@ use uuid::Uuid;
 
 use crate::{
     push::{Subscription, SubscriptionKeys},
-    room::model::{ChatMessage, ControlMode, QueueMode, ReplyRef, RoomMode, RoomModes, RoomRecord, RoomSettings, Song, SoundMode},
+    room::model::{
+        ChatMessage, ControlMode, DuckLevel, QueueMode, ReplyRef, RoomMode, RoomModes, RoomRecord, RoomSettings, Song, SoundMode,
+    },
 };
 
 /// Push subscriptions kept per room; the oldest go first beyond this.
@@ -82,8 +84,8 @@ impl Store {
         match self {
             Store::Postgres(pool) => {
                 let res = sqlx::query(
-                    "INSERT INTO rooms (id, slug, name, host_key_hash, control_mode, queue_mode, max_participants, api_key_id, created_at, last_active_at, password_hash, permanent, mode, sound, order_mode, modes)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $11, $12, $13, $14, $15)
+                    "INSERT INTO rooms (id, slug, name, host_key_hash, control_mode, queue_mode, max_participants, api_key_id, created_at, last_active_at, password_hash, permanent, mode, sound, order_mode, modes, duck)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $11, $12, $13, $14, $15, $16)
                      ON CONFLICT (slug) DO NOTHING",
                 )
                 .bind(r.id)
@@ -101,6 +103,7 @@ impl Store {
                 .bind(r.settings.sound.as_str())
                 .bind(r.settings.order_mode.as_str())
                 .bind(r.settings.modes.as_str())
+                .bind(r.settings.duck.as_str())
                 .execute(pool)
                 .await?;
                 Ok(res.rows_affected() == 1)
@@ -120,7 +123,7 @@ impl Store {
         match self {
             Store::Postgres(pool) => {
                 let row = sqlx::query(
-                    "SELECT id, slug, name, host_key_hash, control_mode, queue_mode, max_participants, api_key_id, created_at, password_hash, permanent, mode, sound, order_mode, modes
+                    "SELECT id, slug, name, host_key_hash, control_mode, queue_mode, max_participants, api_key_id, created_at, password_hash, permanent, mode, sound, order_mode, modes, duck
                      FROM rooms WHERE slug = $1",
                 )
                 .bind(slug)
@@ -140,6 +143,7 @@ impl Store {
                             mode: RoomMode::parse(row.try_get("mode")?),
                             modes: RoomModes::parse(row.try_get("modes")?),
                             sound: SoundMode::parse(row.try_get("sound")?),
+                            duck: DuckLevel::parse(row.try_get("duck")?),
                         },
                         max_participants: row.try_get::<i32, _>("max_participants")? as u32,
                         api_key_id: row.try_get("api_key_id")?,
@@ -157,7 +161,7 @@ impl Store {
         match self {
             Store::Postgres(pool) => {
                 sqlx::query(
-                    "UPDATE rooms SET name = $2, control_mode = $3, queue_mode = $4, password_hash = $5, permanent = $6, mode = $7, sound = $8, order_mode = $9, modes = $10, last_active_at = now() WHERE id = $1",
+                    "UPDATE rooms SET name = $2, control_mode = $3, queue_mode = $4, password_hash = $5, permanent = $6, mode = $7, sound = $8, order_mode = $9, modes = $10, duck = $11, last_active_at = now() WHERE id = $1",
                 )
                 .bind(id)
                 .bind(name)
@@ -169,6 +173,7 @@ impl Store {
                 .bind(settings.sound.as_str())
                 .bind(settings.order_mode.as_str())
                 .bind(settings.modes.as_str())
+                .bind(settings.duck.as_str())
                 .execute(pool)
                 .await?;
             }
