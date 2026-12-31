@@ -63,16 +63,18 @@ const BASIC_AUDIO: MediaTrackConstraints = { echoCancellation: true, noiseSuppre
  */
 let onlyBasic = false
 
-export async function getMicrophone(basic = false): Promise<MediaStreamTrack> {
+/** `steady`: without automatic gain, which turns up the film from the speakers whenever nobody talks. */
+export async function getMicrophone({ basic = false, steady = false } = {}): Promise<MediaStreamTrack> {
   onlyBasic ||= basic
+  const level = steady ? { autoGainControl: false } : {}
   assertSupported()
   try {
     const stream = await navigator.mediaDevices
-      .getUserMedia({ audio: onlyBasic ? BASIC_AUDIO : AUDIO_CONSTRAINTS, video: false })
+      .getUserMedia({ audio: { ...(onlyBasic ? BASIC_AUDIO : AUDIO_CONSTRAINTS), ...level }, video: false })
       .catch((err: unknown) => {
         // A browser that rejects the newer constraints gets the classic set.
         if (err instanceof TypeError || (err instanceof DOMException && err.name === 'OverconstrainedError')) {
-          return navigator.mediaDevices.getUserMedia({ audio: BASIC_AUDIO, video: false })
+          return navigator.mediaDevices.getUserMedia({ audio: { ...BASIC_AUDIO, ...level }, video: false })
         }
         throw err
       })
