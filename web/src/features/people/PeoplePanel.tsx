@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Camera, CirclePlay, Crown, Mic, MicOff, UserX, WifiOff } from 'lucide-react'
+import { Camera, CirclePlay, Crown, Mic, MicOff, UserX, Volume2, WifiOff } from 'lucide-react'
 import { personStyle } from '../../lib/format'
 import { Avatar } from '../../components/Avatar'
 import { Button, IconButton } from '../../components/Button'
@@ -79,6 +79,11 @@ function PersonRow({ person, isSelf, viewerIsHost }: { person: Participant; isSe
             <span className="inline-flex items-center gap-1">
               {v.muted ? <MicOff className="size-3.5 text-danger" aria-hidden="true" /> : <Mic className="size-3.5" aria-hidden="true" />}
               {v.muted ? t('In call, muted') : t('In call')}
+            </span>
+          )}
+          {v?.leaking && !v.muted && (
+            <span className="inline-flex items-center gap-1">
+              <Volume2 className="size-3.5 shrink-0" aria-hidden="true" /> {t('The film leaks into the microphone')}
             </span>
           )}
           {v?.camera && (
