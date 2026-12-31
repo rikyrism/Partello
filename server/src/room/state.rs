@@ -13,8 +13,8 @@ use uuid::Uuid;
 
 use super::{
     model::{
-        ChatMessage, ControlMode, Participant, QueueMode, ReplyRef, RoomInfo, RoomMode, RoomModes, RoomRecord, RoomSettings, Song,
-        SoundMode, VoiceState,
+        ChatMessage, ControlMode, DuckLevel, Participant, QueueMode, ReplyRef, RoomInfo, RoomMode, RoomModes, RoomRecord, RoomSettings,
+        Song, SoundMode, VoiceState,
     },
     playback::{PlayStatus, Playback},
     queue::{Queue, QueueItem},
@@ -525,6 +525,18 @@ impl RoomState {
         if let Some(keep) = permanent {
             self.settings.permanent = keep;
         }
+        Ok(vec![Effect::Broadcast(ServerEvent::RoomSettingsChanged { room: self.info() })])
+    }
+
+    /// How much the film gives way to voices, on every device.
+    pub fn set_duck(&mut self, actor: Uuid, level: DuckLevel) -> Result<Effects, AppError> {
+        if !self.require(actor)?.info.is_host {
+            return Err(AppError::forbidden("Only the host can change room settings"));
+        }
+        if self.settings.duck == level {
+            return Ok(Vec::new());
+        }
+        self.settings.duck = level;
         Ok(vec![Effect::Broadcast(ServerEvent::RoomSettingsChanged { room: self.info() })])
     }
 
