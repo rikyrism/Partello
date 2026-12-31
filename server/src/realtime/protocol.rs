@@ -99,11 +99,16 @@ pub enum ClientEvent {
     VoiceJoin {
         muted: bool,
         camera: bool,
+        #[serde(default)]
+        leaking: bool,
     },
     VoiceLeave,
     VoiceUpdate {
         muted: bool,
         camera: bool,
+        /// The film can be heard in this person's microphone.
+        #[serde(default)]
+        leaking: bool,
     },
     VoiceSignal {
         to: Uuid,
