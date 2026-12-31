@@ -12,7 +12,7 @@ async function search(params: Record<string, string>, signal: AbortSignal): Prom
   const res = await fetch(API + new URLSearchParams(params).toString(), { signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
   if (!res.ok) throw new Error(`lyrics: ${res.status}`)
   const list: unknown = await res.json()
-  const whole = (m: Partial<LyricsMatch> | null) => typeof m?.trackName === 'string' && typeof m.artistName === 'string' && typeof m.duration === 'number'
+  const whole = (m: Partial<LyricsMatch> | null) => typeof m?.id === 'number' && typeof m?.trackName === 'string' && typeof m.artistName === 'string' && typeof m.duration === 'number'
   return Array.isArray(list) ? (list as LyricsMatch[]).filter(whole) : []
 }
 
@@ -22,7 +22,7 @@ async function find(song: Song, signal: AbortSignal): Promise<LyricsMatch[]> {
   return [...exact, ...(await search({ q: `${song.title} ${song.artist}`.trim() }, signal))]
 }
 
-export type LyricsState = { status: 'loading' | 'none' } | { status: 'found'; lines: LyricLine[]; length: number }
+export type LyricsState = { status: 'loading' | 'none' } | { status: 'found'; id: number; lines: LyricLine[]; length: number }
 
 export function useLyrics(item: QueueItem | null, duration: number | null): LyricsState {
   const wanted = item && !item.media_url ? item : null
@@ -41,7 +41,7 @@ export function useLyrics(item: QueueItem | null, duration: number | null): Lyri
     const match = bestMatch(query.data, { title, artist: artist ?? '' }, duration)
     const timed = match?.hasWordSync && match.lyricsfile ? parseTimedWords(match.lyricsfile) : []
     const parsed = timed.length ? timed : match?.syncedLyrics ? parseLrc(match.syncedLyrics) : []
-    return parsed.some((l) => l.text) ? { lines: parsed, length: match!.duration } : null
+    return parsed.some((l) => l.text) ? { id: match!.id, lines: parsed, length: match!.duration } : null
   }, [query.data, title, artist, duration])
   if (found) return { status: 'found', ...found }
   return { status: query.isLoading ? 'loading' : 'none' }

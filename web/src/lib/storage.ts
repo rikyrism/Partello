@@ -92,6 +92,14 @@ export const storage = {
       undefined,
     ),
 
+  /** The language this device translates lyrics into; null until someone chose. */
+  getTranslation: (): 'en' | 'id' | 'zh' | 'off' | null =>
+    safe(() => {
+      const v = localStorage.getItem('partello:translation')
+      return v === 'en' || v === 'id' || v === 'zh' || v === 'off' ? v : null
+    }, null),
+  setTranslation: (target: string) => safe(() => localStorage.setItem('partello:translation', target), undefined),
+
   /**
    * The room PIN as known on this device (set by the host here, or entered to
    * join). The server keeps only a hash, so this is what invitations can show.

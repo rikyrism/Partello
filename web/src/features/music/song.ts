@@ -146,6 +146,7 @@ function timedWords(text: string, lead: number, pieces: { text: string; start: n
 
 /** One answer of LRCLIB (https://lrclib.net/docs). */
 export interface LyricsMatch {
+  id: number
   trackName: string
   artistName: string
   duration: number

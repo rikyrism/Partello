@@ -41,6 +41,11 @@ that R2 stays under its free 10 GB; above that Cloudflare bills), how long video
 and rooms are kept. When the videos are full, new uploads are refused until old
 ones expire. The free plan also has daily limits, which reset at 00:00 UTC.
 
+Lyrics are translated by Workers AI and kept, so a song is paid for once. At most
+150 new songs a day, and never more than 8,000 of the 10,000 free neurons
+(`LIMITS` in `src/translate.ts`); after that songs have no translation until the
+next day.
+
 ## Develop
 
 `npm run build`, then `npm run dev`: storage is simulated on your computer.

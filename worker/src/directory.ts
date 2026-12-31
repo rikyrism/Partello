@@ -1,9 +1,10 @@
 // The one object shared by all rooms: API keys, the notification key, the
-// trending list, YouTube's daily budget, and how much video is stored.
+// trending list, translated lyrics, the daily budgets, and how much video is stored.
 import { DurableObject } from 'cloudflare:workers'
 import { clean_label, errors, guard, hash_secret, new_secret, vapid, type Result } from './core'
 import type { Env } from './env'
 import { Bucket, Keyed } from './limits'
+import { allow, LANGS, lyrics, settle, translate, type Pair, type Spent } from './translate'
 import * as youtube from './youtube'
 
 // Decimal, the smaller reading of the free "10 GB".
@@ -42,6 +43,8 @@ export class Directory extends DurableObject<Env> {
   private searches = new Bucket(140, 140 / 86_400)
   private playlists = new Bucket(200, 200 / 86_400)
   private trendingTry = 0
+  /** Being made now: a whole room asks at the same moment. */
+  private translating = new Map<string, Promise<Pair[]>>()
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -51,6 +54,7 @@ export class Directory extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS songs (video_id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT, thumbnail_url TEXT NOT NULL, plays INTEGER NOT NULL, last_at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS songs_top ON songs (plays DESC, last_at DESC);
       CREATE TABLE IF NOT EXISTS searches (id TEXT PRIMARY KEY, at INTEGER NOT NULL, json TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS translations (id TEXT PRIMARY KEY, at INTEGER NOT NULL, json TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS stored (id TEXT PRIMARY KEY, size INTEGER NOT NULL, at INTEGER NOT NULL);`)
   }
 
@@ -137,6 +141,41 @@ export class Directory extends DurableObject<Env> {
         SONGS_SHOWN,
       )
       .toArray()
+  }
+
+  /** The lines of a song in another language; none when they are in it already, or the day's free share is used up. */
+  translation(song: number, lang: string): Promise<Result<Pair[]>> {
+    return guard(() => {
+      if (!Number.isSafeInteger(song) || song < 1 || !Object.hasOwn(LANGS, lang)) throw errors.validation('Unknown song or language')
+      const id = `${lang}:${song}`
+      const hit = this.sql.exec<{ json: string }>('SELECT json FROM translations WHERE id = ?', id).toArray()[0]
+      if (hit) return JSON.parse(hit.json) as Pair[]
+      const busy = this.translating.get(id)
+      if (busy) return busy
+      const made = this.translateSong(id, song, lang).finally(() => this.translating.delete(id))
+      this.translating.set(id, made)
+      return made
+    })
+  }
+
+  private async translateSong(id: string, song: number, lang: string): Promise<Pair[]> {
+    const spent = () => JSON.parse(this.get('translated') ?? 'null') as Spent | null
+    const day = new Date().toISOString().slice(0, 10)
+    // Booked before the work, so a song that fails counts too.
+    const booked = allow(spent(), day)
+    if (!booked) return []
+    this.put('translated', JSON.stringify(booked))
+    try {
+      const { pairs, neurons } = await translate(this.env.AI, await lyrics(song), lang)
+      console.log('translated', id, pairs.length, Math.round(neurons))
+      const now = spent()
+      if (now?.day === day) this.put('translated', JSON.stringify(settle(now, neurons)))
+      this.sql.exec('INSERT OR REPLACE INTO translations VALUES (?, ?, ?)', id, Date.now(), JSON.stringify(pairs))
+      return pairs
+    } catch (err) {
+      console.warn('a song could not be translated', err instanceof Error ? err.message : '')
+      return []
+    }
   }
 
   // ----------------------------------------------------------------- YouTube

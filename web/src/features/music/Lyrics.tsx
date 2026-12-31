@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { useT } from '../../i18n'
+import { htmlLang, useT } from '../../i18n'
 import { cx } from '../../lib/format'
 import { lineAt, sungShare, wordsOf, type LyricLine } from './song'
+import type { Gloss } from './useTranslation'
 
 /** Lines come a moment early, to be read; a word with its own time lights up as it is sung (seconds). */
 const WORD_LAG = 0.15
@@ -11,9 +12,22 @@ const fit = (text: string) => (text.length > 60 ? 0.62 : text.length > 42 ? 0.74
 
 /**
  * The line being sung, with a highlighter moving over its words, and its
- * neighbours. `time` gives the song's position right now.
+ * neighbours. `time` gives the song's position right now. `gloss` translates
+ * the big line, and only that one.
  */
-export function Lyrics({ lines, time, playing, className }: { lines: LyricLine[]; time: () => number; playing: boolean; className?: string }) {
+export function Lyrics({
+  lines,
+  time,
+  playing,
+  gloss,
+  className,
+}: {
+  lines: LyricLine[]
+  time: () => number
+  playing: boolean
+  gloss?: Gloss | null
+  className?: string
+}) {
   const t = useT()
   const [index, setIndex] = useState(() => lineAt(lines, time()))
   const current = useRef<HTMLParagraphElement>(null)
@@ -61,7 +75,7 @@ export function Lyrics({ lines, time, playing, className }: { lines: LyricLine[]
   const near = 'jam-lyric-near text-room-muted'
 
   return (
-    <div role="group" aria-label={t('Lyrics')} className={cx('jam-lyrics display', className)}>
+    <div role="group" aria-label={t('Lyrics')} className={cx('jam-lyrics display', gloss && 'jam-translated', className)}>
       <p className={near}>{lines[before]?.text ?? ''}</p>
       {main ? (
         <p
@@ -80,6 +94,12 @@ export function Lyrics({ lines, time, playing, className }: { lines: LyricLine[]
         </p>
       ) : (
         <p className="jam-lyric" />
+      )}
+      {/* Keeps its place on lines without a translation, so nothing jumps. */}
+      {gloss && (
+        <p key={`gloss ${shown}`} className="jam-gloss" lang={htmlLang(gloss.lang)}>
+          {main && gloss.lines.get(main.text)}
+        </p>
       )}
       <p className={near}>{lines[after]?.text ?? ''}</p>
     </div>

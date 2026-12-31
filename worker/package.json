@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
     "dev": "wrangler dev --port 8787",
     "deploy": "npm run build && npm run check && wrangler deploy"
   },

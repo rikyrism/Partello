@@ -50,6 +50,7 @@ Create a room, send the link, press play. Paste a YouTube link or upload a film 
 - The host can keep a room to watching only or music only.
 - Songs play in the order they were added. The music stops when the queue runs dry.
 - The big screen shows a record player with the song's cover and lyrics highlighted in time ([LRCLIB](https://lrclib.net), where a song has them).
+- On Cloudflare, laptops and tablets can show each line's meaning in Indonesian, English or Chinese below it, translated by Workers AI within its free daily share.
 - The host picks the sound: only on the host's speaker, with every other device as a silent remote, or on everyone's own device.
 
 **Your own videos**

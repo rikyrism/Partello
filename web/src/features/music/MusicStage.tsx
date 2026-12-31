@@ -22,7 +22,9 @@ import { SyncedPlayer } from '../player/SyncedPlayer'
 import { expectedPosition } from '../player/syncMath'
 import { ReactionOverlay, ReactionPicker } from '../reactions/Reactions'
 import { Lyrics } from './Lyrics'
+import { TranslationMenu } from './TranslationMenu'
 import { useLyrics } from './useLyrics'
+import { useTranslation } from './useTranslation'
 import { songOf } from './song'
 import { SongSwap } from './SongSwap'
 import { Turntable } from './Turntable'
@@ -108,6 +110,7 @@ export function MusicStage({
   const duration = playback?.duration ?? null
   const song = useMemo(() => (item ? songOf(item) : null), [item])
   const lyrics = useLyrics(item, duration)
+  const translation = useTranslation(lyrics.status === 'found' ? lyrics.id : null)
 
   const [shift, setShift] = useState<{ id: string; by: number } | null>(null)
   const shiftBy = !item ? 0 : shift?.id === item.video_id ? shift.by : storage.getLyricShift(item.video_id)
@@ -239,7 +242,7 @@ export function MusicStage({
             </p>
           </div>
         ) : lyrics.status === 'found' ? (
-          <Lyrics key={item!.id} lines={lyrics.lines} time={time} playing={playing} />
+          <Lyrics key={item!.id} lines={lyrics.lines} time={time} playing={playing} gloss={translation.gloss} />
         ) : lyrics.status === 'loading' ? (
           <p className="flex items-center gap-2 text-room-muted">
             <Spinner /> {t('Looking for the lyrics')}
@@ -288,6 +291,7 @@ export function MusicStage({
               </IconButton>
             </div>
           )}
+          {translation.offered && <TranslationMenu target={translation.target} onPick={translation.pick} />}
           <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             {call && <div className="order-last flex basis-full justify-center empty:hidden sm:order-none sm:basis-auto">{call}</div>}
             <SpeakerMenu

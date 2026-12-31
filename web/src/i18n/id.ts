@@ -809,6 +809,8 @@ export const id: Record<string, string> = {
   'Subtitles earlier': 'Subtitle lebih cepat',
   'Subtitles later': 'Subtitle lebih lambat',
   'Back to the original timing': 'Kembali ke waktu asli',
+  'Translation': 'Terjemahan',
+  'Shown under the line being sung, only on this device. Made by AI, so it can be a little off.': 'Tampil di bawah baris yang sedang dinyanyikan, hanya di perangkat ini. Dibuat AI, jadi kadang sedikit meleset.',
   'Lyrics timing': 'Waktu lirik',
   'Lyrics later': 'Lirik lebih lambat',
   'Lyrics earlier': 'Lirik lebih cepat',

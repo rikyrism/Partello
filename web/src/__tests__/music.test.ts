@@ -59,7 +59,7 @@ describe('lyrics', () => {
   })
 
   it('picks the closest version by the same artist', () => {
-    const m = (trackName: string, artistName: string, duration: number, syncedLyrics: string | null = '[00:01]x'): LyricsMatch => ({ trackName, artistName, duration, syncedLyrics })
+    const m = (trackName: string, artistName: string, duration: number, syncedLyrics: string | null = '[00:01]x'): LyricsMatch => ({ id: 1, trackName, artistName, duration, syncedLyrics })
     const song = { title: 'Satu Bulan', artist: 'Bernadya' }
     const list = [m('Satu Bulan', 'Bernadya', 230), m('Satu Bulan', 'Bernadya', 200), m('Satu Bulan', 'Orang Lain', 199), m('Satu Bulan', 'Bernadya', 4), m('Satu Bulan', 'Bernadya', 199, null)]
     expect(bestMatch(list, song, 199)?.duration).toBe(200)
@@ -130,7 +130,7 @@ plain: |-
 
   it('prefers timed words among versions of the same length', () => {
     const version = (duration: number, hasWordSync: boolean): LyricsMatch => ({
-      trackName: 'December', artistName: 'Neck Deep', duration, syncedLyrics: '[00:01]x', lyricsfile: file, hasWordSync,
+      id: 1, trackName: 'December', artistName: 'Neck Deep', duration, syncedLyrics: '[00:01]x', lyricsfile: file, hasWordSync,
     })
     const song = { title: 'December', artist: 'Neck Deep' }
     expect(bestMatch([version(219, false), version(221, true)], song, 219)?.duration).toBe(221)

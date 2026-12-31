@@ -129,6 +129,8 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, url: URL): Pro
       return json({ songs: unwrap(await room.songs(bearer(req))) })
     case 'GET /search':
       return json({ results: unwrap(await room.search(bearer(req), url.searchParams.get('q') ?? '')) })
+    case 'GET /translation':
+      return json({ lines: unwrap(await room.translation(bearer(req), Number(url.searchParams.get('song')), url.searchParams.get('lang') ?? '')) })
     case 'POST /push': {
       const b = await body(req)
       unwrap(await room.subscribe(address(req), bearer(req), b.subscription as Subscription, String(b.lang ?? '')))

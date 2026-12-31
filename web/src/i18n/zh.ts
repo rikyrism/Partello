@@ -785,6 +785,8 @@ export const zh: Record<string, string> = {
   'Subtitles earlier': '字幕提前',
   'Subtitles later': '字幕延后',
   'Back to the original timing': '恢复原始时间',
+  'Translation': '翻译',
+  'Shown under the line being sung, only on this device. Made by AI, so it can be a little off.': '显示在正在唱的那一行下面，只在这台设备上。由 AI 翻译，可能略有偏差。',
   'Lyrics timing': '歌词时间',
   'Lyrics later': '歌词延后',
   'Lyrics earlier': '歌词提前',
