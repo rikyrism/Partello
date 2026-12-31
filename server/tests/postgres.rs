@@ -3,7 +3,9 @@
 
 use partello::{
     database::{ApiKeyRecord, Store, now_ms},
-    room::model::{ChatMessage, ControlMode, QueueMode, ReplyRef, RoomMode, RoomModes, RoomRecord, RoomSettings, Song, SoundMode},
+    room::model::{
+        ChatMessage, ControlMode, DuckLevel, QueueMode, ReplyRef, RoomMode, RoomModes, RoomRecord, RoomSettings, Song, SoundMode,
+    },
     security,
 };
 use uuid::Uuid;
@@ -52,6 +54,7 @@ async fn rooms_chat_and_keys_round_trip() {
         mode: RoomMode::Music,
         modes: RoomModes::Music,
         sound: SoundMode::Everyone,
+        duck: DuckLevel::Strong,
         permanent: false,
     };
     store.update_room(room.id, "Renamed", settings, None).await.unwrap();
