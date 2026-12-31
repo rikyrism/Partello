@@ -290,12 +290,12 @@ export class RoomController {
 
   // ------------------------------------------------------------- call
 
-  voiceJoin(muted: boolean, camera: boolean): boolean {
-    return this.send({ type: 'voice_join', muted, camera })
+  voiceJoin(muted: boolean, camera: boolean, leaking: boolean): boolean {
+    return this.send({ type: 'voice_join', muted, camera, leaking })
   }
 
-  voiceUpdate(muted: boolean, camera: boolean): void {
-    this.send({ type: 'voice_update', muted, camera })
+  voiceUpdate(muted: boolean, camera: boolean, leaking: boolean): void {
+    this.send({ type: 'voice_update', muted, camera, leaking })
   }
 
   voiceLeave(): void {
