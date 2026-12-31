@@ -52,7 +52,7 @@ Every frame is a JSON object with a `type` field. The Rust types live in `server
 | `react` | `emoji` | Only one of 😂 🔥 😱 ❤️ 👏 😭 🤯 👀; anything else is `validation_failed` |
 | `playback_ask` | `action`: `pause`/`play`/`control` | For people who cannot control playback: asks the host to pause, to play, or for control. The host gets `playback_asked`. Ignored when there is nothing to ask for; `conflict` when the host is away |
 | `voice_join` | `muted`, `camera` | Max. `limits.max_voice_participants` people in the call; when full: "The call is full (N people)" |
-| `voice_update` | `muted`, `camera` | Must already be in the call |
+| `voice_update` | `muted`, `camera` | Must already be in the call; `leaking?` (bool): the film can be heard in this person's microphone, so their voice does not lower the film for others |
 | `voice_leave` | – | |
 | `voice_signal` | `to`, `data` | Both sides in the call; `data.kind` = `description`/`candidate`; max. 24 KB. Only used in mesh mode |
 | `host_transfer` | `to` | Host only |
@@ -93,7 +93,7 @@ A participant who loses all their connections is automatically taken out of the 
 ```jsonc
 // participant
 { "id": "uuid", "display_name": "Ana", "is_host": true, "can_control": false, "connected": true,
-  "joined_at": 1793113547445, "voice": { "muted": false, "camera": true } | null }
+  "joined_at": 1793113547445, "voice": { "muted": false, "camera": true, "leaking": false } | null }
 
 // playback
 { "item": QueueItem | null, "status": "idle|playing|paused|ended",
@@ -120,7 +120,8 @@ A participant who loses all their connections is automatically taken out of the 
 // room
 { "slug": "k7Qm2xPa9Rt4", "name": "Movie night",
   "settings": { "control_mode": "host_only", "queue_mode": "everyone", "order_mode": "host_only", "permanent": false,
-                "mode": "watch" | "music", "modes": "both" | "watch" | "music", "sound": "host" | "everyone" },
+                "mode": "watch" | "music", "modes": "both" | "watch" | "music", "sound": "host" | "everyone",
+                "duck": "off" | "light" | "strong" },
   "max_participants": 16, "created_at": 1793113547445, "has_password": false }
 
 // limits
