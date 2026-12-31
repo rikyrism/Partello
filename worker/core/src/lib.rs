@@ -335,8 +335,8 @@ impl Room {
             ClientEvent::QueuePlay { item_id } => s.queue_play(pid, item_id, now)?,
             ClientEvent::QueueMove { item_id, to_index } => s.queue_move(pid, item_id, to_index)?,
             ClientEvent::QueueSkip => s.queue_skip(pid, now)?,
-            ClientEvent::VoiceJoin { muted, camera } => s.voice_join(pid, VoiceState { muted, camera })?,
-            ClientEvent::VoiceUpdate { muted, camera } => s.voice_update(pid, VoiceState { muted, camera })?,
+            ClientEvent::VoiceJoin { muted, camera, leaking } => s.voice_join(pid, VoiceState { muted, camera, leaking })?,
+            ClientEvent::VoiceUpdate { muted, camera, leaking } => s.voice_update(pid, VoiceState { muted, camera, leaking })?,
             ClientEvent::VoiceLeave => s.voice_leave(pid)?,
             ClientEvent::VoiceSignal { to, data } => s.voice_signal(pid, to, data).unwrap_or_default(),
             ClientEvent::HostTransfer { to } => s.host_transfer(pid, to)?,
@@ -384,7 +384,7 @@ impl Room {
         }))
     }
 
-    /// `change`: name, control_mode, queue_mode, order_mode, permanent, mode, modes, sound, pin ("" removes it).
+    /// `change`: name, control_mode, queue_mode, order_mode, permanent, mode, modes, sound, duck, pin ("" removes it).
     pub fn update_settings(&mut self, id: &str, change: &str, now: f64) -> Out<String> {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
@@ -398,6 +398,7 @@ impl Room {
             mode: Option<room::model::RoomMode>,
             modes: Option<room::model::RoomModes>,
             sound: Option<room::model::SoundMode>,
+            duck: Option<room::model::DuckLevel>,
         }
         let pid = uuid(id)?;
         if !self.is_host(id) {
@@ -411,6 +412,9 @@ impl Room {
         };
         let mut fx = self.s.update_settings(pid, c.name, c.control_mode, c.queue_mode, c.permanent, hash)?;
         fx.extend(self.s.set_mode(pid, c.mode, c.sound, c.order_mode, c.modes, now as i64)?);
+        if let Some(level) = c.duck {
+            fx.extend(self.s.set_duck(pid, level)?);
+        }
         Ok(steps(fx))
     }
 
