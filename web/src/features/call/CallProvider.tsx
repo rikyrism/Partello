@@ -6,6 +6,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useController, useRoom } from '../../room/context'
 import { useToast } from '../../components/Toast'
 import { translate } from '../../i18n'
+import { api as http, ApiError } from '../../lib/api'
+import type { DuckLevel } from '../../realtime/protocol'
 import { DeviceError, getCamera, getMicrophone } from './media'
 import { MeshCall, type CallTransport, type MeshEvents } from './mesh'
 import type { SfuCall } from './sfu'
@@ -32,25 +34,15 @@ export interface CallApi {
   setPushToTalk(on: boolean): void
   talkHeld: boolean
   setTalkHeld(held: boolean): void
-  /** How much the video gives way to voices: off, a little, or a lot. Remembered on this device. */
+  /** How much the video gives way to voices: off, a little, or a lot. The host sets it for the room. */
   duckLevel: DuckLevel
-  setDuckLevel(level: DuckLevel): void
+  setDuckLevel(level: DuckLevel): Promise<void>
+  /** Whether our microphone picks up the film from the speakers. */
+  reportLeak(leaking: boolean): Promise<void>
   /** True unless ducking is off. */
   autoDuck: boolean
   /** A friend is talking right now and ducking is on. */
   ducking: boolean
-}
-
-export type DuckLevel = 'off' | 'light' | 'strong'
-const DUCK_KEY = 'partello.duck'
-
-function savedDuckLevel(): DuckLevel {
-  try {
-    const v = localStorage.getItem(DUCK_KEY)
-    return v === 'off' || v === 'strong' ? v : 'light'
-  } catch {
-    return 'light'
-  }
 }
 
 const CallContext = createContext<CallApi | null>(null)
@@ -84,21 +76,24 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [volumes, setVolumes] = useState<Record<string, number>>({})
   const [pushToTalk, setPushToTalk] = useState(false)
   const [talkHeld, setTalkHeld] = useState(false)
-  const [duckLevel, setDuckLevelState] = useState<DuckLevel>(savedDuckLevel)
-  const setDuckLevel = useCallback((level: DuckLevel) => {
-    setDuckLevelState(level)
-    try {
-      localStorage.setItem(DUCK_KEY, level)
-    } catch {
-      // Not remembered; it still applies for this visit.
-    }
-  }, [])
+  const duckLevel = useRoom((s) => s.room?.settings.duck) ?? 'light'
+  const setDuckLevel = useCallback(
+    async (duck: DuckLevel) => {
+      try {
+        await http.updateSettings(ctrl.slug, ctrl.token, { duck })
+      } catch (err) {
+        toast(err instanceof ApiError ? err.message : translate('Could not save settings'), 'error')
+      }
+    },
+    [ctrl, toast],
+  )
   const autoDuck = duckLevel !== 'off'
 
   const meshRef = useRef<CallTransport | null>(null)
   const sfuRef = useRef<SfuCall | null>(null)
   const micRef = useRef<MediaStreamTrack | null>(null)
   const camRef = useRef<MediaStreamTrack | null>(null)
+  const leakingRef = useRef(false)
   const stateRef = useRef({ muted, camera })
   useEffect(() => {
     stateRef.current = { muted, camera }
@@ -129,6 +124,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const teardown = useCallback(() => {
     joinGen.current += 1
     awaitingServer.current = false
+    leakingRef.current = false
     meshRef.current?.close()
     meshRef.current = null
     sfuRef.current = null
@@ -156,7 +152,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     await meshRef.current?.setCamera(null)
     setCamera(false)
     rebuildLocalStream()
-    ctrl.voiceUpdate(stateRef.current.muted, false)
+    ctrl.voiceUpdate(stateRef.current.muted, false, leakingRef.current)
   }, [ctrl, rebuildLocalStream])
 
   const startCamera = useCallback(async (): Promise<boolean> => {
@@ -191,7 +187,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       mic.onended = async () => {
         const gen = joinGen.current
         // Once more with plain settings, unnoticed when it works.
-        const next = basic ? null : await getMicrophone(true).catch(() => null)
+        const next = basic ? null : await getMicrophone({ basic: true, steady: leakingRef.current }).catch(() => null)
         if (gen !== joinGen.current || micRef.current !== mic) {
           next?.stop()
           return
@@ -205,7 +201,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         }
         toast(translate('Your microphone was disconnected'), 'error')
         setMuted(true)
-        ctrl.voiceUpdate(true, stateRef.current.camera)
+        ctrl.voiceUpdate(true, stateRef.current.camera, leakingRef.current)
       }
       micRef.current = mic
     },
@@ -292,7 +288,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       }
       rebuildLocalStream()
       setMuted(false)
-      if (!ctrl.voiceJoin(false, cameraOn)) {
+      if (!ctrl.voiceJoin(false, cameraOn, false)) {
         toast(translate('Not connected. Try again in a moment.'), 'error')
         teardown()
         return
@@ -321,6 +317,35 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [ctrl, toast],
   )
 
+  const reportLeak = useCallback(
+    async (leaking: boolean) => {
+      const mic = micRef.current
+      if (!mic || leaking === leakingRef.current) return
+      leakingRef.current = leaking
+      ctrl.voiceUpdate(stateRef.current.muted, stateRef.current.camera, leaking)
+      if (!leaking) return
+      toast(translate('Your speakers play the film back into your microphone, so friends hear it twice. Use headphones, or hold a button to talk.'), 'info', {
+        label: translate('Turn on push-to-talk'),
+        onClick: () => setPushToTalk(true),
+      })
+      if (mic.getSettings().autoGainControl === false) return
+      const gen = joinGen.current
+      const next = await getMicrophone({ steady: true }).catch(() => null)
+      if (!next) return
+      if (gen !== joinGen.current || micRef.current !== mic) {
+        next.stop()
+        return
+      }
+      next.enabled = mic.enabled
+      attachMic(next)
+      await meshRef.current?.setMicrophone(next)
+      mic.onended = null
+      mic.stop()
+      rebuildLocalStream()
+    },
+    [ctrl, toast, attachMic, rebuildLocalStream],
+  )
+
   const leave = useCallback(() => {
     if (status === 'idle') return
     ctrl.voiceLeave()
@@ -335,7 +360,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const gen = joinGen.current
       let mic: MediaStreamTrack
       try {
-        mic = await getMicrophone()
+        mic = await getMicrophone({ steady: leakingRef.current })
       } catch (err) {
         toast(err instanceof DeviceError ? err.message : translate("Couldn't start your microphone."), 'error')
         return
@@ -349,7 +374,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       rebuildLocalStream()
     }
     setMuted(next)
-    ctrl.voiceUpdate(next, stateRef.current.camera)
+    ctrl.voiceUpdate(next, stateRef.current.camera, leakingRef.current)
   }, [muted, ctrl, toast, attachMic, rebuildLocalStream])
 
   // The microphone sends only when unmuted and, in push-to-talk, while held.
@@ -382,11 +407,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   }, [pushToTalk, status])
 
+  const leakers = useMemo(() => participants.filter((p) => p.voice?.leaking).map((p) => p.id).join(','), [participants])
   const duckSources = useMemo(
     // Only friends' voices: your own talking does not make your film quieter
-    // (echo cancellation keeps the film out of your microphone).
-    () => (status === 'joined' ? Object.values(remoteStreams).filter((s): s is MediaStream => !!s) : []),
-    [status, remoteStreams],
+    // (echo cancellation keeps the film out of your microphone). Nor does a
+    // friend whose microphone sends the film back: it would never be quiet.
+    () => (status === 'joined' ? Object.entries(remoteStreams).flatMap(([id, s]) => (s && !leakers.split(',').includes(id) ? [s] : [])) : []),
+    [status, remoteStreams, leakers],
   )
   const ducking = useAnySpeaking(duckSources, autoDuck && status === 'joined')
 
@@ -395,7 +422,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setCameraBusy(true)
     try {
       if (camera) await stopCamera()
-      else if (await startCamera()) ctrl.voiceUpdate(stateRef.current.muted, true)
+      else if (await startCamera()) ctrl.voiceUpdate(stateRef.current.muted, true, leakingRef.current)
     } finally {
       setCameraBusy(false)
     }
@@ -462,7 +489,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         meshRef.current?.setPeers([])
         awaitingServer.current = true
         setStatus('joining')
-        ctrl.voiceJoin(stateRef.current.muted, stateRef.current.camera)
+        ctrl.voiceJoin(stateRef.current.muted, stateRef.current.camera, leakingRef.current)
       })
     }
   }, [synced, connection, status, selfVoice, ctrl])
@@ -491,6 +518,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setTalkHeld,
       duckLevel,
       setDuckLevel,
+      reportLeak,
       autoDuck,
       ducking,
     }),
@@ -512,6 +540,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       talkHeld,
       duckLevel,
       setDuckLevel,
+      reportLeak,
       autoDuck,
       ducking,
     ],
