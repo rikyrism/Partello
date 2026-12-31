@@ -34,7 +34,8 @@ use crate::{
     rate_limit::KeyedLimiter,
     room::{
         model::{
-            ChatMessage, ControlMode, QueueMode, RoomInfo, RoomMode, RoomModes, RoomRecord, RoomSettings, Song, SoundMode, VoiceState,
+            ChatMessage, ControlMode, DuckLevel, QueueMode, RoomInfo, RoomMode, RoomModes, RoomRecord, RoomSettings, Song, SoundMode,
+            VoiceState,
         },
         playback::PlayStatus,
         queue::QueueItem,
@@ -757,8 +758,8 @@ impl Hub {
                 ClientEvent::QueuePlay { item_id } => s.queue_play(pid, item_id, now)?,
                 ClientEvent::QueueMove { item_id, to_index } => s.queue_move(pid, item_id, to_index)?,
                 ClientEvent::QueueSkip => s.queue_skip(pid, now)?,
-                ClientEvent::VoiceJoin { muted, camera } => {
-                    let mut fx = s.voice_join(pid, VoiceState { muted, camera })?;
+                ClientEvent::VoiceJoin { muted, camera, leaking } => {
+                    let mut fx = s.voice_join(pid, VoiceState { muted, camera, leaking })?;
                     // Admitted to the call: hand out the key to its SFU room.
                     if let (Some(sfu), Some(me)) = (&self.sfu, s.participant(pid)) {
                         let token = sfu.join_token(room_id, pid, &me.display_name);
@@ -772,7 +773,7 @@ impl Hub {
                     }
                     fx
                 }
-                ClientEvent::VoiceUpdate { muted, camera } => s.voice_update(pid, VoiceState { muted, camera })?,
+                ClientEvent::VoiceUpdate { muted, camera, leaking } => s.voice_update(pid, VoiceState { muted, camera, leaking })?,
                 ClientEvent::VoiceLeave => {
                     let fx = s.voice_leave(pid)?;
                     inner.evict_from_call(pid);
@@ -1067,6 +1068,7 @@ impl Hub {
             mode,
             modes,
             sound,
+            duck,
         } = change;
         let session = self.authenticate(slug, token)?;
         let room = self.load(slug).await?;
@@ -1096,6 +1098,10 @@ impl Hub {
                 .state
                 .set_mode(session.participant_id, mode, sound, order_mode, modes, now_ms())?;
             inner.dispatch(effects);
+            if let Some(level) = duck {
+                let effects = inner.state.set_duck(session.participant_id, level)?;
+                inner.dispatch(effects);
+            }
             if pin_changed {
                 self.pin_failures.lock().unwrap().remove(&room.id);
             }
@@ -1351,6 +1357,7 @@ pub struct SettingsChange {
     pub mode: Option<RoomMode>,
     pub modes: Option<RoomModes>,
     pub sound: Option<SoundMode>,
+    pub duck: Option<DuckLevel>,
 }
 
 #[derive(serde::Serialize)]
