@@ -101,6 +101,33 @@ impl SoundMode {
     }
 }
 
+/// How much the film gives way to voices in the call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DuckLevel {
+    Off,
+    #[default]
+    Light,
+    Strong,
+}
+
+impl DuckLevel {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DuckLevel::Off => "off",
+            DuckLevel::Light => "light",
+            DuckLevel::Strong => "strong",
+        }
+    }
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "off" => DuckLevel::Off,
+            "strong" => DuckLevel::Strong,
+            _ => DuckLevel::Light,
+        }
+    }
+}
+
 impl ControlMode {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -146,6 +173,7 @@ pub struct RoomSettings {
     pub mode: RoomMode,
     pub modes: RoomModes,
     pub sound: SoundMode,
+    pub duck: DuckLevel,
 }
 
 impl RoomSettings {
@@ -195,10 +223,12 @@ impl From<&RoomRecord> for RoomInfo {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Default)]
 pub struct VoiceState {
     pub muted: bool,
     pub camera: bool,
+    /// The film can be heard in this person's microphone.
+    pub leaking: bool,
 }
 
 /// What everyone in the room sees about a participant.
