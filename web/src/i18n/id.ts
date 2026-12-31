@@ -759,7 +759,11 @@ export const id: Record<string, string> = {
     'Volume video saat ada yang bicara: sedikit lebih pelan. Tekan untuk lebih mengecilkan',
   'Video volume during talk: much lower. Press to leave it unchanged':
     'Volume video saat ada yang bicara: jauh lebih pelan. Tekan agar tidak berubah',
-  'How much the video gives way when friends talk (only on your device)': 'Seberapa pelan video saat teman bicara (hanya di perangkatmu)',
+  'How much the video gives way when friends talk (for everyone in the room)': 'Seberapa pelan video saat teman bicara (untuk semua orang di room)',
+  'Your speakers play the film back into your microphone, so friends hear it twice. Use headphones, or hold a button to talk.':
+    'Suara film dari speaker masuk lagi ke mikrofonmu, jadi teman mendengarnya dobel. Pakai headphone, atau tahan tombol untuk bicara.',
+  'The film leaks into the microphone':
+    'Suara film masuk ke mikrofonnya',
   'This video is 10-bit {codec}, which Chrome, Firefox and many phones can not show.':
     'Video ini {codec} 10-bit, yang tidak bisa ditampilkan Chrome, Firefox, dan banyak HP.',
   'This video is {codec}, which Chrome, Firefox and many phones can not show.':
