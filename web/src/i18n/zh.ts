@@ -735,7 +735,11 @@ export const zh: Record<string, string> = {
   'Video volume during talk: unchanged. Press to lower it a little': '有人说话时视频音量：不变。按下可稍微调低',
   'Video volume during talk: a little lower. Press to lower it more': '有人说话时视频音量：稍微调低。按下可调得更低',
   'Video volume during talk: much lower. Press to leave it unchanged': '有人说话时视频音量：大幅调低。按下可保持不变',
-  'How much the video gives way when friends talk (only on your device)': '朋友说话时视频音量降低多少（仅限你的设备）',
+  'How much the video gives way when friends talk (for everyone in the room)': '朋友说话时视频音量降低多少（对房间里所有人生效）',
+  'Your speakers play the film back into your microphone, so friends hear it twice. Use headphones, or hold a button to talk.':
+    '影片的声音从扬声器传回了你的麦克风，朋友会听到两遍。请使用耳机，或按住按钮说话。',
+  'The film leaks into the microphone':
+    '影片声音传进了麦克风',
   'This video is 10-bit {codec}, which Chrome, Firefox and many phones can not show.':
     '此视频为 10 位 {codec}，Chrome、Firefox 和许多手机无法显示画面。',
   'This video is {codec}, which Chrome, Firefox and many phones can not show.':
