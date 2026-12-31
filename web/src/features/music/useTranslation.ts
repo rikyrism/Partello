@@ -22,23 +22,34 @@ const INDONESIA = /^Asia\/(Jakarta|Pontianak|Makassar|Jayapura)$/
 /** The app opens in English, so people in Indonesia are known by their clock. */
 export const defaultTarget = (lang: Lang, zone: string): Lang => (lang === 'en' && INDONESIA.test(zone) ? 'id' : lang)
 
-export function useTranslation(song: number | null) {
+/** For a song that is in the chosen language already, so every song says something. */
+export const otherTarget = (target: Lang, zone: string): Lang | null => (target !== 'en' ? 'en' : INDONESIA.test(zone) ? 'id' : null)
+
+/** One language of a song. A failure is mostly a moment's; a refusal stays one. */
+function useLines(song: number | null, target: Lang | null) {
   const { slug, token } = useController()
+  return useQuery({
+    queryKey: ['translation', song, target],
+    queryFn: ({ signal }) => api.translation(slug, token, song!, target!, signal),
+    enabled: song !== null && target !== null,
+    staleTime: Infinity,
+    retry: (failures, err) => failures < 2 && !(err instanceof ApiError && err.status >= 400 && err.status < 500),
+  })
+}
+
+export function useTranslation(song: number | null) {
   const { lang } = useI18n()
   const [picked, setPicked] = useState(storage.getTranslation)
-  const target = picked ?? defaultTarget(lang, Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const [zone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
   const [phone] = useState(isPhone)
-  const { data, error } = useQuery({
-    queryKey: ['translation', song, target],
-    queryFn: ({ signal }) => api.translation(slug, token, song!, target, signal),
-    enabled: !phone && song !== null && target !== 'off',
-    staleTime: Infinity,
-    retry: false,
-  })
-  const gloss = useMemo<Gloss | null>(
-    () => (target !== 'off' && data?.lines.length ? { lang: target, lines: new Map(data.lines) } : null),
-    [data, target],
-  )
+  const target = picked ?? defaultTarget(lang, zone)
+  const wanted = phone || target === 'off' ? null : target
+  const { data: first, error } = useLines(song, wanted)
+  const other = wanted && first?.same ? otherTarget(wanted, zone) : null
+  const { data: second } = useLines(song, other)
+  const shown = other ?? wanted
+  const lines = (other ? second : first)?.lines
+  const gloss = useMemo<Gloss | null>(() => (shown && lines?.length ? { lang: shown, lines: new Map(lines) } : null), [shown, lines])
   return {
     gloss,
     target,

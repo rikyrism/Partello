@@ -103,7 +103,6 @@ export class Room extends DurableObject<Env> {
   private joins = new Keyed(30, 60)
   private settingsCalls = new Keyed(30, 60)
   private searches = new Keyed(15, 60)
-  private translations = new Keyed(30, 1800)
   private uploadsBy = new Keyed(10, 3600)
   private pins = new Keyed(10, 300)
   private summaries = new Bucket(200, 20)
@@ -608,14 +607,6 @@ export class Room extends DurableObject<Env> {
     return guard(async () => {
       await this.auth(token)
       return directory(this.env).topSongs()
-    })
-  }
-
-  /** The lyrics of a song in another language, line by line. */
-  translation(token: string, song: number, lang: string): Promise<Result<string[][]>> {
-    return guard(async () => {
-      this.translations.check((await this.auth(token)).pid)
-      return unwrap(await directory(this.env).translation(song, lang))
     })
   }
 

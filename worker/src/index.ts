@@ -130,7 +130,7 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, url: URL): Pro
     case 'GET /search':
       return json({ results: unwrap(await room.search(bearer(req), url.searchParams.get('q') ?? '')) })
     case 'GET /translation':
-      return json({ lines: unwrap(await room.translation(bearer(req), Number(url.searchParams.get('song')), url.searchParams.get('lang') ?? '')) })
+      return json(await translation(req, env, room, url))
     case 'POST /push': {
       const b = await body(req)
       unwrap(await room.subscribe(address(req), bearer(req), b.subscription as Subscription, String(b.lang ?? '')))
@@ -157,6 +157,18 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, url: URL): Pro
     return json(await stored)
   }
   return new Response(null, { status: 404 })
+}
+
+/**
+ * The lyrics of a song in another language, line by line. `same` says the song
+ * is in it already. A room in use keeps the code it started with, so it is only
+ * asked what older ones know too: whether this is somebody in the room.
+ */
+async function translation(req: Request, env: Env, room: ReturnType<typeof roomOf>, url: URL): Promise<object> {
+  const token = bearer(req)
+  unwrap(await room.songs(token))
+  const lines = unwrap(await directory(env).translation(token, Number(url.searchParams.get('song')), url.searchParams.get('lang') ?? ''))
+  return { lines: lines ?? [], same: lines?.length === 0 }
 }
 
 /** One piece of a file goes straight to R2; the room only hears about it. */

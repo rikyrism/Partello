@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Lyrics } from '../features/music/Lyrics'
-import { defaultTarget, isPhone } from '../features/music/useTranslation'
+import { defaultTarget, isPhone, otherTarget } from '../features/music/useTranslation'
 
 const lines = [
   { at: 0, text: '하나' },
@@ -38,6 +38,17 @@ describe('defaultTarget', () => {
     ['en', 'Europe/London', 'en'],
   ] as const)('app in %s, clock of %s: %s', (lang, zone, target) => {
     expect(defaultTarget(lang, zone)).toBe(target)
+  })
+})
+
+describe('otherTarget', () => {
+  it.each([
+    ['id', 'Asia/Jakarta', 'en'],
+    ['zh', 'Asia/Shanghai', 'en'],
+    ['en', 'Asia/Jakarta', 'id'],
+    ['en', 'Europe/London', null],
+  ] as const)('a song already in %s, clock of %s: %s', (target, zone, other) => {
+    expect(otherTarget(target, zone)).toBe(other)
   })
 })
 

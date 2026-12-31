@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { allow, LIMITS, linesOf, read, settle, type Spent } from '../src/translate.ts'
+import { allow, LIMITS, read, toTranslate, settle, type Spent } from '../src/translate.ts'
+
+const lrc = (syncedLyrics: string) => ({ syncedLyrics, lyricsfile: null, hasWordSync: false })
 
 test('takes each line of timed lyrics once, without times or empty lines', () => {
-  assert.deepEqual(linesOf('[ar:X]\n[00:01.00]Satu  dua\n[00:02.00]\n[00:03.00][00:09.00]Tiga\r\n[00:05.00]Satu dua'), ['Satu dua', 'Tiga'])
+  assert.deepEqual(toTranslate(lrc('[ar:X]\n[00:01.00]Satu  dua\n[00:02.00]\n[00:03.00][00:09.00]Tiga\r\n[00:05.00]Satu dua')), ['Satu dua', 'Tiga'])
+})
+
+test('takes the words the screen shows when the two copies are spelled differently', () => {
+  const lyricsfile = "lines:\n- text: 'Namun, ternyata salah'\n  start_ms: 1000\n  end_ms: 2000\n"
+  assert.deepEqual(toTranslate({ syncedLyrics: '[00:01.00]Namun ternyata salah', lyricsfile, hasWordSync: true }), ['Namun, ternyata salah'])
 })
 
 test('long lyrics are cut, so a song has a highest price', () => {
-  const lines = linesOf(Array.from({ length: 900 }, (_, i) => `[00:01.00]${i} ${'x'.repeat(50)}`).join('\n'))
+  const lines = toTranslate(lrc(Array.from({ length: 900 }, (_, i) => `[00:01.00]${i} ${'x'.repeat(50)}`).join('\n')))
   assert.ok(lines.join('\n').length <= LIMITS.chars)
 })
 

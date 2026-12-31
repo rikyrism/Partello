@@ -156,6 +156,12 @@ export interface LyricsMatch {
   hasWordSync?: boolean
 }
 
+/** The lines to show: those with timed words, where they can be read. */
+export function linesOf(m: Pick<LyricsMatch, 'syncedLyrics' | 'lyricsfile' | 'hasWordSync'>): LyricLine[] {
+  const timed = m.hasWordSync && m.lyricsfile ? parseTimedWords(m.lyricsfile) : []
+  return timed.length || !m.syncedLyrics ? timed : parseLrc(m.syncedLyrics)
+}
+
 /** Versions this close in length (seconds) are the same recording. */
 const SAME = 3
 

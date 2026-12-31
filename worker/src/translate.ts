@@ -1,6 +1,8 @@
 // Lyrics in another language, by a model on Workers AI. Free of charge by
 // design: when the day's share is used up, songs simply have no translation.
 
+import { linesOf } from '../../web/src/features/music/song.ts'
+
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'
 /** What a million tokens cost the model above, in neurons. */
 const PRICE = { input: 9091, output: 27273 }
@@ -32,12 +34,11 @@ export function allow(spent: Spent | null, day: string): Spent | null {
 /** Replaces the highest price with the real one. */
 export const settle = (spent: Spent, neurons: number): Spent => ({ ...spent, neurons: Math.max(0, spent.neurons - DEAREST + neurons) })
 
-/** The different lines of an LRC file, in order. */
-export function linesOf(lrc: string): string[] {
+/** The different lines of a song, in order and exactly as the web app shows them. */
+export function toTranslate(song: Parameters<typeof linesOf>[0]): string[] {
   const lines = new Set<string>()
   let chars = 0
-  for (const row of lrc.split(/\r?\n/)) {
-    const text = /^(?:\[\d+:\d+(?:[.:]\d+)?\])+(.*)$/.exec(row.trim())?.[1]?.replace(/\s+/g, ' ').trim()
+  for (const { text } of linesOf(song)) {
     if (!text || lines.has(text)) continue
     // With its number and line break.
     chars += text.length + 6
@@ -62,8 +63,7 @@ export function read(answer: string, lines: string[]): Pair[] {
 export async function lyrics(id: number): Promise<string[]> {
   const res = await fetch(`https://lrclib.net/api/get/${id}`, { signal: AbortSignal.timeout(10_000) })
   if (!res.ok) throw new Error(`lyrics: ${res.status}`)
-  const { syncedLyrics } = await res.json<{ syncedLyrics?: string | null }>()
-  const lines = linesOf(syncedLyrics ?? '')
+  const lines = toTranslate(await res.json())
   if (!lines.length) throw new Error('lyrics: none')
   return lines
 }

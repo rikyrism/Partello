@@ -44,7 +44,8 @@ export class Directory extends DurableObject<Env> {
   private playlists = new Bucket(200, 200 / 86_400)
   private trendingTry = 0
   /** Being made now: a whole room asks at the same moment. */
-  private translating = new Map<string, Promise<Pair[]>>()
+  private translating = new Map<string, Promise<Pair[] | null>>()
+  private translations = new Keyed(40, 1800)
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -143,11 +144,12 @@ export class Directory extends DurableObject<Env> {
       .toArray()
   }
 
-  /** The lines of a song in another language; none when they are in it already, or the day's free share is used up. */
-  translation(song: number, lang: string): Promise<Result<Pair[]>> {
+  /** The lines of a song in another language: none when they are in it already, null when the day's free share is used up. */
+  translation(session: string, song: number, lang: string): Promise<Result<string[][] | null>> {
     return guard(() => {
+      this.translations.check(session)
       if (!Number.isSafeInteger(song) || song < 1 || !Object.hasOwn(LANGS, lang)) throw errors.validation('Unknown song or language')
-      const id = `${lang}:${song}`
+      const id = `2:${lang}:${song}`
       const hit = this.sql.exec<{ json: string }>('SELECT json FROM translations WHERE id = ?', id).toArray()[0]
       if (hit) return JSON.parse(hit.json) as Pair[]
       const busy = this.translating.get(id)
@@ -158,12 +160,12 @@ export class Directory extends DurableObject<Env> {
     })
   }
 
-  private async translateSong(id: string, song: number, lang: string): Promise<Pair[]> {
+  private async translateSong(id: string, song: number, lang: string): Promise<Pair[] | null> {
     const spent = () => JSON.parse(this.get('translated') ?? 'null') as Spent | null
     const day = new Date().toISOString().slice(0, 10)
     // Booked before the work, so a song that fails counts too.
     const booked = allow(spent(), day)
-    if (!booked) return []
+    if (!booked) return null
     this.put('translated', JSON.stringify(booked))
     try {
       const { pairs, neurons } = await translate(this.env.AI, await lyrics(song), lang)
@@ -174,7 +176,7 @@ export class Directory extends DurableObject<Env> {
       return pairs
     } catch (err) {
       console.warn('a song could not be translated', err instanceof Error ? err.message : '')
-      return []
+      throw errors.unavailable('This song could not be translated')
     }
   }
 

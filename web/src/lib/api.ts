@@ -126,9 +126,9 @@ export const api = {
 
   songs: (slug: string, token: string, signal?: AbortSignal) =>
     request<{ songs: Song[] }>(`/api/rooms/${encodeURIComponent(slug)}/songs`, { headers: { Authorization: `Bearer ${token}` }, signal }),
-  /** Lines of a song (its number in LRCLIB) with their translation; empty when there is none. */
+  /** Lines of a song (its number in LRCLIB) with their translation; `same` when it is in that language already. */
   translation: (slug: string, token: string, song: number, lang: string, signal?: AbortSignal) =>
-    request<{ lines: [string, string][] }>(`/api/rooms/${encodeURIComponent(slug)}/translation?song=${song}&lang=${lang}`, {
+    request<{ lines: [string, string][]; same?: boolean }>(`/api/rooms/${encodeURIComponent(slug)}/translation?song=${song}&lang=${lang}`, {
       headers: { Authorization: `Bearer ${token}` },
       signal,
     }),
