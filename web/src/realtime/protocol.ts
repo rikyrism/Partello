@@ -10,6 +10,8 @@ export type RoomModes = 'both' | RoomMode
 /** Whose devices play the songs in music mode. */
 export type SoundMode = 'host' | 'everyone'
 
+export type DuckLevel = 'off' | 'light' | 'strong'
+
 export interface RoomSettings {
   control_mode: ControlMode
   queue_mode: QueueMode
@@ -21,6 +23,8 @@ export interface RoomSettings {
   /** Which modes the host may switch between. */
   modes?: RoomModes
   sound?: SoundMode
+  /** How much the film gives way to voices in the call, on every device. */
+  duck?: DuckLevel
 }
 
 export interface RoomInfo {
@@ -35,6 +39,8 @@ export interface RoomInfo {
 export interface VoiceState {
   muted: boolean
   camera: boolean
+  /** The film can be heard in this person's microphone. */
+  leaking?: boolean
 }
 
 export interface Participant {
@@ -217,9 +223,9 @@ export type ClientEvent =
   | { type: 'queue_play'; item_id: string }
   | { type: 'queue_move'; item_id: string; to_index: number }
   | { type: 'queue_skip' }
-  | { type: 'voice_join'; muted: boolean; camera: boolean }
+  | { type: 'voice_join'; muted: boolean; camera: boolean; leaking: boolean }
   | { type: 'voice_leave' }
-  | { type: 'voice_update'; muted: boolean; camera: boolean }
+  | { type: 'voice_update'; muted: boolean; camera: boolean; leaking: boolean }
   | { type: 'voice_signal'; to: string; data: SignalData }
   | { type: 'host_transfer'; to: string }
   | { type: 'kick'; participant_id: string }
