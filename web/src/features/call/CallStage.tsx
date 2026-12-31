@@ -3,7 +3,7 @@ import { AudioLines, Camera, CameraOff, Hand, Loader2, Mic, MicOff, PhoneOff, Ph
 import { Avatar } from '../../components/Avatar'
 import { Button, IconButton } from '../../components/Button'
 import type { Participant } from '../../realtime/protocol'
-import { useRoom } from '../../room/context'
+import { useRoom, useSelf } from '../../room/context'
 import { cx } from '../../lib/format'
 import { useMedia } from '../../lib/viewport'
 import { useT } from '../../i18n'
@@ -165,6 +165,7 @@ export function CallControls({ compact = false, joinable = true }: { compact?: b
   const maxVoice = useRoom((s) => s.limits?.max_voice_participants ?? 8)
   // Only peer-to-peer calls are end-to-end; an SFU server decrypts the media it forwards.
   const callMode = useRoom((s) => s.limits?.call_mode ?? 'mesh')
+  const isHost = useSelf()?.is_host
   const full = call.status === 'idle' && inCallCount >= maxVoice
   const size = compact ? 'sm' : 'md'
 
@@ -260,25 +261,28 @@ export function CallControls({ compact = false, joinable = true }: { compact?: b
       >
         <Hand className="size-[18px]" />
       </IconButton>
-      <IconButton
-        size={size}
-        label={
-          call.duckLevel === 'off'
-            ? t('Video volume during talk: unchanged. Press to lower it a little')
-            : call.duckLevel === 'light'
-              ? t('Video volume during talk: a little lower. Press to lower it more')
-              : t('Video volume during talk: much lower. Press to leave it unchanged')
-        }
-        title={t('How much the video gives way when friends talk (only on your device)')}
-        active={call.autoDuck}
-        className="relative"
-        onClick={() => call.setDuckLevel(call.duckLevel === 'off' ? 'light' : call.duckLevel === 'light' ? 'strong' : 'off')}
-      >
-        <AudioLines className="size-[18px]" />
-        {call.duckLevel === 'strong' && (
-          <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-panel bg-brand" aria-hidden="true" />
-        )}
-      </IconButton>
+      {/* The host's: everyone's film gets quieter by the same amount. */}
+      {isHost && (
+        <IconButton
+          size={size}
+          label={
+            call.duckLevel === 'off'
+              ? t('Video volume during talk: unchanged. Press to lower it a little')
+              : call.duckLevel === 'light'
+                ? t('Video volume during talk: a little lower. Press to lower it more')
+                : t('Video volume during talk: much lower. Press to leave it unchanged')
+          }
+          title={t('How much the video gives way when friends talk (for everyone in the room)')}
+          active={call.autoDuck}
+          className="relative"
+          onClick={() => void call.setDuckLevel(call.duckLevel === 'off' ? 'light' : call.duckLevel === 'light' ? 'strong' : 'off')}
+        >
+          <AudioLines className="size-[18px]" />
+          {call.duckLevel === 'strong' && (
+            <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-panel bg-brand" aria-hidden="true" />
+          )}
+        </IconButton>
+      )}
       {callMode === 'mesh' && <E2EBadge />}
       <Button tone="dark" variant="danger" size={size} icon={<PhoneOff className="size-4" />} onClick={call.leave}>
         {compact ? <span className="sr-only">{t('Leave call')}</span> : t('Leave call')}
