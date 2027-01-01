@@ -121,7 +121,7 @@ Peserta yang kehilangan semua koneksinya otomatis dikeluarkan dari call (kursi c
 { "slug": "k7Qm2xPa9Rt4", "name": "Nobar",
   "settings": { "control_mode": "host_only", "queue_mode": "everyone", "order_mode": "host_only", "permanent": false,
                 "mode": "watch" | "music", "modes": "both" | "watch" | "music", "sound": "host" | "everyone",
-                "duck": "off" | "light" | "strong" },
+                "duck": "off" | "light" | "strong", "film_volume": 0–100 },
   "max_participants": 16, "created_at": 1793113547445, "has_password": false }
 
 // limits
