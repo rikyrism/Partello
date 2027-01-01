@@ -105,8 +105,8 @@ impl SoundMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum DuckLevel {
-    Off,
     #[default]
+    Off,
     Light,
     Strong,
 }
@@ -121,10 +121,37 @@ impl DuckLevel {
     }
     pub fn parse(s: &str) -> Self {
         match s {
-            "off" => DuckLevel::Off,
+            "light" => DuckLevel::Light,
             "strong" => DuckLevel::Strong,
-            _ => DuckLevel::Light,
+            _ => DuckLevel::Off,
         }
+    }
+}
+
+/// The film's volume in percent, 0 to 100, on every device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+pub struct FilmVolume(u8);
+
+impl Default for FilmVolume {
+    fn default() -> Self {
+        FilmVolume(100)
+    }
+}
+
+impl TryFrom<u8> for FilmVolume {
+    type Error = &'static str;
+    fn try_from(percent: u8) -> Result<Self, Self::Error> {
+        if percent > 100 {
+            return Err("film_volume goes from 0 to 100");
+        }
+        Ok(FilmVolume(percent))
+    }
+}
+
+impl From<FilmVolume> for u8 {
+    fn from(volume: FilmVolume) -> u8 {
+        volume.0
     }
 }
 
@@ -174,6 +201,7 @@ pub struct RoomSettings {
     pub modes: RoomModes,
     pub sound: SoundMode,
     pub duck: DuckLevel,
+    pub film_volume: FilmVolume,
 }
 
 impl RoomSettings {
