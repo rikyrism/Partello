@@ -732,10 +732,14 @@ export const zh: Record<string, string> = {
   'The server is converting another video; try again when it is done': '服务器正在转换另一个视频，请完成后再试',
   'That video could not be converted.': '该视频无法转换。',
   // ---- call: how much the video gives way to voices
-  'Video volume during talk: unchanged. Press to lower it a little': '有人说话时视频音量：不变。按下可稍微调低',
-  'Video volume during talk: a little lower. Press to lower it more': '有人说话时视频音量：稍微调低。按下可调得更低',
-  'Video volume during talk: much lower. Press to leave it unchanged': '有人说话时视频音量：大幅调低。按下可保持不变',
-  'How much the video gives way when friends talk (for everyone in the room)': '朋友说话时视频音量降低多少（对房间里所有人生效）',
+  'Film volume': '影片音量',
+  'Film volume for everyone: {pct}%': '所有人的影片音量：{pct}%',
+  'For everyone in the room. Voices in the call stay as loud as they are.': '对房间里所有人生效。通话声音不变。',
+  'While someone talks in the call': '通话中有人说话时',
+  'Volume stays the same': '音量不变',
+  'A little quieter': '稍微调低',
+  'Much quieter': '大幅调低',
+  'The host sets the film volume for everyone': '影片音量由房主为所有人设置',
   'Your speakers play the film back into your microphone, so friends hear it twice. Use headphones, or hold a button to talk.':
     '影片的声音从扬声器传回了你的麦克风，朋友会听到两遍。请使用耳机，或按住按钮说话。',
   'The film leaks into the microphone':
