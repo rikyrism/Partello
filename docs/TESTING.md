@@ -114,7 +114,7 @@ The automation in the repo tests signaling, not media. These scenarios need real
 | 10 | Leave the call / close the tab | The device's camera/mic light goes off; other peers see the participant leave the call |
 | 11 | Headset vs laptop speakers | No echo (echo cancellation on) |
 | 12 | Per-participant volume (People → volume icon) | Only that person's voice changes |
-| 13 | Laptop speakers (no headset) while a video plays | Friends hear you clearly; the video sound is suppressed (voice isolation) and the video gets quieter while someone speaks (auto-ducking) |
+| 13 | Laptop speakers (no headset) while a video plays | Friends hear you clearly; the video sound is suppressed (voice isolation); the host can lower the film for everyone, or let it give way while someone speaks |
 | 14 | Push-to-talk (hand icon) | Friends only hear you while the "Hold to talk" button or Space is held; typing in chat does not trigger Space |
 
 To test across different networks without deploying, run `./scripts/tunnel.sh` (a Cloudflare quick tunnel; put TURN or LiveKit Cloud settings in `.env.tunnel`, see [DEPLOYMENT.md](DEPLOYMENT.md#6-sharing-from-your-own-computer-tunnel)). Or run Partello behind any HTTPS tunnel (e.g. `cloudflared tunnel --url http://localhost:8080`) and add the tunnel origin to `ALLOWED_ORIGINS`.
