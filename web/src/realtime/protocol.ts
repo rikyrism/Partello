@@ -25,6 +25,8 @@ export interface RoomSettings {
   sound?: SoundMode
   /** How much the film gives way to voices in the call, on every device. */
   duck?: DuckLevel
+  /** The film's volume on every device, 0 to 100. */
+  film_volume?: number
 }
 
 export interface RoomInfo {
