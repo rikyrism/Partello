@@ -34,7 +34,8 @@ API ini memungkinkan produk lain (situs, bot Discord/Telegram, aplikasi) membuka
 | `mode` | `watch` / `music` | `watch` | `music` menjadikan room sesi jam: layar menampilkan piringan hitam dengan lirik berjalan |
 | `modes` | `both` / `watch` / `music` | `both` | Mode yang bisa dipilih host; kalau hanya satu, room tetap di mode itu |
 | `sound` | `host` / `everyone` | `host` | Pada mode `music`: lagu hanya berbunyi di perangkat host, atau di perangkat semua orang |
-| `duck` | `off` / `light` / `strong` | `light` | Seberapa pelan film dan video saat ada yang bicara di call, di semua perangkat |
+| `duck` | `off` / `light` / `strong` | `off` | Seberapa pelan film dan video saat ada yang bicara di call, di semua perangkat |
+| `film_volume` | `0`–`100` | `100` | Volume film dan video dalam persen, di semua perangkat; suara di call tidak berubah |
 
 Perubahan berikutnya dilakukan oleh host room di aplikasi (dialog pengaturan, "Keep this room forever"), yang memanggil `PATCH /api/rooms/{slug}/settings` dengan session token host. Body-nya menerima `name`, `control_mode`, `queue_mode`, `order_mode`, `permanent`, `mode`, `modes`, `sound`, dan `pin` (string kosong menghapus PIN), masing-masing opsional; balasannya RoomInfo yang sudah diperbarui, dan semua orang di room menerima `room_settings_changed`.
 
