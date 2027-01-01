@@ -48,6 +48,7 @@ import { AskHostButton, askLabel, useAskHost, useHostAsks } from './AskHost'
 import { CountdownOverlay } from './Countdown'
 import { useWakeLock } from './useWakeLock'
 import { canFloat, float, floatOnLeave, isFloating, setHandler } from './pictureInPicture'
+import { FilmVolumeButton, FilmVolumeNote, FilmVolumePanel, useFilmVolume, type FilmVolumeState } from './FilmVolume'
 import { MoreMenu, type MenuAction } from './MoreMenu'
 import { SubtitleShift } from './SubtitleShift'
 import { followShift } from './subtitles'
@@ -570,37 +571,52 @@ export function SyncedPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // While friends talk in the call, the video gives way so voices stay clear.
-  // Each viewer picks how much (off / light / strong); the change fades in
-  // quickly and back out slowly, so the film does not pump up and down.
+  // The host's volume for the film, and how far it gives way while friends talk
+  // (nothing, unless the host picked it). A change fades in quickly and back out
+  // slowly, so the film does not pump up and down. Songs have no film volume.
   const call = useCall()
+  const film = useFilmVolume()
   const level = call.status === 'joined' ? call.duckLevel : 'off'
-  const factor = level === 'off' ? 1 : call.ducking ? DUCK[level].talking : DUCK[level].call
-  // Both players are ducked (each from its own volume): which one is active
-  // can change between YouTube and an uploaded file during the call.
-  const baseVolumeRef = useRef(new Map<YTPlayer, number>())
-  const appliedRef = useRef(1)
+  const share = (music ? 1 : film.volume / 100) * (level === 'off' ? 1 : call.ducking ? DUCK[level].talking : DUCK[level].call)
+  // Both players follow: which one is active can change between YouTube and an
+  // uploaded file. `own` is what the viewer chose on the player itself.
+  const volumesRef = useRef(new Map<YTPlayer, { own: number; set: number; at: number }>())
+  const shareRef = useRef(share)
   useEffect(() => {
+    const from = shareRef.current
+    const volumes = volumesRef.current
     const players = [ytReady ? ytRef.current : null, fileReady ? fileRef.current : null].filter((p): p is YTPlayer => !!p)
-    for (const p of players) if (!baseVolumeRef.current.has(p) && factor !== 1) baseVolumeRef.current.set(p, p.getVolume())
-    const from = appliedRef.current
-    const steps = factor < from ? 6 : 16 // ~150 ms down, ~400 ms back up
+    const put = (f: number) => {
+      shareRef.current = f
+      for (const p of players) {
+        const v = volumes.get(p)!
+        v.set = Math.round(v.own * f)
+        v.at = performance.now()
+        p.setVolume(v.set)
+      }
+    }
+    for (const p of players) {
+      const now = p.getVolume()
+      const v = volumes.get(p)
+      if (!v) volumes.set(p, { own: now, set: now, at: 0 })
+      // YouTube reports a new volume a moment later, so only an old difference
+      // is the viewer's own doing.
+      else if (performance.now() - v.at > 1000 && Math.abs(now - v.set) > 1) v.own = Math.min(100, from > 0 ? now / from : now)
+    }
+    if (from === share) {
+      // A player that just got ready. At full volume there is nothing to set.
+      if (share !== 1) put(share)
+      return
+    }
+    const steps = share < from ? 6 : 16 // ~150 ms down, ~400 ms back up
     let i = 0
     const id = setInterval(() => {
       i += 1
-      const f = from + ((factor - from) * i) / steps
-      appliedRef.current = f
-      for (const p of players) {
-        const base = baseVolumeRef.current.get(p)
-        if (base != null) p.setVolume(Math.round(base * f))
-      }
-      if (i >= steps) {
-        clearInterval(id)
-        if (factor === 1) baseVolumeRef.current.clear()
-      }
+      put(i >= steps ? share : from + ((share - from) * i) / steps)
+      if (i >= steps) clearInterval(id)
     }, 25)
     return () => clearInterval(id)
-  }, [ytReady, fileReady, factor])
+  }, [ytReady, fileReady, share])
 
   // Follow every authoritative change.
   useEffect(() => {
@@ -1062,6 +1078,7 @@ export function SyncedPlayer({
           call={callControls}
           upload={upload}
           boost={isFile && !idle ? boost : null}
+          film={film}
           onToggleCinema={onToggleCinema}
           touch={touch}
           video={isFile && !idle ? videoRef : null}
@@ -1205,6 +1222,7 @@ function PlaybackBar({
   onToggleCinema,
   upload,
   boost,
+  film,
   touch,
   video,
   call,
@@ -1219,6 +1237,7 @@ function PlaybackBar({
   /** The current video is still being uploaded. */
   upload?: UploadView
   boost: { boost: number; step: () => void } | null
+  film: FilmVolumeState
   touch: boolean
   /** The uploaded video, when that is what plays. */
   video: { current: HTMLVideoElement | null } | null
@@ -1284,6 +1303,13 @@ function PlaybackBar({
   const share = (seconds: number) => `${Math.min(100, (seconds / max) * 100)}%`
 
   const timing = isHost && hasItem && playback.item?.subtitle_url ? <SubtitleShift key={playback.item.id} itemId={playback.item.id} /> : null
+
+  const volumeAndTiming = (isHost || film.volume < 100 || timing) && (
+    <div className="flex flex-col gap-3">
+      {isHost ? <FilmVolumePanel film={film} /> : <FilmVolumeNote volume={film.volume} />}
+      {timing}
+    </div>
+  )
 
   const toggle = () => {
     if (!playback) return
@@ -1370,6 +1396,7 @@ function PlaybackBar({
             <RefreshCw className="size-[18px]" />
           </IconButton>
         )}
+        {!phone && (isHost ? <FilmVolumeButton film={film} /> : <FilmVolumeNote volume={film.volume} />)}
         {!phone && boost && <BoostButton {...boost} />}
         {!phone && timing}
         {!canControl && (
@@ -1390,7 +1417,7 @@ function PlaybackBar({
               {theater ? <Minimize className="size-[18px]" /> : <Maximize className="size-[18px]" />}
             </IconButton>
           )}
-          {(phone || (touch && video)) && <MoreMenu actions={menu} getVideo={touch ? video : null} extra={phone && timing} />}
+          {(phone || (touch && video)) && <MoreMenu actions={menu} getVideo={touch ? video : null} extra={phone && volumeAndTiming} />}
         </div>
       </div>
     </div>
