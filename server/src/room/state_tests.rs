@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
 use super::{
-    model::{ControlMode, DuckLevel, QueueMode, RoomMode, RoomModes, RoomRecord, RoomSettings, SoundMode, VoiceState},
+    model::{ControlMode, DuckLevel, FilmVolume, QueueMode, RoomMode, RoomModes, RoomRecord, RoomSettings, SoundMode, VoiceState},
     playback::PlayStatus,
     queue::QueueItem,
     state::{Effect, RoomLimits, RoomState},
@@ -859,9 +859,32 @@ fn only_the_host_sets_how_far_the_film_gives_way() {
     let mut r = room(4);
     let host = join(&mut r, "H", false);
     let guest = join(&mut r, "G", false);
-    assert_eq!(r.settings.duck, DuckLevel::Light);
-    assert!(r.set_duck(guest, DuckLevel::Off).is_err());
-    assert_eq!(kinds(&r.set_duck(host, DuckLevel::Off).unwrap()), ["room_settings_changed"]);
-    assert!(r.set_duck(host, DuckLevel::Off).unwrap().is_empty());
     assert_eq!(r.settings.duck, DuckLevel::Off);
+    assert!(r.set_duck(guest, DuckLevel::Light).is_err());
+    assert_eq!(kinds(&r.set_duck(host, DuckLevel::Light).unwrap()), ["room_settings_changed"]);
+    assert!(r.set_duck(host, DuckLevel::Light).unwrap().is_empty());
+    assert_eq!(r.settings.duck, DuckLevel::Light);
+}
+
+#[test]
+fn only_the_host_sets_the_film_volume() {
+    let mut r = room(4);
+    let host = join(&mut r, "H", false);
+    let guest = join(&mut r, "G", false);
+    let quiet = FilmVolume::try_from(40).unwrap();
+    assert_eq!(u8::from(r.settings.film_volume), 100);
+    assert!(r.set_film_volume(guest, quiet).is_err());
+    assert_eq!(kinds(&r.set_film_volume(host, quiet).unwrap()), ["room_settings_changed"]);
+    assert!(r.set_film_volume(host, quiet).unwrap().is_empty());
+    assert_eq!(r.settings.film_volume, quiet);
+}
+
+#[test]
+fn film_volume_is_a_percentage() {
+    let read = |json: &str| serde_json::from_str::<RoomSettings>(json);
+    assert_eq!(u8::from(read("{}").unwrap().film_volume), 100);
+    assert_eq!(u8::from(read(r#"{"film_volume":0}"#).unwrap().film_volume), 0);
+    for wrong in ["101", "-1", "50.5", "\"50\""] {
+        assert!(read(&format!(r#"{{"film_volume":{wrong}}}"#)).is_err(), "{wrong}");
+    }
 }
