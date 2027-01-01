@@ -34,7 +34,8 @@ This API lets other products (websites, Discord/Telegram bots, apps) open a Part
 | `mode` | `watch` / `music` | `watch` | `music` turns the room into a jam session: the screen shows a record player with timed lyrics |
 | `modes` | `both` / `watch` / `music` | `both` | Which modes the host may switch between; with one, the room stays in it |
 | `sound` | `host` / `everyone` | `host` | In `music` mode: songs play only on the host's device, or on everyone's |
-| `duck` | `off` / `light` / `strong` | `light` | How much films and videos give way to voices in the call, on every device |
+| `duck` | `off` / `light` / `strong` | `off` | How much films and videos give way to voices in the call, on every device |
+| `film_volume` | `0`–`100` | `100` | Volume of films and videos in percent, on every device; voices in the call are not changed |
 
 Later changes are made by the room's host in the app (settings dialog, "Keep this room forever"), which calls `PATCH /api/rooms/{slug}/settings` with the host's session token. Its body takes any of `name`, `control_mode`, `queue_mode`, `order_mode`, `permanent`, `mode`, `modes`, `sound`, and `pin` (an empty string removes the PIN); it answers with the updated RoomInfo, and everyone in the room receives `room_settings_changed`.
 
