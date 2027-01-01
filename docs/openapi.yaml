@@ -64,7 +64,8 @@ components:
         mode: { type: string, enum: [watch, music], default: watch, description: "`music` makes the room a jam session: a record player and timed lyrics." }
         modes: { type: string, enum: [both, watch, music], default: both, description: "Which modes the host may switch between; with one, the room stays in it." }
         sound: { type: string, enum: [host, everyone], default: host, description: "In `music` mode, whose devices play the songs." }
-        duck: { type: string, enum: ["off", light, strong], default: light, description: "How much films and videos give way to voices in the call, on every device." }
+        duck: { type: string, enum: ["off", light, strong], default: "off", description: "How much films and videos give way to voices in the call, on every device." }
+        film_volume: { type: integer, minimum: 0, maximum: 100, default: 100, description: "Volume of films and videos in percent, on every device. Voices in the call are not changed." }
     RoomInfo:
       type: object
       required: [slug, name, settings, max_participants, created_at]
@@ -242,6 +243,7 @@ paths:
                 modes: { type: string, enum: [both, watch, music] }
                 sound: { type: string, enum: [host, everyone] }
                 duck: { type: string, enum: ["off", light, strong] }
+                film_volume: { type: integer, minimum: 0, maximum: 100 }
                 pin: { type: string, description: New 4-digit PIN; an empty string removes it. }
       responses:
         '200':
