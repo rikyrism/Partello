@@ -87,6 +87,18 @@ struct Record {
     password_hash: Option<String>,
 }
 
+/// Records from before the film volume have `duck: light` because that was the
+/// default, not because a host picked it.
+fn read_record(json: &str) -> Out<Record> {
+    let mut v: serde_json::Value = read(json)?;
+    if let Some(settings) = v["settings"].as_object_mut()
+        && !settings.contains_key("film_volume")
+    {
+        settings.remove("duck");
+    }
+    serde_json::from_value(v).map_err(internal)
+}
+
 #[derive(Deserialize)]
 struct Limits {
     max_voice: u32,
@@ -146,7 +158,7 @@ pub struct Room {
 impl Room {
     #[wasm_bindgen(constructor)]
     pub fn new(record: &str, limits: &str, history: &str, now: f64) -> Out<Room> {
-        let r: Record = read(record)?;
+        let r = read_record(record)?;
         let l: Limits = read(limits)?;
         let chat: Vec<Chat> = read(history)?;
         let record = RoomRecord {
@@ -384,7 +396,7 @@ impl Room {
         }))
     }
 
-    /// `change`: name, control_mode, queue_mode, order_mode, permanent, mode, modes, sound, duck, pin ("" removes it).
+    /// `change`: name, control_mode, queue_mode, order_mode, permanent, mode, modes, sound, duck, film_volume, pin ("" removes it).
     pub fn update_settings(&mut self, id: &str, change: &str, now: f64) -> Out<String> {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
@@ -399,6 +411,7 @@ impl Room {
             modes: Option<room::model::RoomModes>,
             sound: Option<room::model::SoundMode>,
             duck: Option<room::model::DuckLevel>,
+            film_volume: Option<room::model::FilmVolume>,
         }
         let pid = uuid(id)?;
         if !self.is_host(id) {
@@ -414,6 +427,9 @@ impl Room {
         fx.extend(self.s.set_mode(pid, c.mode, c.sound, c.order_mode, c.modes, now as i64)?);
         if let Some(level) = c.duck {
             fx.extend(self.s.set_duck(pid, level)?);
+        }
+        if let Some(volume) = c.film_volume {
+            fx.extend(self.s.set_film_volume(pid, volume)?);
         }
         Ok(steps(fx))
     }
