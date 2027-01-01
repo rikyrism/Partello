@@ -114,7 +114,7 @@ Otomatisasi di repo menguji signaling, bukan media. Skenario berikut perlu dijal
 | 10 | Keluar call / tutup tab | Lampu kamera/mic perangkat padam; peer lain melihat peserta keluar dari call |
 | 11 | Headset vs speaker laptop | Tidak ada echo (echo cancellation aktif) |
 | 12 | Volume per peserta (People → ikon volume) | Hanya suara orang tersebut yang berubah |
-| 13 | Speaker laptop (tanpa headset) saat video diputar | Teman mendengar suara Anda jelas; suara video tertekan (voice isolation) dan video mengecil saat ada yang bicara (auto-ducking) |
+| 13 | Speaker laptop (tanpa headset) saat video diputar | Teman mendengar suara Anda jelas; suara video tertekan (voice isolation); host bisa mengecilkan film untuk semua orang, atau membuatnya mengalah saat ada yang bicara |
 | 14 | Push-to-talk (ikon tangan) | Teman hanya mendengar Anda selama tombol "Tahan untuk bicara" atau Spasi ditahan; mengetik di chat tidak memicu Spasi |
 
 Untuk uji di jaringan berbeda tanpa deploy, jalankan `./scripts/tunnel.sh` (Cloudflare quick tunnel; isi pengaturan TURN atau LiveKit Cloud di `.env.tunnel`, lihat [DEPLOYMENT.md](DEPLOYMENT.md#6-berbagi-dari-komputer-sendiri-tunnel)). Atau jalankan Partello di balik tunnel HTTPS lain (mis. `cloudflared tunnel --url http://localhost:8080`) dan tambahkan origin tunnel ke `ALLOWED_ORIGINS`.
