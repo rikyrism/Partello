@@ -753,13 +753,14 @@ export const id: Record<string, string> = {
   'The server is converting another video; try again when it is done': 'Server sedang mengonversi video lain; coba lagi setelah selesai',
   'That video could not be converted.': 'Video itu tidak bisa dikonversi.',
   // ---- call: how much the video gives way to voices
-  'Video volume during talk: unchanged. Press to lower it a little':
-    'Volume video saat ada yang bicara: tetap. Tekan untuk sedikit mengecilkan',
-  'Video volume during talk: a little lower. Press to lower it more':
-    'Volume video saat ada yang bicara: sedikit lebih pelan. Tekan untuk lebih mengecilkan',
-  'Video volume during talk: much lower. Press to leave it unchanged':
-    'Volume video saat ada yang bicara: jauh lebih pelan. Tekan agar tidak berubah',
-  'How much the video gives way when friends talk (for everyone in the room)': 'Seberapa pelan video saat teman bicara (untuk semua orang di room)',
+  'Film volume': 'Volume film',
+  'Film volume for everyone: {pct}%': 'Volume film untuk semua orang: {pct}%',
+  'For everyone in the room. Voices in the call stay as loud as they are.': 'Untuk semua orang di room. Suara telepon tidak berubah.',
+  'While someone talks in the call': 'Saat ada yang bicara di call',
+  'Volume stays the same': 'Volume tetap',
+  'A little quieter': 'Sedikit lebih pelan',
+  'Much quieter': 'Jauh lebih pelan',
+  'The host sets the film volume for everyone': 'Volume film diatur host untuk semua orang',
   'Your speakers play the film back into your microphone, so friends hear it twice. Use headphones, or hold a button to talk.':
     'Suara film dari speaker masuk lagi ke mikrofonmu, jadi teman mendengarnya dobel. Pakai headphone, atau tahan tombol untuk bicara.',
   'The film leaks into the microphone':
