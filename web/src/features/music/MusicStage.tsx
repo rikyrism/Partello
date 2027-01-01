@@ -9,6 +9,8 @@ import { Button, IconButton, Spinner } from '../../components/Button'
 import { JamFriends } from '../../components/Doodles'
 import { useToast } from '../../components/Toast'
 import { usePopover } from '../../components/usePopover'
+import { useCall } from '../call/CallProvider'
+import { TalkChoice } from '../player/FilmVolume'
 import { useT } from '../../i18n'
 import { api, ApiError } from '../../lib/api'
 import { cx, formatTime } from '../../lib/format'
@@ -413,6 +415,7 @@ function SpeakerMenu({ speaker, sound, onPick, seen, onSeen }: SpeakerMenuProps)
   const t = useT()
   const ctrl = useController()
   const self = useSelf()
+  const inCall = useCall().status === 'joined'
   const toast = useToast()
   const { open, setOpen, root, button, onKeyDown } = usePopover()
   /** Chosen, but not answered by the server yet. */
@@ -471,6 +474,11 @@ function SpeakerMenu({ speaker, sound, onPick, seen, onSeen }: SpeakerMenuProps)
                 </label>
               ))}
             </fieldset>
+          )}
+          {self?.is_host && inCall && (
+            <div className="pb-4">
+              <TalkChoice />
+            </div>
           )}
           <p className="pb-3 text-small text-room-muted">
             {speaker
