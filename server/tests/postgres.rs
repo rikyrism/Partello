@@ -4,7 +4,8 @@
 use partello::{
     database::{ApiKeyRecord, Store, now_ms},
     room::model::{
-        ChatMessage, ControlMode, DuckLevel, QueueMode, ReplyRef, RoomMode, RoomModes, RoomRecord, RoomSettings, Song, SoundMode,
+        ChatMessage, ControlMode, DuckLevel, FilmVolume, QueueMode, ReplyRef, RoomMode, RoomModes, RoomRecord, RoomSettings, Song,
+        SoundMode,
     },
     security,
 };
@@ -55,6 +56,7 @@ async fn rooms_chat_and_keys_round_trip() {
         modes: RoomModes::Music,
         sound: SoundMode::Everyone,
         duck: DuckLevel::Strong,
+        film_volume: FilmVolume::try_from(40).unwrap(),
         permanent: false,
     };
     store.update_room(room.id, "Renamed", settings, None).await.unwrap();
