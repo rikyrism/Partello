@@ -34,8 +34,8 @@ use crate::{
     rate_limit::KeyedLimiter,
     room::{
         model::{
-            ChatMessage, ControlMode, DuckLevel, QueueMode, RoomInfo, RoomMode, RoomModes, RoomRecord, RoomSettings, Song, SoundMode,
-            VoiceState,
+            ChatMessage, ControlMode, DuckLevel, FilmVolume, QueueMode, RoomInfo, RoomMode, RoomModes, RoomRecord, RoomSettings, Song,
+            SoundMode, VoiceState,
         },
         playback::PlayStatus,
         queue::QueueItem,
@@ -1069,6 +1069,7 @@ impl Hub {
             modes,
             sound,
             duck,
+            film_volume,
         } = change;
         let session = self.authenticate(slug, token)?;
         let room = self.load(slug).await?;
@@ -1100,6 +1101,10 @@ impl Hub {
             inner.dispatch(effects);
             if let Some(level) = duck {
                 let effects = inner.state.set_duck(session.participant_id, level)?;
+                inner.dispatch(effects);
+            }
+            if let Some(volume) = film_volume {
+                let effects = inner.state.set_film_volume(session.participant_id, volume)?;
                 inner.dispatch(effects);
             }
             if pin_changed {
@@ -1358,6 +1363,7 @@ pub struct SettingsChange {
     pub modes: Option<RoomModes>,
     pub sound: Option<SoundMode>,
     pub duck: Option<DuckLevel>,
+    pub film_volume: Option<FilmVolume>,
 }
 
 #[derive(serde::Serialize)]
