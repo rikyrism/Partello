@@ -13,8 +13,8 @@ use uuid::Uuid;
 
 use super::{
     model::{
-        ChatMessage, ControlMode, DuckLevel, Participant, QueueMode, ReplyRef, RoomInfo, RoomMode, RoomModes, RoomRecord, RoomSettings,
-        Song, SoundMode, VoiceState,
+        ChatMessage, ControlMode, DuckLevel, FilmVolume, Participant, QueueMode, ReplyRef, RoomInfo, RoomMode, RoomModes, RoomRecord,
+        RoomSettings, Song, SoundMode, VoiceState,
     },
     playback::{PlayStatus, Playback},
     queue::{Queue, QueueItem},
@@ -537,6 +537,18 @@ impl RoomState {
             return Ok(Vec::new());
         }
         self.settings.duck = level;
+        Ok(vec![Effect::Broadcast(ServerEvent::RoomSettingsChanged { room: self.info() })])
+    }
+
+    /// How loud the film is, on every device. Voices stay as they are.
+    pub fn set_film_volume(&mut self, actor: Uuid, volume: FilmVolume) -> Result<Effects, AppError> {
+        if !self.require(actor)?.info.is_host {
+            return Err(AppError::forbidden("Only the host can change room settings"));
+        }
+        if self.settings.film_volume == volume {
+            return Ok(Vec::new());
+        }
+        self.settings.film_volume = volume;
         Ok(vec![Effect::Broadcast(ServerEvent::RoomSettingsChanged { room: self.info() })])
     }
 
