@@ -39,8 +39,6 @@ export interface CallApi {
   setDuckLevel(level: DuckLevel): Promise<void>
   /** Whether our microphone picks up the film from the speakers. */
   reportLeak(leaking: boolean): Promise<void>
-  /** True unless ducking is off. */
-  autoDuck: boolean
   /** A friend is talking right now and ducking is on. */
   ducking: boolean
 }
@@ -76,7 +74,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [volumes, setVolumes] = useState<Record<string, number>>({})
   const [pushToTalk, setPushToTalk] = useState(false)
   const [talkHeld, setTalkHeld] = useState(false)
-  const duckLevel = useRoom((s) => s.room?.settings.duck) ?? 'light'
+  const duckLevel = useRoom((s) => s.room?.settings.duck) ?? 'off'
   const setDuckLevel = useCallback(
     async (duck: DuckLevel) => {
       try {
@@ -519,7 +517,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
       duckLevel,
       setDuckLevel,
       reportLeak,
-      autoDuck,
       ducking,
     }),
     [
@@ -541,7 +538,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
       duckLevel,
       setDuckLevel,
       reportLeak,
-      autoDuck,
       ducking,
     ],
   )
