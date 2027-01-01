@@ -6,7 +6,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Airplay, Captions, Ellipsis, PictureInPicture2 } from 'lucide-react'
 import { IconButton } from '../../components/Button'
-import { usePopover } from '../../components/usePopover'
+import { useRoomyPopover } from '../../components/useRoomyPopover'
 import { cx } from '../../lib/format'
 import { useT } from '../../i18n'
 import { useToast } from '../../components/Toast'
@@ -35,7 +35,7 @@ export function MoreMenu({
 }) {
   const t = useT()
   const toast = useToast()
-  const { open, setOpen, root, button, onKeyDown } = usePopover()
+  const { open, setOpen, toggle, style, root, button, onKeyDown } = useRoomyPopover('right', 280)
   // Read when the menu opens: the element lives as long as the player.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const airplay = (video as AirPlayVideo | null)?.webkitShowPlaybackTargetPicker
@@ -61,7 +61,7 @@ export function MoreMenu({
     <div ref={root} className="relative" onKeyDown={onKeyDown}>
       <IconButton ref={button} size="sm" label={t('More')} active={open} aria-expanded={open} onClick={() => {
           setVideo(getVideo?.current ?? null)
-          setOpen(!open)
+          toggle()
         }}>
         <Ellipsis className="size-5" />
       </IconButton>
@@ -69,7 +69,8 @@ export function MoreMenu({
         <div
           role="group"
           aria-label={t('More')}
-          className="pop-in absolute right-0 bottom-full z-40 mb-2 max-h-[60dvh] w-[min(17rem,80vw)] overflow-y-auto rounded-2xl border border-room-line bg-panel p-2 text-room-ink shadow-pop"
+          style={style}
+          className="pop-in z-40 rounded-2xl border border-room-line bg-panel p-2 text-room-ink shadow-pop"
         >
           {all.map((a) => (
             <button
