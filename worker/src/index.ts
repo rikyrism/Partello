@@ -5,6 +5,7 @@ import { media } from './media'
 import { videoItem, type Subscription } from './room'
 
 export { Directory } from './directory'
+export { Music } from './music'
 export { Room } from './room'
 
 const MAX_PARTICIPANTS = 16

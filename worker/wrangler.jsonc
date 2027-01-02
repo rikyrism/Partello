@@ -33,8 +33,9 @@
   "vars": {
     "UPLOAD_MAX_MB": "4096",
     // All videos together; at the limit new uploads are refused until old ones
-    // expire. R2 is free up to 10 GB and bills what is above. Raise it if you pay.
-    "UPLOAD_TOTAL_MAX_GB": "9.7",
+    // expire. R2 is free up to 10 GB for the whole account and bills what is above;
+    // the rest is left for other buckets. Raise it if you pay.
+    "UPLOAD_TOTAL_MAX_GB": "8",
     "UPLOAD_TTL_HOURS": "18",
     // Empty this long: the room goes with everything in it, unless the host keeps it.
     "ROOM_RETENTION_HOURS": "1",

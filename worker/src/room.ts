@@ -23,6 +23,7 @@ import {
 } from './core'
 import type { Song } from './directory'
 import { directory, type Env } from './env'
+import { iceServers } from './ice'
 import { Files, type Piece } from './files'
 import { Bucket, EventLimits, Keyed } from './limits'
 import { metadata, type SearchResult } from './youtube'
@@ -99,7 +100,6 @@ export class Room extends DurableObject<Env> {
   private ticking = false
   private beat = 0
   private chats = 0
-  private ice: { at: number; servers: object[] } | null = null
   private joins = new Keyed(30, 60)
   private settingsCalls = new Keyed(30, 60)
   private searches = new Keyed(15, 60)
@@ -424,7 +424,7 @@ export class Room extends DurableObject<Env> {
     if (typeof token !== 'string' || token.length > 200) throw errors.unauthorized()
     const rules = await this.load()
     this.session(token)
-    const ice = await this.iceServers()
+    const ice = await iceServers(this.env)
     // Nothing waits from here on. A kick may have ended the session meanwhile.
     const s = this.session(token)
     const now = Date.now()
@@ -736,24 +736,6 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  // ------------------------------------------------------------------- calls
-
-  private async iceServers(): Promise<object[]> {
-    const list = (s?: string) => (s ?? '').split(',').map((x) => x.trim()).filter(Boolean)
-    const e = this.env
-    const out: object[] = [{ urls: e.STUN_URLS ? list(e.STUN_URLS) : ['stun:stun.l.google.com:19302'] }]
-    if (e.CLOUDFLARE_TURN_KEY_ID && e.CLOUDFLARE_TURN_API_TOKEN) {
-      if (!this.ice || Date.now() - this.ice.at > 3 * 3600_000) {
-        const servers = await turn(e.CLOUDFLARE_TURN_KEY_ID, e.CLOUDFLARE_TURN_API_TOKEN)
-        if (servers) this.ice = { at: Date.now(), servers }
-      }
-      out.push(...(this.ice?.servers ?? []))
-    } else if (list(e.TURN_URLS).length && e.TURN_USERNAME && e.TURN_CREDENTIAL) {
-      out.push({ urls: list(e.TURN_URLS), username: e.TURN_USERNAME, credential: e.TURN_CREDENTIAL })
-    }
-    return out
-  }
-
   // ----------------------------------------------------------- notifications
 
   subscribe(ip: string, token: string, sub: Subscription, lang: string): Promise<Result<true>> {
@@ -852,26 +834,6 @@ const pinError = (status: number, code: string, message: string) => new AppError
 export async function videoItem(url: string, by: { added_by: string; added_by_name: string }): Promise<object> {
   const [id, start] = video_link(url) as [string, number | undefined]
   return { id: crypto.randomUUID(), video_id: id, start: start ?? null, ...(await metadata(id)), ...by }
-}
-
-/** Short-lived relay credentials from Cloudflare Realtime. */
-async function turn(id: string, token: string): Promise<object[] | null> {
-  try {
-    const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: '{"ttl":21600}',
-      signal: AbortSignal.timeout(4000),
-    })
-    if (!res.ok) return null
-    const { iceServers } = (await res.json()) as { iceServers: { urls: string[]; username?: string; credential?: string }[] }
-    return iceServers
-      .filter((s) => s.username && s.credential)
-      .map((s) => ({ ...s, urls: s.urls.filter((u) => !/:53(\?|$)/.test(u)) }))
-      .filter((s) => s.urls.length)
-  } catch {
-    return null
-  }
 }
 
 function started(who: string, playing: string | undefined, lang: string): string {

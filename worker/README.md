@@ -36,8 +36,8 @@ For calls on mobile networks, also set `CLOUDFLARE_TURN_KEY_ID` and
 
 ## Limits
 
-`vars` in `wrangler.jsonc`: size of one upload, all videos together (9.7 GB, so
-that R2 stays under its free 10 GB; above that Cloudflare bills), how long videos
+`vars` in `wrangler.jsonc`: size of one upload, all videos together (8 GB, so
+that R2 stays under its free 10 GB with room for other buckets; above that Cloudflare bills), how long videos
 and rooms are kept. When the videos are full, new uploads are refused until old
 ones expire. The free plan also has daily limits, which reset at 00:00 UTC.
 
@@ -52,3 +52,19 @@ next day.
 Workers AI is not, so sign in first; it checks trending thumbnails and leaves out
 revealing ones.
 `node scripts/build.mjs --core` rebuilds only the WebAssembly.
+
+## Music for your other Workers
+
+`src/music.ts` gives another Worker in the same Cloudflare account what a jam session uses: song search, the songs played most, timed lyrics, translations and call servers. It has no public address, so strangers cannot spend your daily YouTube and AI allowance. Bind it in the other Worker:
+
+```jsonc
+"services": [{ "binding": "PARTELLO", "service": "partello", "entrypoint": "Music" }]
+```
+
+| `GET` | Answer |
+| --- | --- |
+| `/search?q=` | `{ results }` |
+| `/songs` | `{ songs }` |
+| `/lyrics?title=&author=&duration=` | `{ song, lyrics: { id, lines, length } \| null }` |
+| `/translation?song=&lang=id\|en\|zh` | `{ lines: [original, translation][], same }` |
+| `/ice` | `{ ice_servers }` |
